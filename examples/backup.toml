@@ -1,0 +1,18 @@
+# A shell command every night, skipped while the backup drive is not plugged in.
+name = "Nightly backup"
+enabled = true
+agent = "command"
+model = ""
+command = "rsync -a --delete ~/Documents/ /Volumes/Backup/Documents/"
+cwd = "~"
+schedule = "daily 23:00"
+timezone = "Europe/Paris"          # an IANA name: put your own zone
+grace_minutes = 720                # a missed slot is still run within 12 h
+timeout_minutes = 60
+precheck = "test -d /Volumes/Backup"   # a non-zero exit skips the run
+precheck_timeout_seconds = 60
+
+prompt = '''
+Copies Documents to the backup drive with rsync. The report lists the
+transferred files.
+'''

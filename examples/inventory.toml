@@ -1,0 +1,19 @@
+# A prompt for the agent pi, every Monday morning. The report is what pi prints.
+name = "Old downloads inventory"
+enabled = true
+agent = "pi"
+model = ""                         # empty: the agent's default model
+command = ""
+cwd = "~/Downloads"
+schedule = "weekly mon 11:00"
+timezone = "Europe/Paris"          # an IANA name: put your own zone
+grace_minutes = 720                # a missed slot is still run within 12 h
+timeout_minutes = 60
+precheck = ""
+precheck_timeout_seconds = 60
+
+prompt = '''
+List the files of this folder older than one year, grouped by type, largest first.
+For each group, propose what to archive or delete. Change nothing.
+Start your answer with one line: 🟢 done, 🟡 partly done, or 🔴 failed.
+'''

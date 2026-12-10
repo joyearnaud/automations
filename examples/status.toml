@@ -1,0 +1,17 @@
+# A shell command every weekday morning. Its standard output is the report.
+name = "Morning status report"
+enabled = true
+agent = "command"
+model = ""
+command = "uptime; df -h / | tail -1"
+cwd = "~"
+schedule = "weekdays 09:00"
+timezone = "Europe/Paris"           # an IANA name: put your own zone
+grace_minutes = 720                # a missed slot is still run within 12 h
+timeout_minutes = 60
+precheck = ""
+precheck_timeout_seconds = 60
+
+prompt = '''
+Runs `uptime` and `df -h /`: the report is their output, kept as is.
+'''
