@@ -34,12 +34,18 @@ func Encode(a Automation) ([]byte, error) {
 }
 
 // Decode parses data into an Automation, applies the registry defaults for
-// keys absent from the file and sets Slug. It does not Validate.
+// keys absent from the file and sets Slug. It does not Validate. A key the
+// file holds that the registry has no field for — a typo such as
+// timeout_minute — is an error naming the first of them: the file is then
+// treated as any broken file, never run on the default in silence.
 func Decode(slug string, data []byte) (Automation, error) {
 	var a Automation
 	md, err := toml.Decode(string(data), &a)
 	if err != nil {
 		return Automation{}, fmt.Errorf("fichier « %s »: TOML illisible (%w)", slug, err)
+	}
+	if unknown := md.Undecoded(); len(unknown) > 0 {
+		return Automation{}, fmt.Errorf("fichier « %s »: clé inconnue « %s »", slug, unknown[0])
 	}
 	present := make(map[string]bool, len(md.Keys()))
 	for _, k := range md.Keys() {

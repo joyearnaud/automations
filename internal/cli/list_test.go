@@ -177,3 +177,30 @@ func TestList_registryErrors(t *testing.T) {
 		t.Errorf("missing registry: exit = %d, stdout = %q, stderr = %q", code, out.String(), errb.String())
 	}
 }
+
+// TestList_unknownKeyIsABrokenFile: a file holding an unknown key — a typo —
+// is named on stderr with its key and left out of the table, the others
+// listed, exit 1; `run` of that file refuses the same way.
+func TestList_unknownKeyIsABrokenFile(t *testing.T) {
+	st, _ := freshDirs(t)
+	mustSave(t, st, backup())
+	typo := "name = \"Typo\"\nagent = \"command\"\ncommand = \"true\"\ncwd = \"/tmp\"\nschedule = \"hourly\"\nprompt = \"p\"\ntimeout_minute = 5\n"
+	if err := os.WriteFile(filepath.Join(st.Dir, "typo.toml"), []byte(typo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := cli.Run([]string{"list"}, &out, &errb); code != 1 {
+		t.Errorf("exit = %d, want 1 like any broken file", code)
+	}
+	if rows := strings.Split(strings.TrimRight(out.String(), "\n"), "\n"); len(rows) != 2 || !strings.HasPrefix(rows[0], "SLUG  ") || !strings.HasPrefix(rows[1], "backup  ") {
+		t.Errorf("output:\n%s", out.String())
+	}
+	if log := errb.String(); !strings.Contains(log, "fichier invalide: fichier « typo.toml »: fichier « typo »: clé inconnue « timeout_minute »") {
+		t.Errorf("stderr = %q, want the file and the key named", log)
+	}
+	out.Reset()
+	errb.Reset()
+	if code := cli.Run([]string{"run", "typo"}, &out, &errb); code != 1 || out.Len() != 0 || !strings.Contains(errb.String(), "clé inconnue « timeout_minute »") {
+		t.Errorf("run of the faulty file: exit = %d, stdout = %q, stderr = %q", code, out.String(), errb.String())
+	}
+}

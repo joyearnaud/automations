@@ -79,6 +79,28 @@ func TestActions_itemsAndWarning(t *testing.T) {
 	}
 }
 
+// TestActions_unknownKeyIsABrokenFile: to the interface too, a file holding
+// an unknown key is a broken file — the ⚠ line of the list view names it with
+// its key, the valid automations stay listed.
+func TestActions_unknownKeyIsABrokenFile(t *testing.T) {
+	a, st, _ := newTestActions(t)
+	mustSave(t, st, printfAutomation("demo"))
+	typo := "name = \"Typo\"\nagent = \"command\"\ncommand = \"true\"\ncwd = \"/tmp\"\nschedule = \"hourly\"\nprompt = \"p\"\ntimeout_minute = 5\n"
+	if err := os.WriteFile(filepath.Join(st.Dir, "typo.toml"), []byte(typo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	items, err := a.Items()
+	if err == nil || len(items) != 1 || items[0].Slug != "demo" {
+		t.Errorf("unknown key: %v, %v", items, err)
+	}
+	m := newModelWith(nil, none(), tickFresh(), false)
+	m.act = a
+	m.reload()
+	if v := Strip(m.View()); !strings.Contains(v, "⚠ fichier « typo.toml »: fichier « typo »: clé inconnue « timeout_minute »") || !strings.Contains(v, "● Ok") {
+		t.Errorf("the interface does not treat the file as broken:\n%s", v)
+	}
+}
+
 func TestActions_setEnabledResetsNextAt(t *testing.T) {
 	a, st, sd := newTestActions(t)
 	auto := printfAutomation("demo")

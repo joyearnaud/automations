@@ -66,6 +66,28 @@ func TestDecode_preservesExplicitZeroValues(t *testing.T) {
 	}
 }
 
+// A key the registry does not know — a typo on timeout_minutes, a table of
+// its own — is refused by an error naming the file and the key: the file is
+// never run on the default in silence. The first unknown key of the file is
+// the one named. A known key written in another case is not an unknown one.
+func TestDecode_refusesAnUnknownKey(t *testing.T) {
+	ok := "name = \"X\"\nagent = \"pi\"\ncwd = \"/tmp\"\nschedule = \"hourly\"\nprompt = \"p\"\n"
+	for name, tc := range map[string]struct{ body, key string }{
+		"a typo on a key":    {"timeout_minute = 5\n", "timeout_minute"},
+		"a table of its own": {"[extra]\nnote = \"x\"\n", "extra"},
+		"the first of two":   {"grace = 1\ntimeout_minute = 5\n", "grace"},
+	} {
+		_, err := registry.Decode("x", []byte(ok+tc.body))
+		if err == nil || err.Error() != "fichier « x »: clé inconnue « "+tc.key+" »" {
+			t.Errorf("%s: err = %v, want the file and the key named", name, err)
+		}
+	}
+	a, err := registry.Decode("x", []byte("NAME = \"X\"\nagent = \"pi\"\ncwd = \"/tmp\"\nschedule = \"hourly\"\nprompt = \"p\"\n"))
+	if err != nil || a.Name != "X" {
+		t.Errorf("a key in another case: %+v, %v", a, err)
+	}
+}
+
 func TestParsedSchedule_usesAutomationTimezone(t *testing.T) {
 	a := sample()
 	a.Schedule = "daily 09:00"
@@ -196,5 +218,31 @@ func TestStore_listSaveDelete(t *testing.T) {
 	}
 	if _, err := s.Load("backup"); !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "backup.toml") {
 		t.Errorf("missing-file Load = %v, want fs.ErrNotExist naming backup.toml", err)
+	}
+}
+
+// Read by the clock and the commands, a file holding an unknown key is a
+// broken file: named in List's error with its key, left out of the list, the
+// others listed; Load names the key as well.
+func TestStore_listNamesTheFileOfAnUnknownKey(t *testing.T) {
+	s := registry.Store{Dir: t.TempDir()}
+	typo := "name = \"Typo\"\nagent = \"command\"\ncommand = \"true\"\ncwd = \"/tmp\"\nschedule = \"hourly\"\nprompt = \"p\"\ntimeout_minute = 5\n"
+	if err := os.WriteFile(filepath.Join(s.Dir, "typo.toml"), []byte(typo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	good := sample()
+	good.Slug = "good"
+	if err := s.Save(good); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.List()
+	if len(list) != 1 || list[0].Slug != "good" {
+		t.Errorf("List = %+v, want the valid automation alone", list)
+	}
+	if err == nil || !strings.Contains(err.Error(), "fichier « typo.toml »: fichier « typo »: clé inconnue « timeout_minute »") {
+		t.Errorf("List error = %v, want the file and the key named", err)
+	}
+	if _, err := s.Load("typo"); err == nil || !strings.Contains(err.Error(), "clé inconnue « timeout_minute »") {
+		t.Errorf("Load = %v, want the key named", err)
 	}
 }

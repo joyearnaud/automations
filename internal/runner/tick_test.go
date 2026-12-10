@@ -346,6 +346,32 @@ func TestTick_brokenFileDoesNotBlockOthers(t *testing.T) {
 	}
 }
 
+// TestTick_unknownKeyDoesNotBlockOthers: a file holding an unknown key is a
+// broken file to the clock — logged with its key, skipped — and the other
+// automations still run.
+func TestTick_unknownKeyDoesNotBlockOthers(t *testing.T) {
+	now := time.Date(2026, 12, 3, 9, 1, 0, 0, paris)
+	r, st, sd, rec, _ := tickRunner(t, now)
+	typo := "name = \"Typo\"\nagent = \"command\"\ncommand = \"true\"\ncwd = \"/tmp\"\nschedule = \"hourly\"\nprompt = \"p\"\ntimeout_minute = 5\n"
+	if err := os.WriteFile(filepath.Join(st.Dir, "typo.toml"), []byte(typo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := dailyAt("a", now)
+	mustSave(t, st, a)
+	mustSaveState(t, sd, a, time.Date(2026, 12, 3, 9, 0, 0, 0, paris))
+	var buf bytes.Buffer
+	r.Log = log.New(&buf, "", 0)
+	if err := r.Tick(context.Background()); err != nil {
+		t.Fatalf("tick must survive an unknown key: %v", err)
+	}
+	if len(rec.spawned) != 1 {
+		t.Errorf("healthy automation not spawned: %v", rec.spawned)
+	}
+	if logOut := buf.String(); !strings.Contains(logOut, "fichier invalide: fichier « typo.toml »: fichier « typo »: clé inconnue « timeout_minute »") {
+		t.Errorf("log = %q, want the file and the key named", logOut)
+	}
+}
+
 func TestTick_defaultSpawnerDetaches(t *testing.T) {
 	now := time.Date(2026, 12, 3, 9, 1, 0, 0, paris)
 	r, st, sd, _, _ := tickRunner(t, now)
