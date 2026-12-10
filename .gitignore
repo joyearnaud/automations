@@ -1,0 +1,13 @@
+# Superpowers subagent-driven-development scratch
+.superpowers/
+
+# The documentation site under docs/
+node_modules/
+dist/
+.astro/
+
+# A binary built at the root by `go build ./cmd/automation`
+/automation
+
+# macOS
+.DS_Store

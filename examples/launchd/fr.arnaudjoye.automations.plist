@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!--
+      Model to copy to ~/Library/LaunchAgents/ and adapt. launchd expands
+      neither ~ nor $HOME: every path below is absolute. Replace
+      /Users/your-name with your home directory, check where `go install`
+      put the binary (`go env GOPATH`/bin), and make PATH reach your agents.
+    -->
+    <key>Label</key>
+    <string>fr.arnaudjoye.automations</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/your-name/go/bin/automation</string>
+        <string>tick</string>
+    </array>
+
+    <key>StartInterval</key>
+    <integer>60</integer>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>AbandonProcessGroup</key>
+    <true/>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/Users/your-name/.pi/agent/bin:/Users/your-name/.ante/bin:/Users/your-name/bin:/usr/bin:/bin</string>
+    </dict>
+
+    <key>StandardOutPath</key>
+    <string>/Users/your-name/.local/state/automations/launchd.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/Users/your-name/.local/state/automations/launchd.log</string>
+</dict>
+</plist>

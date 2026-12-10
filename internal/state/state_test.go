@@ -1,0 +1,269 @@
+package state_test
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/joyearnaud/automations/internal/state"
+)
+
+func TestRunLifecycle(t *testing.T) {
+	d := state.Dir{Root: t.TempDir()}
+	start := time.Date(2026, 12, 3, 9, 0, 5, 0, time.UTC)
+	if got := state.RunID(start); got != "20261203T090005" {
+		t.Fatalf("RunID = %q, want 20261203T090005", got)
+	}
+	id, err := d.StartRun(state.RunMeta{
+		Slug:      "backup",
+		Name:      "N",
+		Agent:     "pi",
+		Trigger:   state.TriggerManual,
+		StartedAt: start,
+		Status:    state.StatusRunning,
+		PID:       os.Getpid(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(d.Root, "backup", "runs", id); d.RunDir("backup", id) != want {
+		t.Errorf("RunDir = %q, want %q", d.RunDir("backup", id), want)
+	}
+	if id != "20261203T090005" {
+		t.Errorf("id = %q, want 20261203T090005", id)
+	}
+	if !d.HasRunningRun("backup") {
+		t.Error("live pid not seen as running")
+	}
+	id2, err := d.StartRun(state.RunMeta{Slug: "backup", StartedAt: start, Status: state.StatusRunning, PID: 1 << 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id2 != "20261203T090005-2" {
+		t.Errorf("second run same second = %q, want 20261203T090005-2", id2)
+	}
+	m, err := d.ReadMeta("backup", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.PID != os.Getpid() {
+		t.Errorf("meta pid = %d, want %d", m.PID, os.Getpid())
+	}
+	if m.ID != id {
+		t.Errorf("meta ID = %q, want %q", m.ID, id)
+	}
+	end := start.Add(4 * time.Minute)
+	if err := d.FinishRun("backup", id, state.RunMeta{
+		Slug:            "backup",
+		StartedAt:       start,
+		FinishedAt:      end,
+		DurationSeconds: 240,
+		Status:          state.StatusCompleted,
+		ExitCode:        0,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m, err = d.ReadMeta("backup", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Status != state.StatusCompleted || m.DurationSeconds != 240 {
+		t.Errorf("FinishRun not persisted: %+v", m)
+	}
+	if err := os.WriteFile(filepath.Join(d.RunDir("backup", id), "rapport.md"), []byte("rapport"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := d.ReadReport("backup", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(rep) != "rapport" {
+		t.Errorf("ReadReport = %q, want %q", rep, "rapport")
+	}
+	runs, err := d.ListRuns("backup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 2 {
+		t.Fatalf("ListRuns len = %d, want 2", len(runs))
+	}
+	// Same StartedAt → id ascending: the unsuffixed id comes first.
+	if runs[0].ID != id || runs[1].ID != id2 {
+		t.Errorf("ListRuns ids = %q, %q; want %q, %q", runs[0].ID, runs[1].ID, id, id2)
+	}
+	latest, ok, err := d.LatestRun("backup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok || latest.ID != id {
+		t.Errorf("LatestRun ok = %v, id = %q; want true, %q", ok, latest.ID, id)
+	}
+	if d.HasRunningRun("backup") {
+		t.Error("finished run still seen as running")
+	}
+}
+
+func TestHasRunningRun_deadPid(t *testing.T) {
+	d := state.Dir{Root: t.TempDir()}
+	if _, err := d.StartRun(state.RunMeta{Slug: "x", StartedAt: time.Now(), Status: state.StatusRunning, PID: 1 << 30}); err != nil {
+		t.Fatal(err)
+	}
+	if d.HasRunningRun("x") {
+		t.Error("dead pid counted as running")
+	}
+}
+
+func TestHasRunningRun_zeroPid(t *testing.T) {
+	d := state.Dir{Root: t.TempDir()}
+	if _, err := d.StartRun(state.RunMeta{Slug: "x", StartedAt: time.Now(), Status: state.StatusRunning, PID: 0}); err != nil {
+		t.Fatal(err)
+	}
+	if d.HasRunningRun("x") {
+		t.Error("zero pid counted as running")
+	}
+	n, err := d.Reconcile("x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("Reconcile = %d, want 1", n)
+	}
+}
+
+func TestReconcile(t *testing.T) {
+	d := state.Dir{Root: t.TempDir()}
+	if _, err := d.StartRun(state.RunMeta{Slug: "x", StartedAt: time.Now(), Status: state.StatusRunning, PID: 1 << 30}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.StartRun(state.RunMeta{Slug: "x", StartedAt: time.Now().Add(time.Second), Status: state.StatusRunning, PID: os.Getpid()}); err != nil {
+		t.Fatal(err)
+	}
+	n, err := d.Reconcile("x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("Reconcile = %d, want 1", n)
+	}
+	runs, err := d.ListRuns("x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 2 {
+		t.Fatalf("ListRuns len = %d, want 2", len(runs))
+	}
+	if runs[0].Status != state.StatusRunning {
+		t.Errorf("runs[0].Status = %q, want %q", runs[0].Status, state.StatusRunning)
+	}
+	if runs[1].Status != state.StatusInterrupted || runs[1].Error != "interrompue (pid mort)" {
+		t.Errorf("runs[1] = %+v; want status %q, error %q", runs[1], state.StatusInterrupted, "interrompue (pid mort)")
+	}
+}
+
+func TestAutomationState(t *testing.T) {
+	d := state.Dir{Root: t.TempDir()}
+	if _, err := d.LoadAutomationState("x"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("missing state error = %v, want fs.ErrNotExist", err)
+	}
+	next := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
+	if err := d.SaveAutomationState("x", state.AutomationState{NextAt: next, Schedule: "weekly sun 09:00", Timezone: "Europe/Paris"}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := d.LoadAutomationState("x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// next_at round-trips with what it was computed for: the clock compares
+	// the two with the automation to tell a stale state from a live one.
+	if !st.NextAt.Equal(next) || st.Schedule != "weekly sun 09:00" || st.Timezone != "Europe/Paris" {
+		t.Errorf("LoadAutomationState = %+v, want NextAt %v, weekly sun 09:00, Europe/Paris", st, next)
+	}
+	// The write is atomic: the temp file is gone once the file is in place.
+	if entries, _ := os.ReadDir(filepath.Join(d.Root, "x")); len(entries) != 1 || entries[0].Name() != "state.json" {
+		t.Errorf("state directory holds more than state.json: %v", entries)
+	}
+
+	// A file written before the two fields existed still loads: both empty,
+	// which the clock reads as unknown, hence stale.
+	if err := os.WriteFile(filepath.Join(d.Root, "x", "state.json"), []byte("{\"next_at\": \"2026-11-01T09:00:00+01:00\"}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err = d.LoadAutomationState("x")
+	if err != nil || st.NextAt.IsZero() || st.Schedule != "" || st.Timezone != "" {
+		t.Errorf("old state file = %+v, %v; want next_at only", st, err)
+	}
+	if err := d.RenameAutomationState("x", "y"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.LoadAutomationState("x"); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("old slug state still present after rename")
+	}
+	if _, err := d.LoadAutomationState("y"); err != nil {
+		t.Error("new slug state missing after rename")
+	}
+	if err := d.DeleteAutomationState("y"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(d.Root, "y")); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("directory not removed")
+	}
+}
+
+func TestTickState(t *testing.T) {
+	d := state.Dir{Root: t.TempDir()}
+	now := time.Date(2026, 12, 3, 8, 0, 0, 0, time.UTC)
+	if err := d.SaveTickState(state.TickState{LastTickAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	ts, err := d.LoadTickState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ts.LastTickAt.Equal(now) {
+		t.Errorf("LoadTickState = %+v, want LastTickAt %v", ts, now)
+	}
+}
+
+func TestGlyph(t *testing.T) {
+	for status, want := range map[string]string{
+		state.StatusCompleted: "✓", state.StatusFailed: "✗", state.StatusTimeout: "⏱",
+		state.StatusInterrupted: "⚠", state.StatusSkippedPrecheck: "–", state.StatusMissed: "⊘",
+		state.StatusRunning: "…", "autre": "?", "": "?",
+	} {
+		if got := state.Glyph(status); got != want {
+			t.Errorf("Glyph(%q) = %q, want %q", status, got, want)
+		}
+	}
+}
+
+func TestWeekdayAbbr(t *testing.T) {
+	for d, want := range []string{"dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."} {
+		if got := state.WeekdayAbbr(time.Weekday(d)); got != want {
+			t.Errorf("weekday %d: %q, want %q", d, got, want)
+		}
+	}
+}
+
+// StatusLabel names every status in French, as the interface and the end
+// notification show it; an unknown one is shown as is.
+func TestStatusLabel(t *testing.T) {
+	cases := map[string]string{
+		state.StatusCompleted:       "réussie",
+		state.StatusFailed:          "échec",
+		state.StatusTimeout:         "délai dépassé",
+		state.StatusInterrupted:     "interrompue",
+		state.StatusSkippedPrecheck: "pré-vérification négative",
+		state.StatusMissed:          "manquée",
+		state.StatusRunning:         "en cours",
+		"":                          "",
+		"bogus":                     "bogus",
+	}
+	for status, want := range cases {
+		if got := state.StatusLabel(status); got != want {
+			t.Errorf("StatusLabel(%q) = %q, want %q", status, got, want)
+		}
+	}
+}

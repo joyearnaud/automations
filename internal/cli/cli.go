@@ -1,0 +1,226 @@
+// Package cli implements the text subcommands of automation: Run dispatches
+// the command line and returns the process exit code. Messages to the user
+// are in French.
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+
+	"github.com/joyearnaud/automations/internal/notify"
+	"github.com/joyearnaud/automations/internal/registry"
+	"github.com/joyearnaud/automations/internal/runner"
+	"github.com/joyearnaud/automations/internal/state"
+	"github.com/joyearnaud/automations/internal/tui"
+)
+
+const usageText = `Usage : automation <commande> [arguments]
+
+Commandes :
+  (sans argument)                             ouvre l'interface texte
+  list                                        tableau des automatisations
+  run <slug>                                  lance maintenant et affiche le rapport
+  runs <slug>                                 historique des exécutions, la plus récente d'abord
+  report <slug> [id]                          affiche le rapport d'une exécution (la dernière sans id)
+  enable <slug>                               active l'automatisation
+  disable <slug>                              désactive l'automatisation
+  install                                     charge l'horloge dans launchd
+  uninstall                                   décharge l'horloge de launchd
+  execute <slug> [--trigger schedule|manual]  exécute une automatisation sans interface
+  tick                                        un passage de l'horloge (utilisé par launchd)
+  help                                        cette aide
+`
+
+// Run dispatches one invocation (os.Args[1:]): 0 on success, 1 on a refused
+// or failed run, an unreadable registry file or state, 130 for a run
+// interrupted with ctrl+c (run and execute), 2 on a usage error (help, an
+// unknown command, a wrong number of arguments). No argument opens the
+// terminal interface.
+func Run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		return openTUI(stderr)
+	}
+	switch args[0] {
+	case "list":
+		if len(args) != 1 {
+			return usage(stderr)
+		}
+		return list(stdout, stderr)
+	case "run":
+		if len(args) != 2 {
+			return usage(stderr)
+		}
+		return run(args[1], stdout, stderr)
+	case "runs":
+		if len(args) != 2 {
+			return usage(stderr)
+		}
+		return runs(args[1], stdout, stderr)
+	case "report":
+		if len(args) < 2 || len(args) > 3 {
+			return usage(stderr)
+		}
+		id := ""
+		if len(args) == 3 {
+			id = args[2]
+		}
+		return report(args[1], id, stdout, stderr)
+	case "enable", "disable":
+		if len(args) != 2 {
+			return usage(stderr)
+		}
+		return toggle(args[1], args[0] == "enable", stdout, stderr)
+	case "install":
+		if len(args) != 1 {
+			return usage(stderr)
+		}
+		return install(stdout, stderr)
+	case "uninstall":
+		if len(args) != 1 {
+			return usage(stderr)
+		}
+		return uninstall(stdout, stderr)
+	case "execute":
+		return execute(args[1:], stdout, stderr)
+	case "tick":
+		if len(args) != 1 {
+			return usage(stderr)
+		}
+		return tick(stderr)
+	default: // help, and anything unrecognized
+		return usage(stderr)
+	}
+}
+
+func usage(stderr io.Writer) int {
+	fmt.Fprint(stderr, usageText)
+	return 2
+}
+
+// OpenTUI opens the terminal interface over the production registry and
+// state; a test replaces it, since the real one needs a terminal.
+var OpenTUI = tui.Run
+
+// openTUI opens the interface until the user quits: exit 0 when it closed
+// cleanly, 1 when it could not open or when the directories cannot be
+// resolved.
+func openTUI(stderr io.Writer) int {
+	e, err := prodEnv()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if err := OpenTUI(context.Background(), e.st, e.sd); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}
+
+// execute runs `execute <slug> [--trigger schedule|manual]` in the
+// foreground and exits with the run's exit code, 130 when ctrl+c interrupted
+// it. A run that did not complete with a usable code exits 1 instead: a
+// refusal, an empty report (exit 0 but failed), a timeout or a missing agent
+// (no code).
+func execute(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		return usage(stderr)
+	}
+	slug, trigger := args[0], state.TriggerManual
+	switch {
+	case len(args) == 3 && args[1] == "--trigger":
+		if args[2] != state.TriggerSchedule && args[2] != state.TriggerManual {
+			fmt.Fprintf(stderr, "déclencheur « %s » inconnu: choisir schedule ou manual\n", args[2])
+			return 1
+		}
+		trigger = args[2]
+	case len(args) != 1:
+		fmt.Fprintf(stderr, "arguments inattendus: %s\n", strings.Join(args[1:], " "))
+		return 1
+	}
+
+	e, err := prodEnv()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	m, err := e.runner().Execute(ctx, slug, trigger)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if m.Status != state.StatusCompleted && m.Error != "" {
+		fmt.Fprintln(stderr, m.Error)
+	}
+	return exitCode(m)
+}
+
+// tick runs one pass of the clock for launchd: nothing on stdout, exit 0
+// even when registry files are broken or automations are skipped. The
+// tick's lines go to stderr, where launchd keeps them. Exit 1 only when the
+// registry cannot be read at all.
+func tick(stderr io.Writer) int {
+	e, err := prodEnv()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	r := e.runner()
+	r.Log = log.New(stderr, "", log.LstdFlags)
+	if err := r.Tick(context.Background()); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}
+
+// exitCode is the process exit code for a finished run: the run's own code
+// when it has a positive one, 130 for an interrupted run (the shell's code
+// for a death by SIGINT), 1 for any other run that did not complete without
+// one (an empty report with exit 0, a timeout's -1), 0 for a completed run.
+func exitCode(m state.RunMeta) int {
+	if m.Status == state.StatusInterrupted {
+		return 130
+	}
+	if m.Status != state.StatusCompleted && m.ExitCode <= 0 {
+		return 1
+	}
+	return m.ExitCode
+}
+
+// env is the production registry and state tree the subcommands act on.
+type env struct {
+	st registry.Store
+	sd state.Dir
+}
+
+// prodEnv resolves the production registry and state directories from the
+// environment (registry.DefaultDir, state.DefaultRoot).
+func prodEnv() (env, error) {
+	cfgDir, err := registry.DefaultDir()
+	if err != nil {
+		return env{}, err
+	}
+	root, err := state.DefaultRoot()
+	if err != nil {
+		return env{}, err
+	}
+	return env{st: registry.Store{Dir: cfgDir}, sd: state.Dir{Root: root}}, nil
+}
+
+// runner builds the production runner over e, the one that posts the
+// notifications of the scheduled runs through osascript. The interface
+// builds its own: its manual runs never notify.
+func (e env) runner() *runner.Runner {
+	r := runner.New(e.st, e.sd, runner.SystemClock())
+	r.SetNotifier(notify.OsaScript{})
+	return r
+}

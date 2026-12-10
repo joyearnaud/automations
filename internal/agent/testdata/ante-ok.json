@@ -1,0 +1,8 @@
+{"timestamp":"2026-01-05T08:30:00.100000Z","id":"evt_demo_01","event":{"SessionStart":{"model":{"id":"demo-model","description":"An invented model, for the tests","max_tokens":131072,"context_limit":1000000,"support_vision":true},"provider":{"id":"demo-provider","display_name":"Demo provider","base_url":"https://api.example.com/v1","credential":"secret:demo-provider"},"session_id":"ses_demo_01","cwd":"/tmp/demo-project"}}}
+{"timestamp":"2026-01-05T08:30:00.200000Z","id":"evt_demo_02","event":{"ExtensionRefreshed":{"session_id":"ses_demo_01","skills":[{"name":"demo-skill","description":"An invented skill: the shape of a real listing, none of its content.","scope":"user","argument_hint":null}],"subagents":[{"name":"demo-agent","description":"An invented sub-agent.","scope":"user"}],"mcp_servers":[]}},"parent":"op_demo_01"}
+{"timestamp":"2026-01-05T08:30:01.000000Z","id":"evt_demo_03","event":{"UserInput":"Réponds uniquement « ok »"},"parent":"op_demo_01"}
+{"timestamp":"2026-01-05T08:30:01.100000Z","id":"evt_demo_04","event":{"TurnStart":{"turn_id":"op_demo_01"}},"parent":"op_demo_01"}
+{"timestamp":"2026-01-05T08:30:02.000000Z","id":"evt_demo_05","event":{"AgentMessage":"Je vérifie."},"parent":"op_demo_01"}
+{"timestamp":"2026-01-05T08:30:03.000000Z","id":"evt_demo_06","event":{"AgentMessage":"ok"},"parent":"op_demo_01"}
+{"timestamp":"2026-01-05T08:30:03.100000Z","id":"evt_demo_07","event":{"UsageUpdate":{"usage":{"input_tokens":120,"output_tokens":2,"cache_read_tokens":0},"context":{"used_tokens":122,"limit_tokens":1000000}}},"parent":"op_demo_01"}
+{"timestamp":"2026-01-05T08:30:03.200000Z","id":"evt_demo_08","event":{"TurnEnd":{"turn_id":"op_demo_01","status":"Completed","steps":2}},"parent":"op_demo_01"}

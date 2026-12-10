@@ -1,0 +1,351 @@
+package runner_test
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/joyearnaud/automations/internal/agent"
+	"github.com/joyearnaud/automations/internal/registry"
+	"github.com/joyearnaud/automations/internal/runner"
+	"github.com/joyearnaud/automations/internal/state"
+)
+
+type fakeClock struct{ t time.Time }
+
+func (c fakeClock) Now() time.Time { return c.t }
+
+func newTestRunner(t *testing.T) (*runner.Runner, registry.Store, state.Dir) {
+	t.Helper()
+	st := registry.Store{Dir: t.TempDir()}
+	sd := state.Dir{Root: t.TempDir()}
+	// 09:00 UTC is 10:00 in Europe/Paris: the run id must follow the automation's timezone.
+	r := runner.New(st, sd, fakeClock{t: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)})
+	r.SetTimeoutUnit(20 * time.Millisecond)
+	return r, st, sd
+}
+
+func commandAutomation(t *testing.T, slug, command string) registry.Automation {
+	t.Helper()
+	return registry.Automation{
+		Slug:                   slug,
+		Name:                   "Faux " + slug,
+		Enabled:                true,
+		Agent:                  "command",
+		Command:                command,
+		Cwd:                    t.TempDir(),
+		Schedule:               "hourly",
+		Timezone:               "Europe/Paris",
+		GraceMinutes:           720,
+		TimeoutMinutes:         60,
+		PrecheckTimeoutSeconds: 60,
+		Prompt:                 "fais",
+	}
+}
+
+func mustSave(t *testing.T, st registry.Store, a registry.Automation) {
+	t.Helper()
+	if err := st.Save(a); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestExecute_completed(t *testing.T) {
+	r, st, sd := newTestRunner(t)
+	mustSave(t, st, commandAutomation(t, "ok", "printf 'rapport ok'"))
+	m, err := r.Execute(context.Background(), "ok", state.TriggerManual)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Status != state.StatusCompleted || m.ExitCode != 0 || m.Trigger != state.TriggerManual || m.Agent != "command" || m.Name != "Faux ok" || m.DurationSeconds < 0 {
+		t.Errorf("meta = %+v", m)
+	}
+	if m.ID != "20261203T100000" {
+		t.Errorf("ID = %q, want the clock time in Europe/Paris", m.ID)
+	}
+	if onDisk, err := sd.ReadMeta("ok", m.ID); err != nil || onDisk.Status != state.StatusCompleted {
+		t.Errorf("meta.json = %+v, %v", onDisk, err)
+	}
+	rep, err := sd.ReadReport("ok", m.ID)
+	if err != nil || string(rep) != "rapport ok" {
+		t.Errorf("rapport.md = %q, %v", rep, err)
+	}
+	prompt, err := os.ReadFile(filepath.Join(sd.RunDir("ok", m.ID), "prompt.txt"))
+	if err != nil || string(prompt) != "fais" {
+		t.Errorf("prompt.txt = %q, %v", prompt, err)
+	}
+}
+
+func TestExecute_emptyReportFails(t *testing.T) {
+	r, st, _ := newTestRunner(t)
+	mustSave(t, st, commandAutomation(t, "vide", "true"))
+	m, err := r.Execute(context.Background(), "vide", state.TriggerManual)
+	if err != nil || m.Status != state.StatusFailed || m.Error != "rapport vide" {
+		t.Errorf("meta = %+v, err = %v", m, err)
+	}
+}
+
+func TestExecute_nonZeroExit(t *testing.T) {
+	r, st, sd := newTestRunner(t)
+	mustSave(t, st, commandAutomation(t, "ko", "printf 'partiel'; exit 3"))
+	m, err := r.Execute(context.Background(), "ko", state.TriggerManual)
+	if err != nil || m.Status != state.StatusFailed || m.ExitCode != 3 {
+		t.Errorf("meta = %+v, err = %v", m, err)
+	}
+	if rep, _ := sd.ReadReport("ko", m.ID); string(rep) != "partiel" {
+		t.Errorf("partial report not kept: %q", rep)
+	}
+}
+
+func TestExecute_timeout(t *testing.T) {
+	r, st, _ := newTestRunner(t)
+	a := commandAutomation(t, "lent", "sleep 5")
+	a.TimeoutMinutes = 1
+	mustSave(t, st, a)
+	m, err := r.Execute(context.Background(), "lent", state.TriggerManual)
+	if err != nil || m.Status != state.StatusTimeout {
+		t.Errorf("meta = %+v, err = %v", m, err)
+	}
+}
+
+type fakeExec struct {
+	stdout []byte
+	code   int
+}
+
+func (f fakeExec) Run(ctx context.Context, plan agent.Plan, cwd string, so, se io.Writer) (int, error) {
+	_, _ = so.Write(f.stdout)
+	return f.code, nil
+}
+
+// The timeout must kill the whole process group: a grandchild left behind
+// would keep running after the run is recorded as timed out.
+func TestExecute_timeoutKillsTheProcessGroup(t *testing.T) {
+	r, st, _ := newTestRunner(t)
+	r.SetTimeoutUnit(500 * time.Millisecond)
+	pidFile := filepath.Join(t.TempDir(), "grandchild.pid")
+	a := commandAutomation(t, "arbre", fmt.Sprintf("sleep 30 & echo $! > '%s'; wait", pidFile))
+	a.TimeoutMinutes = 1
+	mustSave(t, st, a)
+	m, err := r.Execute(context.Background(), "arbre", state.TriggerManual)
+	if err != nil || m.Status != state.StatusTimeout {
+		t.Fatalf("meta = %+v, err = %v", m, err)
+	}
+	raw, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatalf("pid file = %q", raw)
+	}
+	// A killed orphan lingers as a zombie until launchd reaps it.
+	deadline := time.Now().Add(2 * time.Second)
+	for syscall.Kill(pid, 0) == nil && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := syscall.Kill(pid, 0); err == nil {
+		t.Errorf("grandchild %d survived the timeout", pid)
+	}
+}
+
+// ctrl+c cancels the caller's context: the run ends as interrupted, not as
+// a timeout, and the agent's process group dies with it. The deadline (60
+// minutes) never fires here.
+func TestExecute_cancelledContextIsInterrupted(t *testing.T) {
+	// The leftover check looks for "sleep 30" on the whole machine: a
+	// process of that name that is not ours would blind it.
+	if pids, err := exec.Command("pgrep", "-f", "sleep 30").Output(); err == nil {
+		t.Skipf("a process matching \"sleep 30\" already runs (pids %s)", strings.Join(strings.Fields(string(pids)), " "))
+	}
+	r, st, sd := newTestRunner(t)
+	r.SetTimeoutUnit(time.Minute)
+	a := commandAutomation(t, "annulee", "sleep 30")
+	a.TimeoutMinutes = 60
+	mustSave(t, st, a)
+
+	// Cancelled 100 ms in, as ctrl+c cancels the run's context.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		cancel()
+	}()
+	start := time.Now()
+	m, err := r.Execute(ctx, "annulee", state.TriggerManual)
+	cancel()
+	if err != nil || m.Status != state.StatusInterrupted || m.ExitCode != -1 || m.Error != "annulée" {
+		t.Errorf("meta = %+v, err = %v", m, err)
+	}
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Errorf("the cancellation took %s to end the run", elapsed)
+	}
+	if onDisk, err := sd.ReadMeta("annulee", m.ID); err != nil || onDisk.Status != state.StatusInterrupted {
+		t.Errorf("meta.json = %+v, %v", onDisk, err)
+	}
+	// Nothing of the agent survives: pgrep exits 1 when it matched nothing.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		out, err := exec.Command("pgrep", "-f", "sleep 30").Output()
+		if err != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("a child survived the cancellation: %s", out)
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// An already cancelled context interrupts before the agent even starts.
+	m, err = r.Execute(ctx, "annulee", state.TriggerManual)
+	if err != nil || m.Status != state.StatusInterrupted || m.ExitCode != -1 || m.Error != "annulée" {
+		t.Errorf("meta = %+v, err = %v", m, err)
+	}
+	if out, err := exec.Command("pgrep", "-f", "sleep 30").Output(); err == nil {
+		t.Errorf("the cancelled run left a child behind: %s", out)
+	}
+}
+
+func TestExecute_anteExtractsFinalMessage(t *testing.T) {
+	r, st, sd := newTestRunner(t)
+	a := commandAutomation(t, "ante-faux", "x")
+	a.Agent, a.Command = "ante", ""
+	mustSave(t, st, a)
+	raw, err := os.ReadFile("../agent/testdata/ante-ok.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.SetExecutor(fakeExec{stdout: raw, code: 0})
+	m, err := r.Execute(context.Background(), "ante-faux", state.TriggerManual)
+	if err != nil || m.Status != state.StatusCompleted {
+		t.Fatalf("meta = %+v, err = %v", m, err)
+	}
+	if rep, _ := sd.ReadReport("ante-faux", m.ID); strings.TrimSpace(string(rep)) != "ok" {
+		t.Errorf("rapport.md = %q", rep)
+	}
+	if raw2, err := os.ReadFile(filepath.Join(sd.RunDir("ante-faux", m.ID), "sortie.json")); err != nil || string(raw2) != string(raw) {
+		t.Errorf("sortie.json = %q, %v", raw2, err)
+	}
+}
+
+func TestExecute_precheck(t *testing.T) {
+	r, st, _ := newTestRunner(t)
+	for _, tc := range []struct {
+		precheck string
+		status   string
+	}{
+		{"exit 0", state.StatusCompleted},
+		{"exit 1", state.StatusSkippedPrecheck},
+		{"sleep 5", state.StatusSkippedPrecheck}, // precheck_timeout_seconds = 1
+	} {
+		a := commandAutomation(t, "pc", "printf 'rapport'")
+		a.Precheck = tc.precheck
+		a.PrecheckTimeoutSeconds = 1
+		mustSave(t, st, a)
+		m, err := r.Execute(context.Background(), "pc", state.TriggerSchedule)
+		if err != nil || m.Status != tc.status {
+			t.Errorf("precheck %q → %+v, %v", tc.precheck, m, err)
+		}
+	}
+	a, err := st.Load("pc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Precheck = "exit 1"
+	mustSave(t, st, a)
+	m, err := r.Execute(context.Background(), "pc", state.TriggerManual)
+	if err != nil || m.Status != state.StatusCompleted {
+		t.Errorf("manual run must bypass the precheck: %+v, %v", m, err)
+	}
+}
+
+func TestExecute_missingAgentFailsFast(t *testing.T) {
+	r, st, _ := newTestRunner(t)
+	a := commandAutomation(t, "pi-manquant", "x")
+	a.Agent, a.Command = "pi", ""
+	mustSave(t, st, a)
+	// PrepareEnv prepends $HOME/.pi/agent/bin: a temp home keeps the real pi out of reach.
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PATH", "/nonexistent")
+	r.SetExecutor(nil) // rebuild the production executor from the current environment
+	start := time.Now()
+	m, err := r.Execute(context.Background(), "pi-manquant", state.TriggerManual)
+	if err != nil || m.Status != state.StatusFailed || !strings.Contains(m.Error, "pi") {
+		t.Errorf("meta = %+v, err = %v", m, err)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Error("missing agent did not fail fast")
+	}
+}
+
+// Under launchd the parent PATH lacks the user directories: the agent must
+// be launched through the path resolved in the plan's PATH, not looked up
+// again in the parent's.
+func TestExecute_launchesThroughPreparedPath(t *testing.T) {
+	// PrepareEnv lists the Homebrew directories first: never let a real pi
+	// shadow the fake one.
+	for _, dir := range []string{"/opt/homebrew/bin", "/usr/local/bin"} {
+		if _, err := os.Stat(filepath.Join(dir, "pi")); err == nil {
+			t.Skipf("a real %s/pi would shadow the fake one", dir)
+		}
+	}
+	home := t.TempDir()
+	bin := filepath.Join(home, ".pi", "agent", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "pi"), []byte("#!/bin/sh\nprintf 'rapport ok'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", "/usr/bin:/bin")
+
+	r, st, sd := newTestRunner(t)
+	a := commandAutomation(t, "pi-prepare", "x")
+	a.Agent, a.Command = "pi", ""
+	mustSave(t, st, a)
+	r.SetExecutor(nil) // production executor
+	m, err := r.Execute(context.Background(), "pi-prepare", state.TriggerManual)
+	if err != nil || m.Status != state.StatusCompleted {
+		t.Fatalf("meta = %+v, err = %v", m, err)
+	}
+	if rep, err := sd.ReadReport("pi-prepare", m.ID); err != nil || string(rep) != "rapport ok" {
+		t.Errorf("rapport.md = %q, %v", rep, err)
+	}
+}
+
+func TestExecute_refusesConcurrentRun(t *testing.T) {
+	r, st, sd := newTestRunner(t)
+	mustSave(t, st, commandAutomation(t, "occupe", "printf 'x'"))
+	if _, err := sd.StartRun(state.RunMeta{Slug: "occupe", StartedAt: time.Now(), Status: state.StatusRunning, PID: os.Getpid()}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := r.Execute(context.Background(), "occupe", state.TriggerManual)
+	if err == nil || !strings.Contains(err.Error(), "déjà en cours") {
+		t.Errorf("err = %v, want refusal", err)
+	}
+	runs, _ := sd.ListRuns("occupe")
+	if len(runs) != 1 {
+		t.Errorf("a second run directory was created: %+v", runs)
+	}
+}
+
+func TestExecute_unknownSlugIsRefused(t *testing.T) {
+	r, _, sd := newTestRunner(t)
+	_, err := r.Execute(context.Background(), "absent", state.TriggerManual)
+	if err == nil || !strings.Contains(err.Error(), "absent") {
+		t.Errorf("err = %v, want an error naming the slug", err)
+	}
+	if runs, _ := sd.ListRuns("absent"); len(runs) != 0 {
+		t.Errorf("a run was recorded for an unknown slug: %+v", runs)
+	}
+}

@@ -1,0 +1,200 @@
+package registry_test
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/joyearnaud/automations/internal/registry"
+)
+
+func sample() registry.Automation {
+	return registry.Automation{
+		Slug:                   "backup",
+		Name:                   "Sauvegarde de documents",
+		Enabled:                true,
+		Agent:                  "pi",
+		Cwd:                    "~/.local/share/automations/backup",
+		Schedule:               "daily 09:00",
+		Timezone:               "Europe/Paris",
+		GraceMinutes:           720,
+		TimeoutMinutes:         60,
+		PrecheckTimeoutSeconds: 60,
+		Prompt:                 "Tu es la sauvegarde du stock « demo ».\nCLEF=\"$(cat ~/.config/demo/clef)\" -H \"Authorization: Bearer $CLEF\"\nChemin C:\\x et l'apostrophe. Onglet:\tfin 🟢\n",
+	}
+}
+
+func TestEncodeDecode_roundTrip(t *testing.T) {
+	a := sample()
+	data, err := registry.Encode(a)
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	if !strings.Contains(string(data), "prompt = '''\nTu es la sauvegarde") || !strings.Contains(string(data), "\n'''") {
+		t.Errorf("prompt not written as a literal multi-line string:\n%s", data)
+	}
+	b, err := registry.Decode("backup", data)
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if b != a {
+		t.Errorf("round trip changed the automation:\n%+v\n%+v", a, b)
+	}
+}
+
+func TestDecode_defaultsForAbsentKeys(t *testing.T) {
+	a, err := registry.Decode("x", []byte("name = \"X\"\nagent = \"pi\"\ncwd = \"/tmp\"\nschedule = \"hourly\"\nprompt = \"p\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.Enabled || a.Timezone != "Europe/Paris" || a.GraceMinutes != 720 || a.TimeoutMinutes != 60 || a.PrecheckTimeoutSeconds != 60 || a.Slug != "x" {
+		t.Errorf("defaults not applied: %+v", a)
+	}
+}
+
+func TestDecode_preservesExplicitZeroValues(t *testing.T) {
+	a, err := registry.Decode("x", []byte("name = \"X\"\nagent = \"pi\"\ncwd = \"/tmp\"\nschedule = \"hourly\"\nprompt = \"p\"\nenabled = false\ngrace_minutes = 0\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Enabled || a.GraceMinutes != 0 {
+		t.Errorf("explicit zero values lost: %+v", a)
+	}
+}
+
+func TestParsedSchedule_usesAutomationTimezone(t *testing.T) {
+	a := sample()
+	a.Schedule = "daily 09:00"
+	a.Timezone = "Pacific/Auckland"
+	auckland, err := time.LoadLocation("Pacific/Auckland")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := a.ParsedSchedule()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 2026-12-03 20:00 UTC is already Dec 4 09:00 in Auckland (NZDT, UTC+13),
+	// so the next run strictly after it is Dec 5 09:00 Auckland, i.e. the
+	// instant 2026-12-04 20:00 UTC.
+	got := s.Next(time.Date(2026, 12, 3, 20, 0, 0, 0, time.UTC))
+	want := time.Date(2026, 12, 5, 9, 0, 0, 0, auckland)
+	if !got.Equal(want) {
+		t.Errorf("Next = %s, want %s", got, want)
+	}
+	if got.Location().String() != "Pacific/Auckland" {
+		t.Errorf("Next location = %s, want Pacific/Auckland", got.Location())
+	}
+	if got.In(auckland).Hour() != 9 {
+		t.Errorf("Next hour in Auckland = %d, want 9", got.In(auckland).Hour())
+	}
+	a.Timezone = "Mars/Olympos"
+	if _, err := a.ParsedSchedule(); err == nil {
+		t.Error("unknown timezone: nil error, want error")
+	}
+}
+
+func TestValidate_errors(t *testing.T) {
+	ok := sample()
+	cases := map[string]func(*registry.Automation){
+		"slug":          func(a *registry.Automation) { a.Slug = "Sauvegarde" },
+		"slug empty":    func(a *registry.Automation) { a.Slug = "" },
+		"name":          func(a *registry.Automation) { a.Name = "" },
+		"agent":         func(a *registry.Automation) { a.Agent = "claude" },
+		"command empty": func(a *registry.Automation) { a.Agent = "command"; a.Command = "" },
+		"schedule":      func(a *registry.Automation) { a.Schedule = "daily" },
+		"timezone":      func(a *registry.Automation) { a.Timezone = "Mars/Olympos" },
+		"grace":         func(a *registry.Automation) { a.GraceMinutes = -1 },
+		"timeout":       func(a *registry.Automation) { a.TimeoutMinutes = 0 },
+		"precheck time": func(a *registry.Automation) { a.PrecheckTimeoutSeconds = 0 },
+		"prompt empty":  func(a *registry.Automation) { a.Prompt = "" },
+		"cwd relative":  func(a *registry.Automation) { a.Cwd = "notes" },
+	}
+	for name, mutate := range cases {
+		a := ok
+		mutate(&a)
+		if err := registry.Validate(a); err == nil {
+			t.Errorf("%s: nil error, want error", name)
+		}
+	}
+	ok.Cwd = "~/notes"
+	if err := registry.Validate(ok); err != nil {
+		t.Errorf("valid sample rejected: %v", err)
+	}
+}
+
+func TestValidate_refusesPromptThatBreaksLiteralString(t *testing.T) {
+	for _, p := range []string{"avant ''' après", "ligne un\r\nligne deux"} {
+		a := sample()
+		a.Prompt = p
+		if err := registry.Validate(a); err == nil {
+			t.Errorf("prompt %q accepted, want error", p)
+		}
+	}
+}
+
+func TestSlugify(t *testing.T) {
+	cases := map[string]string{
+		"Sauvegarde de documents": "sauvegarde-de-documents",
+		"Inventaire hebdomadaire": "inventaire-hebdomadaire",
+		"  À vélo!!  ":            "a-velo",
+		"!!!":                     "",
+	}
+	for in, want := range cases {
+		if got := registry.Slugify(in); got != want {
+			t.Errorf("Slugify(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestStore_listSaveDelete(t *testing.T) {
+	dir := t.TempDir()
+	s := registry.Store{Dir: dir}
+	if err := os.WriteFile(filepath.Join(dir, "b.toml"), []byte("name = "), 0o644); err != nil { // broken
+		t.Fatal(err)
+	}
+	good := sample()
+	if err := s.Save(good); err != nil {
+		t.Fatal(err)
+	}
+	c := sample()
+	c.Slug, c.Name = "zzz-c", "C"
+	if err := s.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.List()
+	if len(list) != 2 || list[0].Slug != "backup" || list[1].Slug != "zzz-c" {
+		t.Errorf("List = %+v", list)
+	}
+	if err == nil || !strings.Contains(err.Error(), "b.toml") {
+		t.Errorf("List error = %v, want one naming b.toml", err)
+	}
+	bad := sample()
+	bad.Slug = "Bad"
+	if err := s.Save(bad); err == nil {
+		t.Error("Save accepted an invalid automation")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Bad.toml")); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("invalid automation written to disk")
+	}
+	if err := s.Delete("zzz-c"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete("zzz-c"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Delete twice = %v, want fs.ErrNotExist", err)
+	}
+	got, err := s.Load("backup")
+	if err != nil || got != good {
+		t.Errorf("Load = %+v, %v", got, err)
+	}
+	if err := s.Delete("backup"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Load("backup"); !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "backup.toml") {
+		t.Errorf("missing-file Load = %v, want fs.ErrNotExist naming backup.toml", err)
+	}
+}

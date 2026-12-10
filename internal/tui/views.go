@@ -1,0 +1,563 @@
+package tui
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"regexp"
+	"strings"
+	"time"
+
+	bkey "github.com/charmbracelet/bubbles/key"
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/joyearnaud/automations/internal/registry"
+	"github.com/joyearnaud/automations/internal/runner"
+	"github.com/joyearnaud/automations/internal/schedule"
+	"github.com/joyearnaud/automations/internal/state"
+)
+
+// Styles of the views; the colours follow the terminal's profile.
+var (
+	titleStyle    = lipgloss.NewStyle().Bold(true)
+	subtleStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
+	selectedStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("212"))
+	dividerColor  = lipgloss.Color("238")
+	warningStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("214"))
+	alertStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("203"))
+	okStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("78"))
+)
+
+// viewList is the list and the detail, the warnings on top, the status and
+// the keys under them. The panes are side by side from 100 columns; under
+// that they are stacked, the list on top. Both take the height left once
+// the warnings and the footer are rendered: a list taller than that shows
+// fewer rows, and the detail keeps its own lines first, its report taking
+// what is left.
+func viewList(m *model) string {
+	var b strings.Builder
+	warnings, banner := m.warningLines(), m.clockBanner()
+	for _, line := range warnings {
+		b.WriteString(warningStyle.Render(truncate(line, m.width)) + "\n")
+	}
+	if banner != "" {
+		b.WriteString(alertStyle.Render(truncate(banner, m.width)) + "\n")
+	}
+	footer := m.footer()
+	// The lines left to the panes: the terminal's height less the lines
+	// above and the footer, each as rendered.
+	left := m.height - len(warnings) - renderedLines(footer)
+	if banner != "" {
+		left--
+	}
+	var panes string
+	if stacked(m.width) {
+		// A third of the height at most (three lines at least), and the
+		// blank line and the detail's title keep their place under it.
+		list := firstLines(m.listPane(), min(max(m.height/3, 3), max(left-2, 0)))
+		if list != "" {
+			panes = list + "\n\n" // the list's last line, then the blank line between the panes
+			left -= renderedLines(list) + 1
+		}
+		panes += m.detailPane(left)
+	} else {
+		panes = lipgloss.JoinHorizontal(lipgloss.Top, firstLines(m.listPane(), left), m.detailPane(left))
+	}
+	// Without a line left for them, the panes are left out with their
+	// separating line, rather than shown as one blank line.
+	if panes != "" {
+		b.WriteString(panes + "\n")
+	}
+	b.WriteString(footer)
+	return b.String()
+}
+
+// warningLines are the warning lines at the top of the list view: the
+// registry's broken files (Actions.Warning), then the state files the last
+// reload could not read.
+func (m *model) warningLines() []string {
+	var lines []string
+	if m.act != nil {
+		for _, l := range strings.Split(m.act.Warning(), "\n") {
+			if l != "" {
+				lines = append(lines, "⚠ "+l)
+			}
+		}
+	}
+	for _, err := range m.warnings {
+		lines = append(lines, "⚠ "+err.Error())
+	}
+	return lines
+}
+
+// clockBanner warns that the daemon looks stopped: it is installed and its
+// last tick is missing or older than tickStaleAfter. "" when all is well.
+func (m *model) clockBanner() string {
+	if !m.clockInstalled {
+		return ""
+	}
+	const question = "horloge arrêtée ? — "
+	switch {
+	case m.tick.Err != nil:
+		if errors.Is(m.tick.Err, fs.ErrNotExist) {
+			return question + "aucun passage"
+		}
+		return question + m.tick.Err.Error()
+	case m.now().Sub(m.tick.LastTickAt) > tickStaleAfter:
+		return question + "dernier passage : il y a " + runner.Delay(m.now().Sub(m.tick.LastTickAt))
+	}
+	return ""
+}
+
+// footer is the status line over the key hints, the same in every view. The
+// hints of a view may span two lines (the list has eleven keys): each line
+// is rendered on its own against the full width, so every key stays visible
+// at 80 columns instead of the line ending in an ellipsis; a line the hints
+// still overflow is cut, so the footer never runs past the terminal.
+func (m *model) footer() string {
+	var b strings.Builder
+	if m.status != "" {
+		b.WriteString(statusStyle(m.status, m.running != "").Render(truncate(m.status, m.width)))
+	}
+	b.WriteString("\n")
+	hints := helpLines[m.mode]
+	if m.form != nil && m.form.helpOpen() { // only a form's
+		hints = [][]bkey.Binding{formHelpLine}
+	}
+	for i, line := range hints {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(truncate(m.help.ShortHelpView(line), m.width))
+	}
+	return b.String()
+}
+
+func statusStyle(status string, inFlight bool) lipgloss.Style {
+	switch {
+	case inFlight:
+		return warningStyle
+	case strings.HasPrefix(status, "✓"):
+		return okStyle
+	}
+	return alertStyle
+}
+
+// stackedFrom is the width under which the panes are stacked: under it, a
+// list wide enough for the names leaves the detail less than 48 columns.
+const stackedFrom = 100
+
+// stacked reports whether the list is on top of the detail rather than
+// beside it.
+func stacked(width int) bool { return width < stackedFrom }
+
+// longestName is the largest display width of the names of items, 0 without
+// items: the list pane needs no more than that to show every name whole.
+func longestName(items []registry.Automation) int {
+	w := 0
+	for _, a := range items {
+		w = max(w, lipgloss.Width(a.Name))
+	}
+	return w
+}
+
+// listWidth is the width of the list pane beside the detail: two fifths of
+// the terminal, or what the longest name needs to show whole (24 columns
+// for the row's other cells and the pane's padding, 2 of gap), from 30 to
+// 48 columns; a name of 23 signs shows whole from 100 columns.
+func listWidth(width, longest int) int {
+	return min(max(max(width*2/5, longest+26), 30), 48)
+}
+
+// listPane is the list of automations: the title and one row per
+// automation, or the line saying there are none. Beside the detail the pane
+// is listWidth columns wide, border on its right; stacked, it takes the
+// whole terminal without a border.
+func (m *model) listPane() string {
+	w, style := m.width, lipgloss.NewStyle()
+	if !stacked(m.width) {
+		w = listWidth(m.width, longestName(m.items))
+		style = style.Border(lipgloss.NormalBorder(), false, true, false, false).BorderForeground(dividerColor)
+	}
+	var b strings.Builder
+	b.WriteString(titleStyle.Render(rule("Automatisations", w-2)) + "\n")
+	if len(m.items) == 0 {
+		b.WriteString(subtleStyle.Render(truncate("  aucune automatisation", w-2)) + "\n")
+	}
+	for i, a := range m.items {
+		b.WriteString(m.row(i, a, w-2))
+	}
+	return style.Width(w).PaddingLeft(1).PaddingRight(1).Render(strings.TrimSuffix(b.String(), "\n"))
+}
+
+// row renders one automation on one line: the cursor, the bullet (full and
+// in the colour of the latest run when enabled, hollow and dimmed when
+// not), the name, the agent, the schedule column and the mark of the latest
+// run in its colour.
+func (m *model) row(i int, a registry.Automation, inner int) string {
+	run, hasRun := m.latest[a.Slug]
+	status := "" // of the latest run; a slug that never ran has none
+	if hasRun {
+		status = run.Status
+	}
+	bullet := subtleStyle.Render("○")
+	if a.Enabled {
+		bullet = bulletStyle(status).Render("●")
+	}
+	glyph := "∅"
+	if hasRun {
+		glyph = state.Glyph(status)
+	}
+	marker, plain := " ", unstyled
+	if i == m.cursor {
+		marker, plain = "▌", highlight
+	}
+	// 22 columns for the cursor, the bullet, the agent and the schedule
+	// cells and the mark; the name takes the rest. Under 30 inner columns
+	// the name keeps eight and the row is cut, rather than wrapped over two
+	// lines.
+	return truncate(plain(marker)+bullet+plain(" "+cell(a.Name, max(inner-22, 8))+cell(a.Agent, 8)+cell(scheduleColumn(a), 10))+glyphStyle(status).Render(glyph), inner) + "\n"
+}
+
+// unstyled is the styler of the plain cells of a line that is not selected.
+func unstyled(s string) string { return s }
+
+// highlight styles the plain cells of the selected line. The bullet and the
+// glyphs keep the colour of their status, and a styled segment ends with a
+// reset, so the highlight goes on each plain part rather than around the
+// whole line, where it would stop with the first bullet.
+func highlight(s string) string { return selectedStyle.Render(s) }
+
+// scheduleColumn is the schedule cell of a row: the time (" (j)" for
+// weekdays), "horaire", "cron", or the spec as written when it does not
+// parse. The full schedule, in French, is in the detail.
+func scheduleColumn(a registry.Automation) string {
+	s, err := a.ParsedSchedule()
+	if err != nil {
+		return a.Schedule
+	}
+	switch s.Kind {
+	case schedule.Hourly:
+		return "horaire"
+	case schedule.Cron:
+		return "cron"
+	case schedule.Weekdays:
+		return fmt.Sprintf("%02d:%02d (j)", s.Hour, s.Min)
+	default:
+		return fmt.Sprintf("%02d:%02d", s.Hour, s.Min)
+	}
+}
+
+// detailWidth is the inner width of the detail pane (its text area): the
+// terminal's width less the pane's padding (2 left, 1 right) when the panes
+// are stacked, less the list pane and its border as well beside it.
+func detailWidth(width, longest int) int {
+	if stacked(width) {
+		return max(width-3, 1)
+	}
+	return max(width-listWidth(width, longest)-4, 1)
+}
+
+// detailPane is the detail of the selected automation in at most budget
+// lines: its title and what is known of the automation come first, cut at
+// the budget; the lines left go to the report of the latest run, scrollable,
+// the block (its title included) being left out under three of them. The
+// viewport takes the height measured here.
+func (m *model) detailPane(budget int) string {
+	w := detailWidth(m.width, longestName(m.items))
+	pane := lipgloss.NewStyle().Width(w + 3).PaddingLeft(2).PaddingRight(1)
+	fixed := ""
+	if budget > 0 {
+		fixed = firstLines(pane.Render(m.detailLines(w)), budget)
+		budget -= renderedLines(fixed)
+	}
+	if m.detailText == "" || budget < 3 {
+		m.detail.Height = 0
+		return fixed
+	}
+	title, style := "rapport", subtleStyle
+	if m.focusDetail {
+		title, style = "rapport · ↑↓ défiler · tab liste", selectedStyle
+	}
+	m.detail.Height = budget - 2
+	return fixed + "\n" + pane.Render("\n"+style.Render(rule(title, w))) + "\n" + pane.Render(m.detail.View())
+}
+
+// detailLines are the detail's lines before its report: the title, then
+// what is known of the automation and of its latest run, one fact a line.
+// The verdict is the first line of the report, its Markdown rendered.
+func (m *model) detailLines(w int) string {
+	a := m.selected()
+	var b strings.Builder
+	b.WriteString(titleStyle.Render(rule(a.Name, w)) + "\n")
+	if a.Slug != "" {
+		loc := locationOf(a)
+		run, hasRun := m.latest[a.Slug]
+		b.WriteString("agent " + a.Agent + " · " + frenchSchedule(a) + " · " + a.Timezone + "\n")
+		b.WriteString("état : " + enabledLabel(a.Enabled) + "\n")
+		if a.Model != "" {
+			b.WriteString("modèle : " + a.Model + "\n")
+		}
+		if a.Cwd != "" {
+			b.WriteString("dossier : " + a.Cwd + "\n")
+		}
+		b.WriteString("prochaine : " + nextSlotLabel(m.next[a.Slug], m.now().In(loc), loc) + "\n")
+		b.WriteString("pré-vérification : " + precheckLabel(a.Precheck) + "\n")
+		if hasRun {
+			b.WriteString("dernière : " + glyphStyle(run.Status).Render(state.Glyph(run.Status)) + " " + statusLabel(run.Status) + " · " + runFacts(run, loc) + "\n")
+			if verdict := m.verdict(); verdict != "" {
+				b.WriteString(verdictStyle(verdict).Render("verdict : "+renderMarkdown(verdict, 0)) + "\n")
+			}
+		} else {
+			b.WriteString("dernière : ∅ jamais exécutée\n")
+		}
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// verdict is the first non-empty line of the report in the detail pane, the
+// one shown under "verdict :": "" without a report, and the sentence that
+// stands in for a missing or unreadable one is not a verdict.
+func (m *model) verdict() string {
+	run, hasRun := m.latest[m.selected().Slug]
+	if !hasRun || m.detailText == noReportLine(run.Status) || strings.HasPrefix(m.detailText, unreadableReport) {
+		return ""
+	}
+	for _, line := range strings.Split(m.detailText, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			return line
+		}
+	}
+	return ""
+}
+
+// viewHistory lists the selected automation's runs, newest first, the
+// selected one marked: id, status, trigger, duration, each status glyph in
+// the colour of its status.
+func viewHistory(m *model) string {
+	var b strings.Builder
+	b.WriteString(titleStyle.Render(rule("Historique — "+m.selected().Name, max(m.width-2, 20))) + "\n")
+	b.WriteString(subtleStyle.Render("  "+historyRow("identifiant", "", "statut", "déclencheur", "durée", unstyled)) + "\n")
+	if len(m.runs) == 0 {
+		b.WriteString("  aucune exécution\n")
+	}
+	for i, run := range m.runs {
+		cursor, plain := "  ", unstyled
+		if i == m.hcursor {
+			cursor, plain = "› ", highlight
+		}
+		text := historyRow(run.ID, glyphStyle(run.Status).Render(state.Glyph(run.Status)), statusLabel(run.Status), triggerLabel(run.Trigger), runDelay(run), plain)
+		b.WriteString(plain(cursor) + text + "\n")
+	}
+	b.WriteString("\n")
+	b.WriteString(m.footer())
+	return b.String()
+}
+
+// historyRow lines up the four cells of a run: the id, the status (its
+// glyph, then its label), the trigger and the duration; the column widths
+// leave a gap after the longest cell of each one. plain styles the text
+// around the glyph, which keeps the colour of its status: the highlight of
+// the selected run, or nothing.
+func historyRow(id, glyph, status, trigger, delay string, plain func(string) string) string {
+	if glyph != "" {
+		glyph += " "
+	}
+	return plain(cell(id, 16)) + cell(glyph+plain(status), 26) + plain(cell(trigger, 12)+delay)
+}
+
+// cell is s in a column of w display columns: a wider s is cut to w and
+// ends with "…", a shorter one is padded with spaces to w — a cut that
+// stops one column short, before a wide sign, is padded too.
+func cell(s string, w int) string {
+	t := truncate(s, w)
+	return t + strings.Repeat(" ", max(w-lipgloss.Width(t), 0))
+}
+
+// truncate cuts s, a styled line, to w display columns: its escape
+// sequences are kept, so a cut style still ends reset, and "…" ends the
+// line when something was cut. "" when w is not positive.
+func truncate(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	if lipgloss.Width(s) <= w {
+		return s
+	}
+	if w == 1 {
+		return "…"
+	}
+	return lipgloss.NewStyle().Inline(true).MaxWidth(w-1).Render(s) + "…"
+}
+
+// firstLines is the first n lines of a rendered block, the block itself
+// when it has fewer: the lines of what lipgloss renders carry their styles
+// each, so one can be left out without the others. "" when n is not
+// positive.
+func firstLines(block string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	lines := strings.Split(block, "\n")
+	if len(lines) <= n {
+		return block
+	}
+	return strings.Join(lines[:n], "\n")
+}
+
+// renderedLines is the number of display lines of a rendered block, what
+// the terminal shows of it: an escape sequence never breaks a line.
+func renderedLines(s string) int {
+	return lipgloss.Height(s)
+}
+
+// viewReport is the report of one run, full width and scrollable.
+func viewReport(m *model) string {
+	var b strings.Builder
+	b.WriteString(titleStyle.Render(rule(m.reportHead, max(m.width-2, 20))) + "\n")
+	b.WriteString(m.report.View())
+	b.WriteString("\n")
+	b.WriteString(m.footer())
+	return b.String()
+}
+
+// viewForm is the create or edit form over the status line and the keys.
+func viewForm(m *model) string {
+	return m.form.View() + "\n" + m.footer()
+}
+
+// rule is a title followed by a rule filling width; a title wider than
+// that is cut, "…" at its end, and the rule is left out. "" when width is
+// not positive.
+func rule(title string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	title = truncate(title, width-1)
+	return title + " " + strings.Repeat("─", max(width-lipgloss.Width(title)-1, 0))
+}
+
+// Cell, ListWidth, RenderedLines and Stacked are cell, listWidth,
+// renderedLines and stacked for the tests, which name them this way.
+func Cell(s string, w int) string { return cell(s, w) }
+
+func ListWidth(width, longest int) int { return listWidth(width, longest) }
+
+func RenderedLines(s string) int { return renderedLines(s) }
+
+func Stacked(width int) bool { return stacked(width) }
+
+// ansiSequence is an escape sequence: a CSI one (the styles lipgloss
+// writes), an OSC one, or one of two signs.
+var ansiSequence = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]|\x1b\\][^\x07]*?(?:\x07|\x1b\\\\)|\x1b[@-Z\\\\-_]")
+
+// Strip is s without its ANSI escape sequences, the text a terminal shows:
+// the tests measure and compare rendered lines with it.
+func Strip(s string) string { return ansiSequence.ReplaceAllString(s, "") }
+
+// frenchSchedule renders the schedule in French: "quotidien 09:00", "jours
+// ouvrés 09:00", "chaque lun. 09:00", "chaque heure", or the cron spec as
+// written; an unparseable spec is shown as is.
+func frenchSchedule(a registry.Automation) string {
+	s, err := a.ParsedSchedule()
+	if err != nil {
+		return a.Schedule
+	}
+	clock := fmt.Sprintf("%02d:%02d", s.Hour, s.Min)
+	switch s.Kind {
+	case schedule.Hourly:
+		return "chaque heure"
+	case schedule.Daily:
+		return "quotidien " + clock
+	case schedule.Weekdays:
+		return "jours ouvrés " + clock
+	case schedule.Weekly:
+		return "chaque " + state.WeekdayAbbr(s.Weekday) + " " + clock
+	default:
+		return s.String()
+	}
+}
+
+// statusLabel names a run status in French; the table lives in state.
+func statusLabel(status string) string { return state.StatusLabel(status) }
+
+// triggerLabel names a trigger in French; an unknown one is shown as is.
+func triggerLabel(trigger string) string {
+	switch trigger {
+	case state.TriggerSchedule:
+		return "planifiée"
+	case state.TriggerManual:
+		return "manuelle"
+	}
+	return trigger
+}
+
+// runDelay is the length of a run, "—" for one that never ran.
+func runDelay(run state.RunMeta) string {
+	if run.DurationSeconds == 0 {
+		return "—"
+	}
+	return runner.Delay(time.Duration(run.DurationSeconds) * time.Second)
+}
+
+// runFacts is when the run started in loc, how long it took and what
+// triggered it.
+func runFacts(run state.RunMeta, loc *time.Location) string {
+	cells := []string{run.StartedAt.In(loc).Format("02/01 15:04")}
+	if d := runDelay(run); d != "—" {
+		cells = append(cells, d)
+	}
+	return strings.Join(append(cells, triggerLabel(run.Trigger)), " · ")
+}
+
+func enabledLabel(enabled bool) string {
+	if enabled {
+		return "activée"
+	}
+	return "désactivée"
+}
+
+func precheckLabel(precheck string) string {
+	if precheck == "" {
+		return "aucune"
+	}
+	return precheck
+}
+
+// nextSlotLabel renders a next slot in loc, relative to now: "aujourd'hui
+// 09:00", "demain 09:00", "mar. 08/12 09:00", followed by " (en retard)"
+// when it already passed; "—" without a state.
+func nextSlotLabel(t, now time.Time, loc *time.Location) string {
+	if t.IsZero() {
+		return "—"
+	}
+	t, now = t.In(loc), now.In(loc)
+	clock := t.Format("15:04")
+	var label string
+	switch {
+	case sameDay(t, now):
+		label = "aujourd'hui " + clock
+	case sameDay(t, now.AddDate(0, 0, 1)):
+		label = "demain " + clock
+	default:
+		label = state.WeekdayAbbr(t.Weekday()) + " " + t.Format("02/01") + " " + clock
+	}
+	if t.Before(now) {
+		return label + " (en retard)"
+	}
+	return label
+}
+
+func sameDay(a, b time.Time) bool {
+	return a.Year() == b.Year() && a.YearDay() == b.YearDay()
+}
+
+// locationOf is the automation's timezone, the local one when it is
+// unknown: Items only lists validated automations, so this is defensive.
+func locationOf(a registry.Automation) *time.Location {
+	loc, err := a.Location()
+	if err != nil {
+		return time.Local
+	}
+	return loc
+}

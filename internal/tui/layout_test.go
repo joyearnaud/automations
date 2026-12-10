@@ -1,0 +1,197 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/joyearnaud/automations/internal/registry"
+	"github.com/joyearnaud/automations/internal/state"
+)
+
+// cell cuts a name wider than its column on display width, never inside a
+// rune, and pads a shorter one; a name that fits exactly is not changed.
+func TestCell_truncatesOnDisplayWidth(t *testing.T) {
+	if got := Cell("Sauvegarde de documents", 12); lipgloss.Width(got) != 12 || !strings.HasPrefix(got, "Sauvegarde") || !strings.HasSuffix(Strip(got), "…") {
+		t.Errorf("Cell = %q", got)
+	}
+	if got := Cell("🟢 ok", 6); lipgloss.Width(got) != 6 {
+		t.Errorf("emoji width: %q = %d", got, lipgloss.Width(got))
+	}
+	if got := Cell("ab", 4); got != "ab  " {
+		t.Errorf("short name padded: %q", got)
+	}
+	if got := Cell("abc", 3); got != "abc" {
+		t.Errorf("exact fit must not change: %q", got)
+	}
+	// A wide grapheme that does not fit the cut leaves a column: padded like a short name.
+	if got := Cell("a🟢c", 3); got != "a… " {
+		t.Errorf("wide grapheme at the cut must still fill the column: %q", got)
+	}
+}
+
+// Under 100 columns the panes are stacked and the list takes all; from
+// there the list pane takes two fifths of the terminal, or what the longest
+// name needs to show whole, from 30 to 48 columns. The rows are for the
+// names of twoAutomations, the longest of which is 23 signs.
+func TestLayout_widths(t *testing.T) {
+	longest := longestName(twoAutomations())
+	for _, tc := range []struct {
+		w, list int
+		stacked bool
+	}{
+		{120, 48, false}, {100, 48, false}, {99, 0, true}, {69, 0, true}, {62, 0, true},
+	} {
+		if Stacked(tc.w) != tc.stacked {
+			t.Errorf("Stacked(%d) = %v", tc.w, !tc.stacked)
+		}
+		if !tc.stacked && ListWidth(tc.w, longest) != tc.list {
+			t.Errorf("ListWidth(%d) = %d, want %d", tc.w, ListWidth(tc.w, longest), tc.list)
+		}
+	}
+	// The longest name widens the list up to its cap; a short one leaves
+	// the list at two fifths.
+	for _, tc := range []struct{ w, longest, list int }{
+		{110, 23, 48}, {110, 10, 44}, {100, 10, 40}, {100, 0, 40}, {130, 10, 48},
+	} {
+		if got := ListWidth(tc.w, tc.longest); got != tc.list {
+			t.Errorf("ListWidth(%d, %d) = %d, want %d", tc.w, tc.longest, got, tc.list)
+		}
+	}
+	if longest != 23 {
+		t.Errorf("longestName(twoAutomations()) = %d, want 23", longest)
+	}
+}
+
+// Whatever the terminal's size, the list view stays inside it: no line is
+// wider than the terminal and nothing is drawn under its last line, the
+// stacked list showing fewer rows and the detail's report shrinking first.
+// The report shows as text, without its Markdown.
+func TestModel_viewFitsTheTerminal(t *testing.T) {
+	act := &fakeActions{reports: map[string]string{"backup/20261203T090005": strings.Repeat("🟢 **Sauvegarde — aujourd'hui** `fileCount = 0` lorem ipsum dolor sit amet ", 8)}}
+	for _, size := range [][2]int{{120, 40}, {100, 24}, {80, 24}, {62, 20}, {69, 20}, {40, 12}, {20, 5}} {
+		m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false)
+		m.act = act
+		m.Update(key(tea.KeyDown)) // backup is selected second; its report loads as the selection moves
+		m.width, m.height = size[0], size[1]
+		m.resize()
+		v := m.View()
+		if n := RenderedLines(v); n > size[1] {
+			t.Errorf("%dx%d: %d lines rendered", size[0], size[1], n)
+		}
+		for i, line := range strings.Split(v, "\n") {
+			if w := lipgloss.Width(line); w > size[0] {
+				t.Errorf("%dx%d: line %d is %d columns wide: %q", size[0], size[1], i, w, Strip(line))
+			}
+		}
+		if size[0] >= 70 && strings.Contains(Strip(v), "documentspi") {
+			t.Errorf("%dx%d: name runs into the agent column", size[0], size[1])
+		}
+		if strings.Contains(v, "**") || strings.Contains(v, "`") {
+			t.Errorf("%dx%d: raw markdown in the view:\n%s", size[0], size[1], Strip(v))
+		}
+	}
+}
+
+// The list's width follows the names, so a reload that brings a longer one
+// moves the detail's edge: its report is wrapped again there, not left at
+// the old width where it would overflow the pane's height.
+func TestModel_reloadWrapsTheDetailAtItsNewWidth(t *testing.T) {
+	short := []registry.Automation{
+		{Slug: "inventory", Name: "Léo", Enabled: true, Agent: "pi", Schedule: "daily 09:00"},
+		{Slug: "backup", Name: "SAUVEGARDE", Enabled: true, Agent: "pi", Schedule: "daily 09:00"},
+	}
+	act := &fakeActions{items: short, runs: map[string][]state.RunMeta{"backup": {backupRun()}}, reports: map[string]string{"backup/20261203T090005": strings.Repeat("lorem ipsum dolor sit amet ", 20)}}
+	m := newModelWith(short, latestOf("backup", backupRun()), tickFresh(), false)
+	m.act = act
+	m.Update(key(tea.KeyDown)) // backup is selected second; its report loads as the selection moves
+	m.width, m.height = 110, 24
+	m.resize()
+	if m.detail.Width != 62 { // two fifths of 110 is 44 for the list
+		t.Fatalf("detail width %d before the reload, want 62", m.detail.Width)
+	}
+	act.items = twoAutomations() // the longest name is 23 signs: the list widens to 48
+	m.reload()
+	if m.detail.Width != 58 {
+		t.Errorf("detail width %d after the reload, want 58", m.detail.Width)
+	}
+	for i, line := range strings.Split(m.detail.View(), "\n") {
+		if w := lipgloss.Width(line); w > m.detail.Width {
+			t.Errorf("detail line %d is %d columns wide, viewport %d", i, w, m.detail.Width)
+		}
+	}
+	if n := RenderedLines(m.View()); n > m.height {
+		t.Errorf("%d lines rendered after the reload, terminal %d", n, m.height)
+	}
+}
+
+// A report hidden for lack of room does not scroll: ↓ with the focus leaves
+// it at its top, so that a taller terminal shows its first line.
+func TestModel_hiddenReportDoesNotScroll(t *testing.T) {
+	act := &fakeActions{reports: map[string]string{"backup/20261203T090005": "🟢 Sauvegarde — aujourd'hui\n" + strings.Repeat("détail\n", 30)}}
+	m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false)
+	m.act = act
+	m.Update(key(tea.KeyDown)) // backup is selected second; its report loads as the selection moves
+	m.width, m.height = 62, 9  // the list, the blank line, then the detail's first two lines only
+	m.resize()
+	if v := m.View(); strings.Contains(v, "détail") || m.detail.Height != 0 {
+		t.Fatalf("the report must be hidden at 62x9 (viewport height %d):\n%s", m.detail.Height, Strip(v))
+	}
+	m.Update(key(tea.KeyTab))
+	m.Update(key(tea.KeyDown))
+	if m.detail.YOffset != 0 {
+		t.Errorf("↓ ran through the hidden report: offset %d", m.detail.YOffset)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	if v := m.View(); m.detail.YOffset != 0 || !strings.Contains(Strip(v), "🟢 Sauvegarde — aujourd'hui") {
+		t.Errorf("the report does not show its first line once there is room (offset %d):\n%s", m.detail.YOffset, Strip(v))
+	}
+}
+
+// From 100 columns the panes are side by side and the list is as wide as
+// the longest name needs: at 100 and at 120 columns the 23-sign name shows
+// whole, the detail keeping the rest of the width.
+func TestModel_twoPanesShowTheLongestNameWhole(t *testing.T) {
+	for _, size := range [][2]int{{100, 24}, {120, 40}} {
+		m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false)
+		m.act = &fakeActions{reports: map[string]string{"backup/20261203T090005": "🟢 Sauvegarde — aujourd'hui\nDossiers : 18/18"}}
+		m.Update(key(tea.KeyDown)) // backup is selected second; its report loads as the selection moves
+		m.width, m.height = size[0], size[1]
+		m.resize()
+		v := Strip(m.View())
+		row := ""
+		for _, line := range strings.Split(v, "\n") {
+			if strings.Contains(line, "● Sauvegarde de documents") {
+				row = line
+			}
+		}
+		if !strings.Contains(row, "▌● Sauvegarde de documents pi") || strings.Contains(row, "…") {
+			t.Errorf("%dx%d: the name is cut in its row %q:\n%s", size[0], size[1], row, v)
+		}
+	}
+}
+
+// Under 100 columns the panes are stacked: the list on top, then the detail,
+// whose title stays on screen; the report shows as text.
+func TestModel_stackedLayoutKeepsTheDetailTitle(t *testing.T) {
+	m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false)
+	m.act = &fakeActions{reports: map[string]string{"backup/20261203T090005": "🟢 Sauvegarde — aujourd'hui\nDossiers : 18/18"}}
+	m.Update(key(tea.KeyDown)) // backup is selected second; its report loads as the selection moves
+	m.width, m.height = 62, 20
+	m.resize()
+	v := Strip(m.View())
+	lines := strings.Split(v, "\n")
+	if !strings.Contains(lines[len(lines)-1-4], "Sauvegarde de documents") && !strings.Contains(v, "Sauvegarde de documents") {
+		t.Errorf("detail title missing:\n%s", v)
+	}
+	// The list keeps two rows here (title, two rows), then the blank line:
+	// the detail's title is the fifth line.
+	if len(lines) < 5 || !strings.Contains(lines[4], "Sauvegarde de documents ─") {
+		t.Errorf("the detail's title is not under the list:\n%s", v)
+	}
+	if strings.Contains(v, "**") || strings.Contains(v, "`") {
+		t.Errorf("raw markdown in the view:\n%s", v)
+	}
+}
