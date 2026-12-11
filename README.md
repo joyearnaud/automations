@@ -67,6 +67,7 @@ examples/
   backup.toml                          nightly shell command with a precheck
   launchd/
     fr.arnaudjoye.automations.plist    launchd agent template
+docs/                                  Astro Starlight documentation site
 ```
 
 ## License
