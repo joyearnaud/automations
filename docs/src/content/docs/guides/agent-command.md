@@ -9,7 +9,7 @@ Setting `agent = "command"` runs any shell command or script on your schedule wi
 
 ## Command invoked and environment
 
-`agent.Build` runs your `command` string through `/bin/sh`:
+`agent.Build` runs your `command` string through `sh`:
 
 ```text
 sh -c <command>

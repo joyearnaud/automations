@@ -11,7 +11,7 @@ For **`v0.1.0`**:
 
 - The `automation` binary — its TUI screens, field labels, inline help, CLI table headers, error messages, `launchd.log` lines, and macOS notification banners — **remains in French**.
 - The **public documentation** (README and this wiki) is written in **English** and translates every French label, status, and error message it quotes.
-- Localizing or translating the tool's runtime messages is explicitly deferred to a **separate future lot**.
+- Localizing or translating the tool's runtime messages is explicitly deferred to a **separate future release**.
 
 ## Rationale
 

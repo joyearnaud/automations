@@ -14,7 +14,7 @@ Running `automation` with no arguments opens a full-screen Bubble Tea interface 
 The main screen shows the automation list and the selected automation's detail pane, above a status line and two rows of key hints:
 
 - **At `≥ 100` columns**: panes sit **side by side** separated by a vertical border (`│`). The list pane takes between 30 and 48 columns (`min(max(max(width * 2/5, longestName + 26), 30), 48)`), and the detail pane takes the remaining width.
-- **Below `100` columns (`stackedFrom = 100`)**: panes are **stacked** without a vertical border, with the list pane on top (capped at `min(max(height / 3, 3), left - 2)` lines) and the detail pane beneath a blank line.
+- **Below `100` columns (`stackedFrom = 100`)**: panes are **stacked** without a vertical border, with the list pane on top (capped at `min(max(height / 3, 3), max(left - 2, 0))` lines) and the detail pane beneath a blank line.
 
 Inside the detail pane, metadata lines (agent, French schedule, timezone, `état`, `modèle`, `dossier`, `prochaine`, `pré-vérification`, `dernière`, and `verdict`) render first; whatever vertical budget remains (at least 3 lines) goes to the scrollable `rapport` preview of the latest run. Press `tab` / `shift+tab` to move focus into the detail report (`rapport · ↑↓ défiler · tab liste`, `esc` to return focus to the list), or use `pgup` / `pgdown` directly.
 
@@ -56,7 +56,8 @@ Each row in the list shows:
 | `skipped_precheck` | `–` | `pré-vérification négative` | Skipped by precheck | `8` (grey) |
 | `missed` | `⊘` | `manquée` | Missed | `8` (grey) |
 | `running` | `…` | `en cours` | Running | `12` (blue) |
-| *(never run / unknown)* | `∅` / `?` | `jamais exécutée` | Never run / unknown | `241` (dimmed) |
+| *(never run)* | `∅` | `jamais exécutée` | Never run | `241` (dimmed) |
+| *(unknown)* | `?` | *(status shown as-is)* | Unknown | `241` (dimmed) |
 
 In the detail pane, the `verdict : ...` line is bold and colored by its opening sign: green (`10`) for `🟢`, yellow (`11`) for `🟡` or `⚠`/`⚠️`, red (`9`) for `🔴`, and bold default text otherwise.
 

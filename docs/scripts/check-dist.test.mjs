@@ -261,3 +261,51 @@ test('rejects dark-mode surface washout', () => {
     assert.deepEqual(errors, []);
   });
 });
+
+test('rejects missing or unbased internal <link> asset hrefs', () => {
+  const withFavicon = CLEAN_HTML.replace(
+    '  <link rel="stylesheet" href="/automations/_astro/theme.css" />',
+    '  <link rel="shortcut icon" href="/automations/favicon.svg" type="image/svg+xml" />\n  <link rel="stylesheet" href="/automations/_astro/theme.css" />'
+  );
+
+  // Missing favicon.svg inside dist/ must fail
+  withTempDist(baseCleanFiles({ 'index.html': withFavicon }), (dir) => {
+    const { errors } = checkDist(dir, { base: '/automations' });
+    assert.ok(
+      errors.some((e) => e.includes('index.html') && e.includes('/automations/favicon.svg')),
+      `expected missing link asset error for /automations/favicon.svg, got:\n${errors.join('\n')}`
+    );
+  });
+
+  // Missing base prefix on internal <link> asset must fail
+  const unbasedFavicon = CLEAN_HTML.replace(
+    '  <link rel="stylesheet" href="/automations/_astro/theme.css" />',
+    '  <link rel="shortcut icon" href="/favicon.svg" type="image/svg+xml" />\n  <link rel="stylesheet" href="/automations/_astro/theme.css" />'
+  );
+
+  withTempDist(
+    baseCleanFiles({
+      'index.html': unbasedFavicon,
+      'favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"></svg>',
+    }),
+    (dir) => {
+      const { errors } = checkDist(dir, { base: '/automations' });
+      assert.ok(
+        errors.some((e) => e.includes('index.html') && e.includes('/favicon.svg')),
+        `expected missing-base error for /favicon.svg, got:\n${errors.join('\n')}`
+      );
+    }
+  );
+
+  // Present favicon.svg inside dist/ passes
+  withTempDist(
+    baseCleanFiles({
+      'index.html': withFavicon,
+      'favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"></svg>',
+    }),
+    (dir) => {
+      const { errors } = checkDist(dir, { base: '/automations' });
+      assert.deepEqual(errors, []);
+    }
+  );
+});

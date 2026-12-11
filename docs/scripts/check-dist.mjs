@@ -245,9 +245,46 @@ function checkCssUrls(strippedCss, sourceFilePath, relFile, rootDir, normalizedB
   }
 }
 
+function checkInternalHref(href, relFile, rootDir, normalizedBase, kind, errors) {
+  const targetPath = href.split('#')[0].split('?')[0];
+
+  if (
+    normalizedBase !== '' &&
+    targetPath !== normalizedBase &&
+    !targetPath.startsWith(`${normalizedBase}/`)
+  ) {
+    errors.push(`${relFile}: ${kind} "${href}" missing base "${normalizedBase}"`);
+    return;
+  }
+
+  const subPath =
+    normalizedBase === '' ? targetPath : targetPath.slice(normalizedBase.length);
+  const decodedSub = decodeUriPath(subPath);
+  const cleanSub = decodedSub.replace(/^\/+/, '');
+
+  let resolved = false;
+  if (cleanSub === '') {
+    const indexTarget = path.resolve(rootDir, 'index.html');
+    resolved = isWithinDir(rootDir, indexTarget) && isFile(indexTarget);
+  } else if (decodedSub.endsWith('/')) {
+    const dirIndex = path.resolve(rootDir, cleanSub, 'index.html');
+    resolved = isWithinDir(rootDir, dirIndex) && isFile(dirIndex);
+  } else {
+    const fileTarget = path.resolve(rootDir, cleanSub);
+    const dirIndex = path.resolve(rootDir, cleanSub, 'index.html');
+    resolved =
+      (isWithinDir(rootDir, fileTarget) && isFile(fileTarget)) ||
+      (isWithinDir(rootDir, dirIndex) && isFile(dirIndex));
+  }
+
+  if (!resolved) {
+    errors.push(`${relFile}: broken ${kind} "${href}"`);
+  }
+}
+
 export function checkDist(distDir, { base = '/automations' } = {}) {
   const errors = [];
-  const stats = { htmlFiles: 0, cssFiles: 0, internalLinks: 0 };
+  const stats = { htmlFiles: 0, cssFiles: 0, internalLinks: 0, internalLinkAssets: 0 };
   const rootDir = path.resolve(distDir);
   const normalizedBase = base.replace(/\/+$/, '');
 
@@ -295,15 +332,35 @@ export function checkDist(distDir, { base = '/automations' } = {}) {
           errors.push(`${relFile}: third-party <${tagName} src="${attrs.src}">`);
         }
 
-        if (tagName === 'link' && 'href' in attrs && isExternalUrl(attrs.href)) {
+        if (tagName === 'link' && 'href' in attrs) {
           const relTokens = (attrs.rel ?? '')
             .toLowerCase()
             .split(/\s+/)
             .filter(Boolean);
           if (relTokens.some((token) => ASSET_LINK_RELS.has(token))) {
-            errors.push(
-              `${relFile}: third-party <link rel="${attrs.rel}" href="${attrs.href}">`
-            );
+            const href = attrs.href.trim();
+            if (isExternalUrl(href)) {
+              errors.push(
+                `${relFile}: third-party <link rel="${attrs.rel}" href="${attrs.href}">`
+              );
+            } else if (href.startsWith('/') && !href.startsWith('//')) {
+              stats.internalLinkAssets += 1;
+              checkInternalHref(
+                href,
+                relFile,
+                rootDir,
+                normalizedBase,
+                'internal link asset',
+                errors
+              );
+            } else if (href && !href.startsWith('#') && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+              stats.internalLinkAssets += 1;
+              const clean = decodeUriPath(href.split('#')[0].split('?')[0]);
+              const target = path.resolve(path.dirname(filePath), clean);
+              if (!clean || !isWithinDir(rootDir, target) || !isFile(target)) {
+                errors.push(`${relFile}: broken internal link asset "${href}"`);
+              }
+            }
           }
         }
 
@@ -314,42 +371,14 @@ export function checkDist(distDir, { base = '/automations' } = {}) {
           }
 
           stats.internalLinks += 1;
-          const targetPath = href.split('#')[0].split('?')[0];
-
-          if (
-            normalizedBase !== '' &&
-            targetPath !== normalizedBase &&
-            !targetPath.startsWith(`${normalizedBase}/`)
-          ) {
-            errors.push(
-              `${relFile}: internal link "${href}" missing base "${normalizedBase}"`
-            );
-            continue;
-          }
-
-          const subPath =
-            normalizedBase === '' ? targetPath : targetPath.slice(normalizedBase.length);
-          const decodedSub = decodeUriPath(subPath);
-          const cleanSub = decodedSub.replace(/^\/+/, '');
-
-          let resolved = false;
-          if (cleanSub === '') {
-            const indexTarget = path.resolve(rootDir, 'index.html');
-            resolved = isWithinDir(rootDir, indexTarget) && isFile(indexTarget);
-          } else if (decodedSub.endsWith('/')) {
-            const dirIndex = path.resolve(rootDir, cleanSub, 'index.html');
-            resolved = isWithinDir(rootDir, dirIndex) && isFile(dirIndex);
-          } else {
-            const fileTarget = path.resolve(rootDir, cleanSub);
-            const dirIndex = path.resolve(rootDir, cleanSub, 'index.html');
-            resolved =
-              (isWithinDir(rootDir, fileTarget) && isFile(fileTarget)) ||
-              (isWithinDir(rootDir, dirIndex) && isFile(dirIndex));
-          }
-
-          if (!resolved) {
-            errors.push(`${relFile}: broken internal link "${href}"`);
-          }
+          checkInternalHref(
+            href,
+            relFile,
+            rootDir,
+            normalizedBase,
+            'internal link',
+            errors
+          );
         }
       }
     } else if (ext === '.css') {
@@ -393,7 +422,7 @@ if (isMain) {
   const { errors, stats } = checkDist(distDir, { base });
   if (errors.length === 0) {
     console.log(
-      `check-dist: ok (${stats.htmlFiles} html, ${stats.cssFiles} css, ${stats.internalLinks} internal links)`
+      `check-dist: ok (${stats.htmlFiles} html, ${stats.cssFiles} css, ${stats.internalLinks} internal links, ${stats.internalLinkAssets} link assets)`
     );
   } else {
     for (const err of errors) {
