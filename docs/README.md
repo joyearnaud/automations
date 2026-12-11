@@ -1,0 +1,31 @@
+# Documentation Site
+
+Astro + Starlight documentation site for `automation`, deployed to GitHub Pages under `/automations`.
+
+## Prerequisites
+
+- Node.js `>=22.23.4` and `pnpm` (e.g. `mise exec node@22 -- pnpm ...`)
+- Go toolchain on macOS (only required when regenerating or verifying TUI captures; CI builds pure Node from the committed HTML fragments)
+
+## Commands
+
+Run from `docs/`:
+
+- `pnpm dev` — start the local Astro development server
+- `pnpm test` — run Node unit tests (`scripts/*.test.mjs`)
+- `pnpm build` — build the production static site into `dist/`
+- `pnpm check:dist` — verify the built `dist/` output (internal links, base path, self-hosted assets, theme tokens, Pagefind index)
+- `pnpm snapshots` — regenerate the committed TUI capture fragments in `src/assets/captures/{list,history,form}.html` via `go run ./cmd/tui-snapshot` and `scripts/ansi-to-html.mjs`
+- `pnpm snapshots:check` — verify that the committed TUI captures match a fresh `cmd/tui-snapshot` render byte-for-byte
+
+## Updating TUI Captures
+
+Committed HTML fragments in `src/assets/captures/` keep the docs build pure Node with no Go dependency in CI. Whenever `internal/tui` or `cmd/tui-snapshot` changes, regenerate and check the captures on macOS with Go installed:
+
+```bash
+cd docs
+pnpm snapshots
+pnpm snapshots:check
+```
+
+`scripts/ansi-to-html.mjs` enforces a strict SGR contract (`0`, `1`, `7`, bright `90`–`94`, and `38;5;N` for `N ∈ {59, 78, 203, 212, 214, 238, 241}`). If a TUI change introduces an unmapped ANSI sequence, `pnpm snapshots` fails loudly until the converter and `src/components/TuiFrame.astro` are updated together.

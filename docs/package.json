@@ -12,7 +12,9 @@
     "build": "astro build",
     "preview": "astro preview",
     "test": "node --test scripts/*.test.mjs",
-    "check:dist": "node scripts/check-dist.mjs"
+    "check:dist": "node scripts/check-dist.mjs",
+    "snapshots": "node scripts/generate-snapshots.mjs",
+    "snapshots:check": "node scripts/generate-snapshots.mjs --check"
   },
   "dependencies": {
     "@astrojs/mdx": "8.2.0",

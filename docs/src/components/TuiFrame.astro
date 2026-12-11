@@ -1,0 +1,145 @@
+---
+import listCapture from '../assets/captures/list.html?raw';
+import historyCapture from '../assets/captures/history.html?raw';
+import formCapture from '../assets/captures/form.html?raw';
+
+export type CaptureName = 'list' | 'history' | 'form';
+
+interface Props {
+  capture: CaptureName;
+  title: string;
+  caption?: string;
+}
+
+const CAPTURES: Record<CaptureName, string> = {
+  list: listCapture,
+  history: historyCapture,
+  form: formCapture,
+};
+
+const { capture, title, caption } = Astro.props;
+const html = CAPTURES[capture];
+if (html === undefined) {
+  throw new Error(`TuiFrame: unknown capture "${capture}"`);
+}
+---
+
+<figure class="tui-frame not-content">
+  <div class="tui-frame__surface">
+    <div class="tui-frame__header" aria-hidden="true">
+      <span class="tui-frame__title">{title}</span>
+    </div>
+    <pre class="tui-frame__screen" role="img" aria-label={title}><Fragment set:html={html} /></pre>
+  </div>
+  {caption && <figcaption class="tui-frame__caption">{caption}</figcaption>}
+</figure>
+
+<style>
+  .tui-frame {
+    margin: 1.5rem 0;
+  }
+
+  .tui-frame__surface {
+    background: #15130f;
+    color: #ece6d8;
+    border: 1px solid var(--auto-rule-strong);
+    border-radius: 0.25rem;
+    overflow: hidden;
+  }
+
+  .tui-frame__header {
+    display: flex;
+    align-items: center;
+    padding: 0.45rem 0.9rem;
+    background: #1f1c16;
+    border-bottom: 1px solid #3a352b;
+    font-family: var(--sl-font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.02em;
+    color: #b2aa9a;
+  }
+
+  .tui-frame__title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tui-frame__screen {
+    margin: 0;
+    padding: 0.9rem 1rem;
+    background: #15130f;
+    color: #ece6d8;
+    font-family: var(--sl-font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.35;
+    white-space: pre;
+    overflow-x: auto;
+    tab-size: 4;
+  }
+
+  .tui-frame__caption {
+    margin-top: 0.55rem;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--auto-ink-2);
+  }
+
+  /* Unscoped under .tui-frame so rules match set:html-injected ANSI spans. */
+  .tui-frame :global(.a-b) {
+    font-weight: 700;
+  }
+
+  .tui-frame :global(.a-fg-90) {
+    color: #8f887a;
+  }
+
+  .tui-frame :global(.a-fg-91) {
+    color: #f06a5e;
+  }
+
+  .tui-frame :global(.a-fg-92) {
+    color: #4cd486;
+  }
+
+  .tui-frame :global(.a-fg-93) {
+    color: #f0c446;
+  }
+
+  .tui-frame :global(.a-fg-94) {
+    color: #6eaef2;
+  }
+
+  .tui-frame :global(.a-fg-59) {
+    color: #7f7a70;
+  }
+
+  .tui-frame :global(.a-fg-78) {
+    color: #5fd787;
+  }
+
+  .tui-frame :global(.a-fg-203) {
+    color: #ff5f5f;
+  }
+
+  .tui-frame :global(.a-fg-212) {
+    color: #ff87d7;
+  }
+
+  .tui-frame :global(.a-fg-214) {
+    color: #ffaf00;
+  }
+
+  .tui-frame :global(.a-fg-238) {
+    color: #524d43;
+  }
+
+  .tui-frame :global(.a-fg-241) {
+    color: #767064;
+  }
+
+  .tui-frame :global(.a-rev) {
+    background: #ece6d8;
+    color: #15130f;
+  }
+</style>
