@@ -11,6 +11,7 @@ Every error message printed by `automation` is in French in `v0.1.0`. The table 
 
 | Symptom / French message | Likely cause | Fix |
 |---|---|---|
+| `command not found: automation` | `$(go env GOPATH)/bin` (`~/go/bin` by default) is not in your shell `PATH`, which macOS omits by default. | Run `export PATH="$PATH:$(go env GOPATH)/bin"`, add that line to `~/.zshrc`, and verify with `automation help`. |
 | `horloge arrêtée ? — aucun passage` or `dernier passage : il y a ...` | The plist exists in `~/Library/LaunchAgents/`, but `tick.state` is missing, unreadable, or older than 3 minutes. | Inspect `launchctl print gui/$(id -u)/fr.arnaudjoye.automations` and `launchd.log`; check `ProgramArguments[0]`; run `automation uninstall && automation install`. |
 | `plist « .../fr.arnaudjoye.automations.plist » introuvable: ...` | `automation install` was run before copying the plist template. | Copy `examples/launchd/fr.arnaudjoye.automations.plist` into `~/Library/LaunchAgents/`, replace `/Users/your-name` with your home directory, then run `automation install`. |
 | `fichier invalide: ... clé inconnue « <key> »` | A TOML file contains an unrecognized key (typo such as `timeout_minute` or an unsupported `[section]`). | Fix or remove `<key>` in `~/.config/automations/<slug>.toml` and verify with `automation list`. Valid automations keep running in the meantime. |
@@ -21,6 +22,26 @@ Every error message printed by `automation` is in French in `v0.1.0`. The table 
 | `exécution de « <slug> » déjà en cours` | Another live run for the same slug is still active (`HasRunningRun`). | Wait for it to finish, inspect its PID in `<runDir>/meta.json`, or wait for `Reconcile` on the next run/tick if it already exited. |
 
 ## Detailed checks
+
+### `command not found: automation`
+
+`go install` places binaries in `$(go env GOPATH)/bin` (`~/go/bin` by default), which macOS does not include in `PATH` by default.
+
+1. Confirm where Go installed the binary:
+   ```bash
+   ls -l "$(go env GOPATH)/bin/automation"
+   ```
+2. Add that directory to your current shell and persist it in `~/.zshrc`:
+   ```bash
+   export PATH="$PATH:$(go env GOPATH)/bin"
+   echo 'export PATH="$PATH:$(go env GOPATH)/bin"' >> ~/.zshrc
+   ```
+3. Check that your shell finds the binary:
+   ```bash
+   automation help
+   ```
+
+`launchd` does not read `~/.zshrc`, so `ProgramArguments[0]` in your plist must still use the full absolute path (such as `/Users/your-name/go/bin/automation`). See [Install](/automations/get-started/install/).
 
 ### `horloge arrêtée ?` *(clock stopped?)*
 

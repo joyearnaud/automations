@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Installing `automation` takes two steps: installing the Go binary, then copying and loading the `launchd` agent that ticks once a minute.
+Installing `automation` takes three steps: installing the Go binary, adding Go's `bin` directory to your `PATH`, and copying and loading the `launchd` agent that ticks once a minute.
 
 ## 1. Install the binary
 
@@ -13,7 +13,15 @@ Installing `automation` takes two steps: installing the Go binary, then copying 
 go install github.com/joyearnaud/automations/cmd/automation@latest
 ```
 
-The binary lands in `$(go env GOPATH)/bin` (`~/go/bin` by default). Make sure that directory is in your shell `PATH`, then check the installation:
+## 2. Add Go's `bin` directory to your `PATH`
+
+`go install` places binaries in `$(go env GOPATH)/bin` (`~/go/bin` by default), which macOS does not include in `PATH` by default. Add it to your current shell and add the same line to `~/.zshrc` so every new terminal finds `automation`:
+
+```bash
+export PATH="$PATH:$(go env GOPATH)/bin"
+```
+
+Check that `automation` is on your `PATH`:
 
 ```bash
 automation help
@@ -21,7 +29,7 @@ automation help
 
 `automation help` prints the French command summary (`Usage : automation <commande> [arguments]`) to stderr and exits with code `2`.
 
-## 2. Copy and adapt the `launchd` plist
+## 3. Copy and adapt the `launchd` plist
 
 `automation install` does not generate a plist for you. Copy the template from `examples/launchd/fr.arnaudjoye.automations.plist` into `~/Library/LaunchAgents/`:
 
@@ -71,7 +79,7 @@ Check three things before loading:
 - `EnvironmentVariables.PATH` includes the directories holding your agents (`pi`, `ante`, or any command-line tools).
 - `StandardOutPath` and `StandardErrorPath` point to your home directory under `.local/state/automations/launchd.log`.
 
-## 3. Load the clock
+## 4. Load the clock
 
 ```bash
 automation install
@@ -92,7 +100,7 @@ What `automation install` does:
 
 On success it prints `horloge installée` *(clock installed)* and exits `0`. If `launchctl` refuses `bootstrap` (or refuses the fallback `kickstart`), it prints the `launchctl` error prefixed with `chargement de l'horloge refusé par launchctl (...)` and exits `1`.
 
-## 4. Unload the clock
+## 5. Unload the clock
 
 To stop the minute clock:
 

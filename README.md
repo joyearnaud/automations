@@ -12,9 +12,10 @@
 
 ```bash
 go install github.com/joyearnaud/automations/cmd/automation@latest
+export PATH="$PATH:$(go env GOPATH)/bin"
 ```
 
-The binary lands in `$(go env GOPATH)/bin` (`~/go/bin` by default), and `automation help` prints the usage.
+`go install` puts the binary in `$(go env GOPATH)/bin` (`~/go/bin` by default), which macOS omits from `PATH` by default — add that `export` line to `~/.zshrc`, then check with `automation help`.
 
 ## Quick start
 

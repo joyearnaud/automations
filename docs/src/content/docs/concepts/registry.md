@@ -11,7 +11,7 @@ Every automation lives in its own TOML file:
 ~/.config/automations/<slug>.toml
 ```
 
-Set `AUTOMATIONS_CONFIG_DIR` to point the registry at another directory. Subdirectories and files that do not end in `.toml` are ignored.
+Set `AUTOMATIONS_CONFIG_DIR` to point the registry at another directory. Subdirectories and files that do not end in `.toml` are ignored. A missing `~/.config/automations/` folder behaves as an empty registry rather than an error (other read errors still fail); create it with `mkdir -p ~/.config/automations` when you want to be explicit, or let `Store.Save` create it on the first save.
 
 ## Re-read on every tick and reload
 

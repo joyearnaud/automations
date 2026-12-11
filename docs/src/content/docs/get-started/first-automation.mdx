@@ -7,7 +7,7 @@ sidebar:
 
 import TuiFrame from '../../../components/TuiFrame.astro';
 
-You can create an automation either interactively from the terminal interface or by dropping a `.toml` file into `~/.config/automations/`. Both paths write the exact same registry format; see [The registry](/automations/concepts/registry/).
+You can create an automation either interactively from the terminal interface or by dropping a `.toml` file into `~/.config/automations/`. If `~/.config/automations/` does not exist yet, `automation` treats it as an empty registry rather than an error — saving from the interface creates it automatically, or you can create it explicitly with `mkdir -p ~/.config/automations`. Both paths write the exact same registry format; see [The registry](/automations/concepts/registry/).
 
 ## Path A: Create from the terminal interface
 
