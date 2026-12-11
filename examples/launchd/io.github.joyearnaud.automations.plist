@@ -3,13 +3,15 @@
 <plist version="1.0">
 <dict>
     <!--
-      Model to copy to ~/Library/LaunchAgents/ and adapt. launchd expands
-      neither ~ nor $HOME: every path below is absolute. Replace
-      /Users/your-name with your home directory, check where `go install`
-      put the binary (`go env GOPATH`/bin), and make PATH reach your agents.
+      Reference model: `automation install` generates this plist automatically
+      under ~/Library/LaunchAgents/ when missing. If you prefer to copy and
+      adapt it manually, note that launchd expands neither ~ nor $HOME: every
+      path below must be absolute. Replace /Users/your-name with your home
+      directory, check where `go install` put the binary (`go env GOPATH`/bin),
+      and make PATH reach your agents.
     -->
     <key>Label</key>
-    <string>fr.arnaudjoye.automations</string>
+    <string>io.github.joyearnaud.automations</string>
 
     <key>ProgramArguments</key>
     <array>
