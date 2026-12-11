@@ -59,6 +59,7 @@ The tool's messages are in French; the documentation translates every label it s
 
 ```text
 cmd/automation/                        CLI and terminal interface entry point
+cmd/tui-snapshot/                      renders the interface for the documentation's captures
 internal/                              registry, schedule, runner, state, notifications, CLI, and TUI
 examples/
   status.toml                          weekday shell command example
