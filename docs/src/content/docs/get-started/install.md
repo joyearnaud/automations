@@ -1,11 +1,11 @@
 ---
 title: Install
-description: Install the automation binary, adapt the launchd plist template, and load or unload the minute clock.
+description: Install the automation binary, generate and load the launchd minute clock, or unload it.
 sidebar:
   order: 2
 ---
 
-Installing `automation` takes three steps: installing the Go binary, adding Go's `bin` directory to your `PATH`, and copying and loading the `launchd` agent that ticks once a minute.
+Installing `automation` takes three steps: installing the Go binary, adding Go's `bin` directory to your `PATH`, and loading the `launchd` agent that ticks once a minute.
 
 ## 1. Install the binary
 
@@ -29,57 +29,7 @@ automation help
 
 `automation help` prints the French command summary (`Usage : automation <commande> [arguments]`) to stderr and exits with code `2`.
 
-## 3. Copy and adapt the `launchd` plist
-
-`automation install` does not generate a plist for you. Copy the template from `examples/launchd/fr.arnaudjoye.automations.plist` into `~/Library/LaunchAgents/`:
-
-```bash
-mkdir -p ~/Library/LaunchAgents
-curl -fsSL -o ~/Library/LaunchAgents/fr.arnaudjoye.automations.plist \
-  https://raw.githubusercontent.com/joyearnaud/automations/main/examples/launchd/fr.arnaudjoye.automations.plist
-```
-
-Open `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist` and **replace every `/Users/your-name`** with your actual home directory. `launchd` expands neither `~` nor `$HOME`, so every path in the file must be absolute:
-
-```xml
-<key>Label</key>
-<string>fr.arnaudjoye.automations</string>
-
-<key>ProgramArguments</key>
-<array>
-    <string>/Users/your-name/go/bin/automation</string>
-    <string>tick</string>
-</array>
-
-<key>StartInterval</key>
-<integer>60</integer>
-
-<key>RunAtLoad</key>
-<true/>
-
-<key>AbandonProcessGroup</key>
-<true/>
-
-<key>EnvironmentVariables</key>
-<dict>
-    <key>PATH</key>
-    <string>/opt/homebrew/bin:/usr/local/bin:/Users/your-name/.pi/agent/bin:/Users/your-name/.ante/bin:/Users/your-name/bin:/usr/bin:/bin</string>
-</dict>
-
-<key>StandardOutPath</key>
-<string>/Users/your-name/.local/state/automations/launchd.log</string>
-
-<key>StandardErrorPath</key>
-<string>/Users/your-name/.local/state/automations/launchd.log</string>
-```
-
-Check three things before loading:
-
-- `ProgramArguments[0]` matches where `go install` placed `automation` (`$(go env GOPATH)/bin/automation`).
-- `EnvironmentVariables.PATH` includes the directories holding your agents (`pi`, `ante`, or any command-line tools).
-- `StandardOutPath` and `StandardErrorPath` point to your home directory under `.local/state/automations/launchd.log`.
-
-## 4. Load the clock
+## 3. Load the clock
 
 ```bash
 automation install
@@ -87,20 +37,24 @@ automation install
 
 What `automation install` does:
 
-1. Verifies that `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist` exists. If it is missing, the command exits `1` and refuses with:
+1. Checks `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist`. If the file does not exist yet, it creates `~/Library/LaunchAgents/` if needed, writes the plist using the running binary's absolute path, `~/.local/state/automations/launchd.log` (or `$AUTOMATIONS_STATE_DIR/launchd.log`), and your current shell `PATH` (falling back to a static list of standard directories if `PATH` is empty), and prints:
 
    ```text
-   plist « /Users/your-name/Library/LaunchAgents/fr.arnaudjoye.automations.plist » introuvable: recopier le modèle `examples/launchd/fr.arnaudjoye.automations.plist` dans `~/Library/LaunchAgents` en adaptant les chemins (launchd ne développe ni `~` ni `$HOME`), puis relancer `automation install`
+   plist généré : /Users/your-name/Library/LaunchAgents/io.github.joyearnaud.automations.plist — ajustable à la main
    ```
 
-   *(English: "plist `<path>` not found: copy the template `examples/launchd/fr.arnaudjoye.automations.plist` into `~/Library/LaunchAgents`, adapting the paths (launchd expands neither `~` nor `$HOME`), then run `automation install` again".)*
+   *(English: "plist generated: `<path>` — editable by hand".)* An existing plist is never overwritten, so hand edits to `PATH` or other keys are preserved across upgrades. If the plist cannot be written, the command prints `écriture du plist « <path> » impossible (...)` *(cannot write plist)* and exits `1`.
 2. Creates the state root directory (`~/.local/state/automations`, or `AUTOMATIONS_STATE_DIR`) if it does not exist yet so `tick.state` and `launchd.log` can be written.
-3. Loads the agent with `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/fr.arnaudjoye.automations.plist`.
-4. If the agent is already loaded (`launchctl` reports `already` or `: 5: `), restarts it with `launchctl kickstart -k gui/<uid>/fr.arnaudjoye.automations` so the current binary runs right away.
+3. Loads the agent with `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/io.github.joyearnaud.automations.plist`.
+4. If the agent is already loaded (`launchctl` reports `already` or `: 5: `), restarts it with `launchctl kickstart -k gui/<uid>/io.github.joyearnaud.automations` so the current binary runs right away.
+
+> **Do not run `go run ./cmd/automation install`:** the generated plist would record Go's ephemeral build binary in `ProgramArguments[0]`, and because `automation install` never overwrites an existing plist, running `automation install` later from the installed binary will not repair it.
 
 On success it prints `horloge installée` *(clock installed)* and exits `0`. If `launchctl` refuses `bootstrap` (or refuses the fallback `kickstart`), it prints the `launchctl` error prefixed with `chargement de l'horloge refusé par launchctl (...)` and exits `1`.
 
-## 5. Unload the clock
+See [Managing launchd](/automations/guides/launchd/) for the generated plist's keys and how to adjust `EnvironmentVariables.PATH` or reload after editing it.
+
+## 4. Unload the clock
 
 To stop the minute clock:
 
@@ -108,7 +62,7 @@ To stop the minute clock:
 automation uninstall
 ```
 
-This runs `launchctl bootout gui/<uid>/fr.arnaudjoye.automations`:
+This runs `launchctl bootout gui/<uid>/io.github.joyearnaud.automations`:
 
 - Prints `horloge désinstallée` *(clock uninstalled)* and exits `0` when the agent was loaded.
 - Prints `horloge déjà absente` *(clock already absent)* and exits `0` when the service was not loaded (`could not find service`), so the command is safe to repeat.
@@ -120,4 +74,4 @@ Next: [Create your first automation](/automations/get-started/first-automation/)
 
 ---
 
-*Source of truth: `internal/cli/install.go`, `examples/launchd/fr.arnaudjoye.automations.plist`, `README.md`.*
+*Source of truth: `internal/cli/install.go`, `examples/launchd/io.github.joyearnaud.automations.plist`, `README.md`.*

@@ -33,7 +33,7 @@ While the interface is open, a periodic timer (`reloadEvery = 1m`) re-reads the 
 Two diagnostics can appear above the panes:
 
 1. **Broken files (`⚠ ...`, amber color `214`)**: any invalid TOML files reported by `Store.List` (including unknown keys) and any state files that failed to read during reload. Valid automations remain listed below.
-2. **Clock health banner (`horloge arrêtée ?`, red color `203`)**: checked **only** when `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist` is present on disk (`clockInstalled()`). It appears if:
+2. **Clock health banner (`horloge arrêtée ?`, red color `203`)**: checked **only** when `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist` is present on disk (`clockInstalled()`). It appears if:
    - `tick.state` does not exist yet: `horloge arrêtée ? — aucun passage` *(clock stopped? — no tick yet)*
    - `tick.state` is unreadable or corrupted: `horloge arrêtée ? — <error>`
    - `tick.state`'s `last_tick_at` is older than **3 minutes** (`tickStaleAfter = 3 * time.Minute`): `horloge arrêtée ? — dernier passage : il y a <delay>` *(clock stopped? — last tick: `<delay>` ago)*.

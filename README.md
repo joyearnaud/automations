@@ -19,21 +19,13 @@ export PATH="$PATH:$(go env GOPATH)/bin"
 
 ## Quick start
 
-1. Copy the launchd agent and adapt it: launchd expands neither `~` nor `$HOME`, so every path is absolute. Replace each `/Users/your-name` with your home directory, check the binary's path and make `PATH` reach your agents.
-
-   ```bash
-   mkdir -p ~/Library/LaunchAgents
-   curl -fsSL -o ~/Library/LaunchAgents/fr.arnaudjoye.automations.plist \
-     https://raw.githubusercontent.com/joyearnaud/automations/main/examples/launchd/fr.arnaudjoye.automations.plist
-   ```
-
-2. Load the clock: the plist must be in place first; otherwise the command exits 1 and says so.
+1. Load the clock: if `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist` does not exist yet, `automation install` generates it automatically (capturing the binary path, state log path, and your current shell `PATH`) without overwriting an existing plist.
 
    ```bash
    automation install
    ```
 
-3. Create the first automation: run `automation` and press `n`, or drop a TOML file in `~/.config/automations/`, starting from one of `examples/status.toml`, `examples/inventory.toml`, and `examples/backup.toml` (copy the file, read its schedule and its folder).
+2. Create the first automation: run `automation` and press `n`, or drop a TOML file in `~/.config/automations/`, starting from one of `examples/status.toml`, `examples/inventory.toml`, and `examples/backup.toml` (copy the file, read its schedule and its folder).
 
    ```bash
    automation
@@ -41,7 +33,7 @@ export PATH="$PATH:$(go env GOPATH)/bin"
 
    A key the registry does not know — a misspelt one — makes the file invalid; `automation list` names the file and the key.
 
-4. Watch it: list the registry or trigger a run on demand.
+3. Watch it: list the registry or trigger a run on demand.
 
    ```bash
    automation list
@@ -67,7 +59,7 @@ examples/
   inventory.toml                       weekly prompt example (pi)
   backup.toml                          nightly shell command with a precheck
   launchd/
-    fr.arnaudjoye.automations.plist    launchd agent template
+    io.github.joyearnaud.automations.plist  launchd agent reference template
 docs/                                  Astro Starlight documentation site
 ```
 

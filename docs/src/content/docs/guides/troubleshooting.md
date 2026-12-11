@@ -12,8 +12,8 @@ Every error message printed by `automation` is in French in `v0.1.0`. The table 
 | Symptom / French message | Likely cause | Fix |
 |---|---|---|
 | `command not found: automation` | `$(go env GOPATH)/bin` (`~/go/bin` by default) is not in your shell `PATH`, which macOS omits by default. | Run `export PATH="$PATH:$(go env GOPATH)/bin"`, add that line to `~/.zshrc`, and verify with `automation help`. |
-| `horloge arrêtée ? — aucun passage` or `dernier passage : il y a ...` | The plist exists in `~/Library/LaunchAgents/`, but `tick.state` is missing, unreadable, or older than 3 minutes. | Inspect `launchctl print gui/$(id -u)/fr.arnaudjoye.automations` and `launchd.log`; check `ProgramArguments[0]`; run `automation uninstall && automation install`. |
-| `plist « .../fr.arnaudjoye.automations.plist » introuvable: ...` | `automation install` was run before copying the plist template. | Copy `examples/launchd/fr.arnaudjoye.automations.plist` into `~/Library/LaunchAgents/`, replace `/Users/your-name` with your home directory, then run `automation install`. |
+| `horloge arrêtée ? — aucun passage` or `dernier passage : il y a ...` | The plist exists in `~/Library/LaunchAgents/`, but `tick.state` is missing, unreadable, or older than 3 minutes. | Inspect `launchctl print gui/$(id -u)/io.github.joyearnaud.automations` and `launchd.log`; check `ProgramArguments[0]`; run `automation uninstall && automation install`. |
+| `écriture du plist « .../io.github.joyearnaud.automations.plist » impossible (...)` | `automation install` could not create `~/Library/LaunchAgents/` or write the generated plist (permissions, read-only directory, or non-directory parent). | Fix permissions on `~/Library/LaunchAgents/` (or remove any blocking file) and run `automation install` again. |
 | `fichier invalide: ... clé inconnue « <key> »` | A TOML file contains an unrecognized key (typo such as `timeout_minute` or an unsupported `[section]`). | Fix or remove `<key>` in `~/.config/automations/<slug>.toml` and verify with `automation list`. Valid automations keep running in the meantime. |
 | `rapport vide` (run `failed`, `exit_code = 0`) | The agent or shell command exited `0` without writing anything to stdout (`rapport.md` is 0 bytes). | Check `<runDir>/journal.log` (and `sortie.json` for `ante`). For `command`, ensure stdout prints at least one line on success. |
 | `« pi » introuvable ou non exécutable dans le PATH` (or `« ante »`) | `launchd`'s `PATH` plus `agent.PrepareEnv`'s default directories do not contain the binary, or it lacks execute permission. | Find the binary with `which pi` / `which ante`, add its directory to `EnvironmentVariables.PATH` in the plist, then run `automation uninstall && automation install`. |
@@ -45,35 +45,37 @@ Every error message printed by `automation` is in French in `v0.1.0`. The table 
 
 ### `horloge arrêtée ?` *(clock stopped?)*
 
-The TUI displays this red banner only when `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist` exists on disk (`clockInstalled()`) and one of the following holds:
+The TUI displays this red banner only when `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist` exists on disk (`clockInstalled()`) and one of the following holds:
 
 - `tick.state` does not exist yet (`horloge arrêtée ? — aucun passage`).
 - `tick.state` cannot be read or parsed (`horloge arrêtée ? — <error>`).
 - `last_tick_at` in `tick.state` is older than **3 minutes** (`horloge arrêtée ? — dernier passage : il y a <delay>`).
 
+If you upgraded from an earlier release that used the old personal `launchd` label, that old-label plist does not satisfy `clockInstalled()`, so the TUI hides the clock health check until `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist` is installed with `automation install`.
+
 Verify whether `launchd` is running the agent:
 
 ```bash
-launchctl print gui/$(id -u)/fr.arnaudjoye.automations
+launchctl print gui/$(id -u)/io.github.joyearnaud.automations
 cat ~/.local/state/automations/tick.state
 tail -n 30 ~/.local/state/automations/launchd.log
 ```
 
 Common causes:
 
-- The agent was never loaded (plist copied, but `automation install` was never run) or was unloaded with `automation uninstall`.
-- `ProgramArguments[0]` in the plist still contains `/Users/your-name/...` or points to a stale path where `automation` is no longer installed.
+- The agent was unloaded with `automation uninstall`, or the plist exists on disk without having been loaded with `automation install`.
+- `ProgramArguments[0]` in the plist points to a stale path (for example after moving the binary or running `go run ./cmd/automation install`). Edit `ProgramArguments[0]` or delete the plist, then run `automation uninstall && automation install`.
 - The Mac just woke from sleep; wait up to 60 seconds for the next tick (the TUI reloads automatically every minute).
 
-### Missing plist refusal on `automation install`
+### Plist write failure on `automation install`
 
-`automation install` intentionally does not write `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist` for you. If the file is missing, it exits `1` with:
+When `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist` does not exist yet, `automation install` generates it automatically. If creating `~/Library/LaunchAgents/` or writing the file fails (for example due to directory permissions or a non-file entry at that path), it exits `1` with:
 
 ```text
-plist « /Users/your-name/Library/LaunchAgents/fr.arnaudjoye.automations.plist » introuvable: recopier le modèle `examples/launchd/fr.arnaudjoye.automations.plist` dans `~/Library/LaunchAgents` en adaptant les chemins (launchd ne développe ni `~` ni `$HOME`), puis relancer `automation install`
+écriture du plist « /Users/your-name/Library/LaunchAgents/io.github.joyearnaud.automations.plist » impossible (<error>)
 ```
 
-Copy the template, replace every `/Users/your-name` with your real home directory (no `~` or `$HOME`), confirm `ProgramArguments[0]` matches `$(go env GOPATH)/bin/automation`, and run `automation install` again. See [Install](/automations/get-started/install/) and [Managing launchd](/automations/guides/launchd/).
+*(English: "cannot write plist `<path>` (`<error>`)".)* Check that `~/Library/LaunchAgents` is a writable directory owned by your user, then run `automation install` again. See [Install](/automations/get-started/install/) and [Managing launchd](/automations/guides/launchd/).
 
 ### Unknown TOML key (`fichier invalide: ... clé inconnue`)
 
@@ -101,14 +103,14 @@ When a run works interactively in your terminal (`automation run <slug>`) but fa
 « pi » introuvable ou non exécutable dans le PATH
 ```
 
-the binary is installed outside the directories `agent.PrepareEnv` prepends (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.pi/agent/bin`, `~/.local/share/mise/shims`, `~/.ante/bin`, `~/bin`) and outside your plist's `EnvironmentVariables.PATH`.
+the binary is installed outside the directories `agent.PrepareEnv` prepends (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.pi/agent/bin`, `~/.local/share/mise/shims`, `~/.ante/bin`, `~/bin`) and outside your plist's `EnvironmentVariables.PATH` (which `automation install` captured from your shell when the plist was first generated, and never overwrites afterward).
 
 1. Find the binary location in your interactive shell:
    ```bash
    which pi
    ls -l "$(which pi)"
    ```
-2. Add its parent directory (as an absolute path) to `EnvironmentVariables.PATH` in `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist`.
+2. Add its parent directory (as an absolute path — `launchd` expands neither `~` nor `$HOME`) to `EnvironmentVariables.PATH` in `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist`.
 3. Reload the plist definition so `launchd` picks up the updated environment:
    ```bash
    automation uninstall && automation install
@@ -146,7 +148,7 @@ Common causes:
 
 - The Mac shut down, rebooted, or crashed while a run was executing.
 - The process was killed externally with `SIGKILL`.
-- `<key>AbandonProcessGroup</key><true/>` is missing from `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist`, causing `launchd` to kill every spawned run as soon as the 1-minute `tick` exits.
+- `<key>AbandonProcessGroup</key><true/>` is missing from `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist`, causing `launchd` to kill every spawned run as soon as the 1-minute `tick` exits.
 
 Check the plist for `AbandonProcessGroup`, inspect the run's `journal.log` and `launchd.log`, and run `automation run <slug>` if you need to re-run the job manually.
 

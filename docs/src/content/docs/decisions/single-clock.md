@@ -7,7 +7,7 @@ sidebar:
 
 ## Decision
 
-Run a **single macOS `launchd` agent** (`fr.arnaudjoye.automations`) with `StartInterval = 60` that executes `automation tick` once a minute. On every tick, the binary re-reads `~/.config/automations/*.toml`, evaluates each automation's schedule and per-slug `state.json`, records overdue slots past `grace_minutes` as `missed`, and spawns due runs detached.
+Run a **single macOS `launchd` agent** (`io.github.joyearnaud.automations`) with `StartInterval = 60` that executes `automation tick` once a minute. On every tick, the binary re-reads `~/.config/automations/*.toml`, evaluates each automation's schedule and per-slug `state.json`, records overdue slots past `grace_minutes` as `missed`, and spawns due runs detached.
 
 ## Alternatives considered
 
@@ -25,4 +25,4 @@ Run a **single macOS `launchd` agent** (`fr.arnaudjoye.automations`) with `Start
 
 ---
 
-*Source of truth: `internal/runner/tick.go`, `internal/registry/registry.go`, `internal/schedule/schedule.go`, `examples/launchd/fr.arnaudjoye.automations.plist`.*
+*Source of truth: `internal/runner/tick.go`, `internal/registry/registry.go`, `internal/schedule/schedule.go`, `examples/launchd/io.github.joyearnaud.automations.plist`.*

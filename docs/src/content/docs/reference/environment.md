@@ -15,7 +15,7 @@ sidebar:
 | `AUTOMATIONS_STATE_DIR` | `internal/state/state.go` (`DefaultRoot`) | Overrides the default state root (`~/.local/state/automations`) when non-empty. Unset or empty falls back to `$HOME/.local/state/automations`. |
 | `NO_COLOR` | `internal/cli/terminal.go` (`colorsOn`) | Checked with `os.LookupEnv("NO_COLOR")`. **Any presence — even an empty value (`NO_COLOR=`) — disables colored glyphs in `automation list`.** When unset, `automation list` colors glyphs only on a TTY (`os.ModeCharDevice`). |
 | `HOME` | `internal/agent/agent.go` (`PrepareEnv`), `os.UserHomeDir()` (`registry`, `state`, `cli`, `tui`) | Resolves default registry, state, and plist paths, expands leading `~` in `cwd`, and anchors home-relative `PATH` entries in `PrepareEnv` (falling back to `os.UserHomeDir()` if absent from the passed env slice). |
-| `PATH` | `internal/agent/agent.go` (`PrepareEnv`, `Resolve`) | Augmented for every agent and `precheck` invocation because `launchd` provides a minimal `PATH`. See below for the exact lookup order. |
+| `PATH` | `internal/agent/agent.go` (`PrepareEnv`, `Resolve`), `internal/cli/install.go` (`install`) | Read by `automation install` when generating `io.github.joyearnaud.automations.plist` (falling back to a static default list if empty), and augmented by `agent.PrepareEnv` for every agent and `precheck` invocation because `launchd` provides a minimal `PATH`. See below for the exact lookup order. |
 
 ### `PATH` augmentation in `agent.PrepareEnv`
 
@@ -49,4 +49,4 @@ command = "my-cli --prompt-file \"$AUTOMATION_PROMPT_FILE\""
 
 ---
 
-*Source of truth: `internal/registry/registry.go`, `internal/state/state.go`, `internal/cli/terminal.go`, `internal/agent/agent.go`.*
+*Source of truth: `internal/registry/registry.go`, `internal/state/state.go`, `internal/cli/terminal.go`, `internal/cli/install.go`, `internal/agent/agent.go`.*

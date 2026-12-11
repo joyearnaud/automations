@@ -1,15 +1,15 @@
 ---
 title: Managing launchd
-description: Every key in fr.arnaudjoye.automations.plist, Setsid detachment, inspecting the agent with launchctl print, and how automation install and uninstall work.
+description: Every key in io.github.joyearnaud.automations.plist, Setsid detachment, inspecting the agent with launchctl print, and how automation install and uninstall work.
 sidebar:
   order: 5
 ---
 
-`automation` relies on a single macOS user `launchd` agent (`fr.arnaudjoye.automations`) to run `automation tick` once every minute.
+`automation` relies on a single macOS user `launchd` agent (`io.github.joyearnaud.automations`) to run `automation tick` once every minute.
 
-## Anatomy of `fr.arnaudjoye.automations.plist`
+## Anatomy of `io.github.joyearnaud.automations.plist`
 
-Copy the template from `examples/launchd/fr.arnaudjoye.automations.plist` to `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist` and replace every `/Users/your-name` with your home directory. Because **`launchd` expands neither `~` nor `$HOME`**, every path in the plist must be absolute:
+`automation install` generates `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist` automatically when it does not exist yet (and never overwrites an existing plist). `examples/launchd/io.github.joyearnaud.automations.plist` is kept in the repository as a reference model. Because **`launchd` expands neither `~` nor `$HOME`**, every path in the plist is absolute:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -17,7 +17,7 @@ Copy the template from `examples/launchd/fr.arnaudjoye.automations.plist` to `~/
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>fr.arnaudjoye.automations</string>
+    <string>io.github.joyearnaud.automations</string>
 
     <key>ProgramArguments</key>
     <array>
@@ -53,12 +53,12 @@ What each key does:
 
 | Key | Value | Purpose |
 |---|---|---|
-| `Label` | `fr.arnaudjoye.automations` | Service identifier expected by `automation install`, `automation uninstall`, and the TUI's clock-health check (`~/Library/LaunchAgents/fr.arnaudjoye.automations.plist`). Keep this exact label. |
-| `ProgramArguments` | `[<binary>, "tick"]` | Absolute path to `automation` (typically `$(go env GOPATH)/bin/automation`) followed by `tick`. |
+| `Label` | `io.github.joyearnaud.automations` | Service identifier expected by `automation install`, `automation uninstall`, and the TUI's clock-health check (`~/Library/LaunchAgents/io.github.joyearnaud.automations.plist`). Keep this exact label. |
+| `ProgramArguments` | `[<binary>, "tick"]` | Absolute path to `automation` (captured from `os.Executable()` when generated, typically `$(go env GOPATH)/bin/automation`) followed by `tick`. |
 | `StartInterval` | `60` | Tells `launchd` to invoke `automation tick` every 60 seconds. |
 | `RunAtLoad` | `<true/>` | Runs a tick immediately when the agent loads at login or on `automation install` instead of waiting a full minute. |
 | `AbandonProcessGroup` | `<true/>` | Prevents `launchd` from killing detached child runs when the short-lived `tick` process exits. Required alongside `Setsid`. |
-| `EnvironmentVariables.PATH` | Colon-separated absolute dirs | Gives `tick` and spawned runs a usable `PATH` under `launchd` (add any custom directory where `pi`, `ante`, or command tools live). `agent.PrepareEnv` also prepends existing standard directories, including `~/.local/share/mise/shims`. |
+| `EnvironmentVariables.PATH` | Colon-separated absolute dirs | Captured from your shell's `PATH` when `automation install` generates the plist (or set to a static default list if `PATH` is empty). Gives `tick` and spawned runs a usable `PATH` under `launchd`; `agent.PrepareEnv` also prepends existing standard directories, including `~/.local/share/mise/shims`. |
 | `StandardOutPath` | `.../.local/state/automations/launchd.log` | Captures stdout of the launchd job (`tick` itself writes nothing to stdout). |
 | `StandardErrorPath` | `.../.local/state/automations/launchd.log` | Captures `tick`'s timestamped log lines (stderr) and any `launchd` launch errors. |
 
@@ -80,19 +80,28 @@ automation install
 
 `internal/cli/install.go` performs these steps in order:
 
-1. Checks that `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist` exists on disk. If it is missing, it exits `1` and tells you to copy and adapt the template first.
+1. Checks `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist`. If it does not exist yet, it creates `~/Library/LaunchAgents/` if needed, generates the plist (recording the running binary path, state log path, and current shell `PATH`, or the static fallback if `PATH` is empty), and prints `plist généré : <path> — ajustable à la main` *(plist generated: `<path>` — editable by hand)*. If the plist already exists, it is left untouched.
 2. Creates the state root (`~/.local/state/automations`, or `AUTOMATIONS_STATE_DIR`) if missing so `tick.state` and `launchd.log` can be written.
-3. Runs `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/fr.arnaudjoye.automations.plist`.
-4. If the service is already loaded (`launchctl` outputs `already` or `: 5: `), runs `launchctl kickstart -k gui/<uid>/fr.arnaudjoye.automations` instead so the current binary starts right away.
-5. Prints `horloge installée` *(clock installed)* and exits `0`. If `bootstrap` fails for another reason — or if the fallback `kickstart` fails — it prints `chargement de l'horloge refusé par launchctl (...)` and exits `1`.
+3. Runs `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/io.github.joyearnaud.automations.plist`.
+4. If the service is already loaded (`launchctl` outputs `already` or `: 5: `), runs `launchctl kickstart -k gui/<uid>/io.github.joyearnaud.automations` instead so the current binary starts right away.
+5. Prints `horloge installée` *(clock installed)* and exits `0`. If writing the plist fails, it prints `écriture du plist « <path> » impossible (...)` and exits `1`; if `bootstrap` fails for another reason — or if the fallback `kickstart` fails — it prints `chargement de l'horloge refusé par launchctl (...)` and exits `1`.
 
-> **After editing the plist file itself:** `kickstart -k` restarts the already-bootstrapped definition rather than re-reading modified XML keys (such as an updated `PATH` or `ProgramArguments`). Whenever you edit `fr.arnaudjoye.automations.plist`, unload and reload it:
->
-> ```bash
-> automation uninstall && automation install
-> ```
+Because `automation install` never overwrites an existing plist and `kickstart -k` restarts the already-bootstrapped definition rather than re-reading modified XML keys, follow the matching recovery procedure when you change your setup:
 
-Rebuilding or upgrading the `automation` binary without changing the plist only requires `automation install` (which kickstarts the new binary) — or waiting for the next 60-second tick.
+- **After hand-editing the plist** (for example updating `EnvironmentVariables.PATH`): unload and reload so `launchd` reads the modified XML:
+
+  ```bash
+  automation uninstall && automation install
+  ```
+
+- **After moving the `automation` binary to a new path** (or if the plist was generated from a temporary `go run` build): edit `ProgramArguments[0]` in `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist` **or** delete the plist first so `install` regenerates it from the new binary location, then reload:
+
+  ```bash
+  rm ~/Library/LaunchAgents/io.github.joyearnaud.automations.plist
+  automation uninstall && automation install
+  ```
+
+Rebuilding or upgrading the `automation` binary in place without changing its path or the plist only requires `automation install` (which kickstarts the new binary) — or waiting for the next 60-second tick.
 
 ## Unloading (`automation uninstall`)
 
@@ -100,7 +109,7 @@ Rebuilding or upgrading the `automation` binary without changing the plist only 
 automation uninstall
 ```
 
-`automation uninstall` runs `launchctl bootout gui/<uid>/fr.arnaudjoye.automations`:
+`automation uninstall` runs `launchctl bootout gui/<uid>/io.github.joyearnaud.automations`:
 
 - Prints `horloge désinstallée` *(clock uninstalled)* and exits `0` when the service was loaded.
 - Prints `horloge déjà absente` *(clock already absent)* and exits `0` when `launchctl` replies `could not find service`, making `uninstall` safe and idempotent to run repeatedly.
@@ -113,14 +122,14 @@ Uninstalling only unloads the `launchd` job. It never removes the plist file, `~
 Check the live service state directly with `launchctl`:
 
 ```bash
-launchctl print gui/$(id -u)/fr.arnaudjoye.automations
+launchctl print gui/$(id -u)/io.github.joyearnaud.automations
 ```
 
 Look for:
 
 - `last exit code = 0` — confirms `automation tick` is succeeding (`tick` exits `0` unless the registry directory itself cannot be read).
 - `runs = <N>` — increments once per minute.
-- `path = .../fr.arnaudjoye.automations.plist` and `environment` → `PATH` — verifies which plist and `PATH` `launchd` loaded.
+- `path = .../io.github.joyearnaud.automations.plist` and `environment` → `PATH` — verifies which plist and `PATH` `launchd` loaded.
 
 You can also verify the clock's own heartbeat and log file:
 
@@ -133,4 +142,4 @@ tail -n 30 ~/.local/state/automations/launchd.log
 
 ---
 
-*Source of truth: `examples/launchd/fr.arnaudjoye.automations.plist`, `internal/cli/install.go`, `internal/runner/tick.go`, `internal/tui/tui.go`.*
+*Source of truth: `examples/launchd/io.github.joyearnaud.automations.plist`, `internal/cli/install.go`, `internal/runner/tick.go`, `internal/tui/tui.go`.*

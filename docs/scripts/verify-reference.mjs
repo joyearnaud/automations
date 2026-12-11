@@ -13,7 +13,7 @@ const KEY_FILE_PATHS = [
   'rapport.md',
   'journal.log',
   'sortie.json',
-  'fr.arnaudjoye.automations.plist',
+  'io.github.joyearnaud.automations.plist',
 ];
 
 const STATE_JSON_STRUCTS = ['TickState', 'AutomationState', 'RunMeta'];

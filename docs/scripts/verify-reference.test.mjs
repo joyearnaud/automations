@@ -218,7 +218,7 @@ const MATCHING_FILES_MD = `# Files
 - \`rapport.md\`
 - \`journal.log\`
 - \`sortie.json\`
-- \`fr.arnaudjoye.automations.plist\`
+- \`io.github.joyearnaud.automations.plist\`
 `;
 
 function baseFixture(overrides = {}) {

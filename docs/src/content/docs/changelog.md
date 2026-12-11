@@ -3,6 +3,13 @@ title: Changelog
 description: Release history for automation.
 ---
 
+## v0.1.2
+
+### Features
+
+- `automation install` now generates `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist` automatically when absent (capturing the binary path, state log path, and current shell `PATH`, with a static fallback if empty) without overwriting an existing plist, streamlining installation to a single `automation install` command (#2).
+- Renamed the `launchd` agent label from the author's personal reverse-DNS name to `io.github.joyearnaud.automations` (and renamed the reference template in `examples/launchd/`).
+
 ## v0.1.1
 
 ## Fixes
@@ -16,7 +23,7 @@ Thanks to @UrszulaCzerwinska for the first user reports.
 
 Initial public release of `automation`, a macOS `launchd` scheduler and terminal interface for recurring agent prompts and shell commands.
 
-- **Single `launchd` clock and TOML registry:** one `launchd` agent (`fr.arnaudjoye.automations`) runs `automation tick` every minute over `~/.config/automations/*.toml` (`AUTOMATIONS_CONFIG_DIR`), re-read on every tick without reloads. Unknown TOML keys are refused with an error naming the file and key while valid automations keep running.
+- **Single `launchd` clock and TOML registry:** one `launchd` agent runs `automation tick` every minute over `~/.config/automations/*.toml` (`AUTOMATIONS_CONFIG_DIR`), re-read on every tick without reloads. Unknown TOML keys are refused with an error naming the file and key while valid automations keep running.
 - **Five schedule forms:** `hourly`, `daily HH:MM`, `weekdays HH:MM`, `weekly <day> HH:MM`, and standard 5-field `cron`, evaluated in each automation's IANA `timezone` (`Europe/Paris` by default, or local time when empty).
 - **Post-sleep catch-up grace window:** slots missed while the Mac was asleep or off run once within `grace_minutes` (default 720 min, plus a 1-minute clock-interval tolerance); overdue slots past the window are recorded as `missed` instead of silently dropped.
 - **Three agents:** [`pi`](https://github.com/earendil-works/pi) (`pi -p --no-session`), [`ante`](https://github.com/AntigmaLabs/ante) (`ante -p ... --output-format json`, extracting the last `AgentMessage` into `rapport.md` with raw fallback), and `command` (`sh -c` with `AUTOMATION_PROMPT_FILE` and `AUTOMATION_SLUG`), all with launchd-safe `PATH` preparation.

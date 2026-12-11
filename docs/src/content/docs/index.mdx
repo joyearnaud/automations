@@ -62,7 +62,7 @@ sidebar:
     <div class="slip">
       <div>
         <h4>Shell</h4>
-        <pre><span class="c">{'# install the binary'}</span>{'\n'}<span class="p">$</span>{' go install github.com/joyearnaud/automations/cmd/automation@latest\n\n'}<span class="c">{'# copy the launchd agent'}</span>{'\n'}<span class="p">$</span>{' mkdir -p ~/Library/LaunchAgents\n'}<span class="p">$</span>{' curl -fsSL -o ~/Library/LaunchAgents/fr.arnaudjoye.automations.plist \\\n  https://raw.githubusercontent.com/joyearnaud/automations/main/examples/launchd/fr.arnaudjoye.automations.plist\n'}<span class="c">{'# replace /Users/your-name with your home directory'}</span>{'\n\n'}<span class="c">{'# load the clock (launchd, one tick a minute)'}</span>{'\n'}<span class="p">$</span>{' automation install\n\n'}<span class="c">{'# open the interface, press n to create'}</span>{'\n'}<span class="p">$</span>{' automation'}</pre>
+        <pre><span class="c">{'# install the binary'}</span>{'\n'}<span class="p">$</span>{' go install github.com/joyearnaud/automations/cmd/automation@latest\n\n'}<span class="c">{'# load the clock (launchd, one tick a minute)'}</span>{'\n'}<span class="p">$</span>{' automation install\n\n'}<span class="c">{'# open the interface, press n to create'}</span>{'\n'}<span class="p">$</span>{' automation'}</pre>
       </div>
       <div>
         <h4>{'~/.config/automations/status.toml'}</h4>

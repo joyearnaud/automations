@@ -41,4 +41,4 @@ Detaching scheduled runs means `tick` never waits for their exit status. Two saf
 
 ---
 
-*Source of truth: `internal/runner/tick.go`, `internal/runner/runner.go`, `internal/state/state.go`, `internal/notify/notify.go`, `examples/launchd/fr.arnaudjoye.automations.plist`.*
+*Source of truth: `internal/runner/tick.go`, `internal/runner/runner.go`, `internal/state/state.go`, `internal/notify/notify.go`, `examples/launchd/io.github.joyearnaud.automations.plist`.*
