@@ -349,3 +349,26 @@ func TestExecute_unknownSlugIsRefused(t *testing.T) {
 		t.Errorf("a run was recorded for an unknown slug: %+v", runs)
 	}
 }
+
+// A first run on a fresh machine: the folder of the automation is under ~,
+// carries a space and does not exist yet. It is created and the run happens
+// there. (pwd -P: the temporary home is a symlink on macOS.)
+func TestExecute_createsAMissingHomeCwd(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	r, st, sd := newTestRunner(t)
+	a := commandAutomation(t, "dossier", "/bin/pwd -P")
+	a.Cwd = "~/Mes documents/notes"
+	mustSave(t, st, a)
+	m, err := r.Execute(context.Background(), "dossier", state.TriggerManual)
+	if err != nil || m.Status != state.StatusCompleted {
+		t.Fatalf("meta = %+v, err = %v", m, err)
+	}
+	want, err := filepath.EvalSymlinks(filepath.Join(home, "Mes documents", "notes"))
+	if err != nil {
+		t.Fatalf("the folder was not created: %v", err)
+	}
+	if rep, err := sd.ReadReport("dossier", m.ID); err != nil || strings.TrimSpace(string(rep)) != want {
+		t.Errorf("rapport.md = %q, %v; want %q", rep, err, want)
+	}
+}
