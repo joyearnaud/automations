@@ -216,6 +216,17 @@ func TestExecute_cancelledContextIsInterrupted(t *testing.T) {
 }
 
 func TestExecute_anteExtractsFinalMessage(t *testing.T) {
+	// Execute resolves ante in PATH before calling fakeExec; provide a stub so
+	// the test does not depend on ante being installed on the host.
+	bin := filepath.Join(t.TempDir(), "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "ante"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
 	r, st, sd := newTestRunner(t)
 	a := commandAutomation(t, "ante-faux", "x")
 	a.Agent, a.Command = "ante", ""
