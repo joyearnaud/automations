@@ -3,6 +3,15 @@ title: Changelog
 description: Release history for automation.
 ---
 
+## v0.1.1
+
+## Fixes
+
+- A missing `~/.config/automations` folder now behaves as an empty registry: `automation list` and the TUI start cleanly on a fresh machine (#1).
+- The install guide documents that `go install` places the binary in `$(go env GOPATH)/bin`, which macOS does not put on `PATH` by default (#2).
+
+Thanks to @UrszulaCzerwinska for the first user reports.
+
 ## v0.1.0
 
 Initial public release of `automation`, a macOS `launchd` scheduler and terminal interface for recurring agent prompts and shell commands.
