@@ -191,3 +191,24 @@ func TestExecute_notifierFailureChangesNothing(t *testing.T) {
 		t.Errorf("log = %q, want the two failures", buf.String())
 	}
 }
+
+// The agent is nowhere in the PATH — a fresh machine without pi: the run
+// is recorded failed with the reason, and the only banner is the end one,
+// which carries it: nothing was launched, so there is no start banner.
+func TestExecute_missingAgentNotifiesTheFailureOnly(t *testing.T) {
+	r, st, nf := notifiedRunner(t, 0)
+	a := commandAutomation(t, "sans-agent", "x")
+	a.Agent, a.Command = "pi", ""
+	mustSave(t, st, a)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PATH", "/nonexistent")
+	r.SetExecutor(nil) // the production executor, as a scheduled run has it
+	m, err := r.Execute(context.Background(), "sans-agent", state.TriggerSchedule)
+	if err != nil || m.Status != state.StatusFailed || !strings.Contains(m.Error, "« pi » introuvable") {
+		t.Fatalf("meta = %+v, err = %v", m, err)
+	}
+	want := []notify.Notification{{Title: "Faux sans-agent", Subtitle: "✗ échec", Message: m.Error}}
+	if !reflect.DeepEqual(nf.posted, want) {
+		t.Errorf("posted =\n%+v\nwant\n%+v", nf.posted, want)
+	}
+}
