@@ -27,6 +27,15 @@ export default defineConfig({
           label: 'Concepts',
           items: [{ autogenerate: { directory: 'concepts' } }],
         },
+        {
+          label: 'Guides',
+          items: [{ autogenerate: { directory: 'guides' } }],
+        },
+        {
+          label: 'Decisions',
+          items: [{ autogenerate: { directory: 'decisions' } }],
+        },
+        { label: 'Changelog', slug: 'changelog' },
       ],
       social: [
         {

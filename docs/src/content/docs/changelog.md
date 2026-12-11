@@ -1,0 +1,20 @@
+---
+title: Changelog
+description: Release history for automation.
+---
+
+## v0.1.0
+
+Initial public release of `automation`, a macOS `launchd` scheduler and terminal interface for recurring agent prompts and shell commands.
+
+- **Single `launchd` clock and TOML registry:** one `launchd` agent (`fr.arnaudjoye.automations`) runs `automation tick` every minute over `~/.config/automations/*.toml` (`AUTOMATIONS_CONFIG_DIR`), re-read on every tick without reloads. Unknown TOML keys are refused with an error naming the file and key while valid automations keep running.
+- **Five schedule forms:** `hourly`, `daily HH:MM`, `weekdays HH:MM`, `weekly <day> HH:MM`, and standard 5-field `cron`, evaluated in each automation's IANA `timezone` (`Europe/Paris` by default, or local time when empty).
+- **Post-sleep catch-up grace window:** slots missed while the Mac was asleep or off run once within `grace_minutes` (default 720 min, plus a 1-minute clock-interval tolerance); overdue slots past the window are recorded as `missed` instead of silently dropped.
+- **Three agents:** [`pi`](https://github.com/earendil-works/pi) (`pi -p --no-session`), [`ante`](https://github.com/AntigmaLabs/ante) (`ante -p ... --output-format json`, extracting the last `AgentMessage` into `rapport.md` with raw fallback), and `command` (`sh -c` with `AUTOMATION_PROMPT_FILE` and `AUTOMATION_SLUG`), all with launchd-safe `PATH` preparation.
+- **Precheck gate:** optional `precheck` shell command on scheduled runs (bounded by `precheck_timeout_seconds`, default 60 s); non-zero exit or timeout records `skipped_precheck` without launching the agent or notifying.
+- **Timeout cap and process isolation:** per-run `timeout_minutes` (default 60 min) with process-group cleanup (`Setpgid` + negative-PID `SIGKILL`), detached scheduled runs (`Setsid` + `AbandonProcessGroup`), single-run locking per slug, and dead-PID reconciliation (`interrompue (pid mort)`).
+- **Per-run reports and history:** atomic state files and run artifacts under `~/.local/state/automations/` (`AUTOMATIONS_STATE_DIR`) — `meta.json`, `prompt.txt`, `rapport.md`, `journal.log`, and `sortie.json` (`ante`) — with empty-report rejection (`rapport vide`) and CLI subcommands (`list`, `run`, `runs`, `report`, `enable`, `disable`, `install`, `uninstall`, `execute`, `tick`, `help`).
+- **Two-pane terminal UI:** responsive side-by-side / stacked layout (`automation` with no arguments) with status colors, light Markdown and table rendering, colored `🟢`/`🟡`/`🔴` verdict line, run history, full-screen reports, create/edit form with `ctrl+h` field help and live `pi --list-models` lookup, minute auto-reload, and `horloge arrêtée ?` clock health banner.
+- **macOS notifications via `/usr/bin/osascript`:** banners with sound for scheduled run starts, completions/failures (including the report's verdict line), and missed slots, bounded by a 10-second guard delay; silent for manual runs and precheck skips.
+
+*Note: the tool's runtime interface, errors, and notifications are in French for `v0.1.0`; English documentation translates every label.*

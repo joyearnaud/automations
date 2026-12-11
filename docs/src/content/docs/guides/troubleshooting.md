@@ -1,0 +1,155 @@
+---
+title: Troubleshooting
+description: Diagnosing and fixing common issues with the launchd clock, TOML registry, agent PATH, empty reports, macOS notifications, and interrupted runs.
+sidebar:
+  order: 6
+---
+
+Every error message printed by `automation` is in French in `v0.1.0`. The table below maps the most common symptoms and messages to their cause and fix.
+
+## Quick diagnosis table
+
+| Symptom / French message | Likely cause | Fix |
+|---|---|---|
+| `horloge arrêtée ? — aucun passage` or `dernier passage : il y a ...` | The plist exists in `~/Library/LaunchAgents/`, but `tick.state` is missing, unreadable, or older than 3 minutes. | Inspect `launchctl print gui/$(id -u)/fr.arnaudjoye.automations` and `launchd.log`; check `ProgramArguments[0]`; run `automation uninstall && automation install`. |
+| `plist « .../fr.arnaudjoye.automations.plist » introuvable: ...` | `automation install` was run before copying the plist template. | Copy `examples/launchd/fr.arnaudjoye.automations.plist` into `~/Library/LaunchAgents/`, replace `/Users/your-name` with your home directory, then run `automation install`. |
+| `fichier invalide: ... clé inconnue « <key> »` | A TOML file contains an unrecognized key (typo such as `timeout_minute` or an unsupported `[section]`). | Fix or remove `<key>` in `~/.config/automations/<slug>.toml` and verify with `automation list`. Valid automations keep running in the meantime. |
+| `rapport vide` (run `failed`, `exit_code = 0`) | The agent or shell command exited `0` without writing anything to stdout (`rapport.md` is 0 bytes). | Check `<runDir>/journal.log` (and `sortie.json` for `ante`). For `command`, ensure stdout prints at least one line on success. |
+| `« pi » introuvable ou non exécutable dans le PATH` (or `« ante »`) | `launchd`'s `PATH` plus `agent.PrepareEnv`'s default directories do not contain the binary, or it lacks execute permission. | Find the binary with `which pi` / `which ante`, add its directory to `EnvironmentVariables.PATH` in the plist, then run `automation uninstall && automation install`. |
+| No macOS notification banners appear | Manual run or `skipped_precheck` (never notifies), Script Editor notifications disabled, Banners dismissing too fast, or active Focus mode. | Check `launchd.log` for `notification impossible`; enable **Script Editor** *(Éditeur de script)* in **System Settings → Notifications** and choose **Alerts** *(Alertes)*. |
+| `interrompue (pid mort)` | The `automation execute` process died before finishing (reboot/shutdown, `SIGKILL`, or `AbandonProcessGroup` missing from the plist). | Ensure `<key>AbandonProcessGroup</key><true/>` is in the plist; check `journal.log` and `launchd.log`; re-run with `automation run <slug>` if needed. |
+| `exécution de « <slug> » déjà en cours` | Another live run for the same slug is still active (`HasRunningRun`). | Wait for it to finish, inspect its PID in `<runDir>/meta.json`, or wait for `Reconcile` on the next run/tick if it already exited. |
+
+## Detailed checks
+
+### `horloge arrêtée ?` *(clock stopped?)*
+
+The TUI displays this red banner only when `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist` exists on disk (`clockInstalled()`) and one of the following holds:
+
+- `tick.state` does not exist yet (`horloge arrêtée ? — aucun passage`).
+- `tick.state` cannot be read or parsed (`horloge arrêtée ? — <error>`).
+- `last_tick_at` in `tick.state` is older than **3 minutes** (`horloge arrêtée ? — dernier passage : il y a <delay>`).
+
+Verify whether `launchd` is running the agent:
+
+```bash
+launchctl print gui/$(id -u)/fr.arnaudjoye.automations
+cat ~/.local/state/automations/tick.state
+tail -n 30 ~/.local/state/automations/launchd.log
+```
+
+Common causes:
+
+- The agent was never loaded (plist copied, but `automation install` was never run) or was unloaded with `automation uninstall`.
+- `ProgramArguments[0]` in the plist still contains `/Users/your-name/...` or points to a stale path where `automation` is no longer installed.
+- The Mac just woke from sleep; wait up to 60 seconds for the next tick (the TUI reloads automatically every minute).
+
+### Missing plist refusal on `automation install`
+
+`automation install` intentionally does not write `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist` for you. If the file is missing, it exits `1` with:
+
+```text
+plist « /Users/your-name/Library/LaunchAgents/fr.arnaudjoye.automations.plist » introuvable: recopier le modèle `examples/launchd/fr.arnaudjoye.automations.plist` dans `~/Library/LaunchAgents` en adaptant les chemins (launchd ne développe ni `~` ni `$HOME`), puis relancer `automation install`
+```
+
+Copy the template, replace every `/Users/your-name` with your real home directory (no `~` or `$HOME`), confirm `ProgramArguments[0]` matches `$(go env GOPATH)/bin/automation`, and run `automation install` again. See [Install](/automations/get-started/install/) and [Managing launchd](/automations/guides/launchd/).
+
+### Unknown TOML key (`fichier invalide: ... clé inconnue`)
+
+`registry.Decode` refuses any key it does not recognize instead of silently falling back to a default:
+
+- `automation list` prints `fichier invalide: fichier « <slug>.toml »: fichier « <slug> »: clé inconnue « <key> »` to stderr and exits `1`, while still listing all valid automations.
+- `automation tick` logs the same line to `launchd.log` and continues running every other valid automation.
+- The TUI shows `⚠ ...` in amber at the top of the list view.
+- Single-slug commands (`automation run`, `execute`, `enable`, `disable`) fail directly with `fichier « <slug> »: clé inconnue « <key> »`.
+
+Open `~/.config/automations/<slug>.toml`, fix the misspelt key (or remove the stray `[table]`), and re-run `automation list` until it exits `0`.
+
+### `rapport vide` *(empty report)*
+
+A run that exits with code `0` but produces a 0-byte `rapport.md` is marked `failed` with `error = "rapport vide"`, and `automation run` / `automation execute` exits `1`.
+
+- **For `command` automations**: stdout is the report; stderr goes to `journal.log`. If the command ran silently (for instance `rsync` with nothing to copy) or logged only to stderr, add a stdout summary line or redirect the relevant output to stdout.
+- **For `pi` or `ante` automations**: check `<runDir>/journal.log` for CLI errors, authentication failures, or network timeouts. For `ante`, also check `<runDir>/sortie.json` to see what events (if any) were emitted before `ExtractReport` ran.
+
+### `« pi » introuvable` or `« ante » introuvable` under `launchd`
+
+When a run works interactively in your terminal (`automation run <slug>`) but fails under `launchd` with:
+
+```text
+« pi » introuvable ou non exécutable dans le PATH
+```
+
+the binary is installed outside the directories `agent.PrepareEnv` prepends (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.pi/agent/bin`, `~/.local/share/mise/shims`, `~/.ante/bin`, `~/bin`) and outside your plist's `EnvironmentVariables.PATH`.
+
+1. Find the binary location in your interactive shell:
+   ```bash
+   which pi
+   ls -l "$(which pi)"
+   ```
+2. Add its parent directory (as an absolute path) to `EnvironmentVariables.PATH` in `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist`.
+3. Reload the plist definition so `launchd` picks up the updated environment:
+   ```bash
+   automation uninstall && automation install
+   ```
+
+### Missing macOS notification banners
+
+First verify that the run should notify at all:
+
+- **Manual runs** (`automation run`, TUI `r`, `automation execute` without `--trigger schedule`) never notify.
+- **Precheck skips** (`skipped_precheck`) never notify.
+- **Dead-PID reconciliations** (`interrompue (pid mort)`) never notify.
+
+For scheduled runs that did launch or miss a slot:
+
+1. Check `~/.local/state/automations/launchd.log` for notification failures:
+   ```bash
+   grep 'notification impossible' ~/.local/state/automations/launchd.log
+   ```
+   Typical causes logged there are `osascript: délai de garde de 10 s dépassé` *(10 s guard delay exceeded)* or `osascript a échoué (...)`.
+2. Test `/usr/bin/osascript` directly:
+   ```bash
+   /usr/bin/osascript -e 'display notification "Test banner" with title "automation" subtitle "check" sound name "default"'
+   ```
+3. Open **System Settings → Notifications → Script Editor** *(Réglages Système → Notifications → Éditeur de script)*:
+   - Make sure **Allow Notifications** is enabled.
+   - Switch from **Banners** to **Alerts** *(Alertes)* if notifications disappear before you see them.
+   - Verify no active **Focus** *(Concentration)* mode is suppressing Script Editor.
+
+### `interrompue (pid mort)` *(interrupted (dead pid))*
+
+When `Dir.Reconcile` finds a `meta.json` still in `status = "running"` whose `pid` is no longer alive (`kill(pid, 0)` fails with anything other than `EPERM`), it rewrites `meta.json` to `status = "interrupted"`, `error = "interrompue (pid mort)"`, and `finished_at = started_at`.
+
+Common causes:
+
+- The Mac shut down, rebooted, or crashed while a run was executing.
+- The process was killed externally with `SIGKILL`.
+- `<key>AbandonProcessGroup</key><true/>` is missing from `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist`, causing `launchd` to kill every spawned run as soon as the 1-minute `tick` exits.
+
+Check the plist for `AbandonProcessGroup`, inspect the run's `journal.log` and `launchd.log`, and run `automation run <slug>` if you need to re-run the job manually.
+
+## Where to look in the logs
+
+All runtime logs live under `~/.local/state/automations/` (or `$AUTOMATIONS_STATE_DIR`):
+
+```bash
+# 1. Clock ticks, scheduled launches, missed slots, invalid TOML files, notification errors
+tail -n 50 ~/.local/state/automations/launchd.log
+
+# 2. Recent runs for one automation (ID, status, trigger, duration)
+automation runs <slug>
+
+# 3. Full metadata of a specific run (status, exit_code, pid, error)
+cat ~/.local/state/automations/<slug>/runs/<run-id>/meta.json
+
+# 4. Precheck stdout+stderr and agent/command stderr for a specific run
+cat ~/.local/state/automations/<slug>/runs/<run-id>/journal.log
+
+# 5. Raw JSON event stream (ante only)
+cat ~/.local/state/automations/<slug>/runs/<run-id>/sortie.json
+```
+
+---
+
+*Source of truth: `internal/cli/install.go`, `internal/registry/toml.go`, `internal/runner/runner.go`, `internal/runner/tick.go`, `internal/notify/notify.go`, `internal/state/state.go`, `internal/tui/views.go`, `internal/agent/agent.go`.*
