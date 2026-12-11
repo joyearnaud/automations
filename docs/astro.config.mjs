@@ -8,6 +8,15 @@ export default defineConfig({
     starlight({
       title: 'automation',
       lastUpdated: false,
+      customCss: [
+        '@fontsource-variable/fraunces',
+        '@fontsource-variable/karla',
+        '@fontsource-variable/jetbrains-mono',
+        './src/styles/theme.css',
+      ],
+      components: {
+        Footer: './src/components/Footer.astro',
+      },
       social: [
         {
           icon: 'github',

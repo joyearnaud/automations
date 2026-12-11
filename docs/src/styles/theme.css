@@ -1,0 +1,112 @@
+/* Direction B editorial theme — dark default, explicit light mode override. */
+
+:root,
+::backdrop {
+  /* Direction B tokens (dark) */
+  --auto-paper: #15130f;
+  --auto-paper-2: #1f1c16;
+  --auto-surface: #1b1813;
+  --auto-ink: #ece6d8;
+  --auto-ink-2: #b2aa9a;
+  --auto-rule-strong: #ece6d8;
+  --auto-rule: #3a352b;
+  --auto-accent: #e0653a;
+  --auto-today-bg: rgba(224, 101, 58, 0.14);
+  --auto-ok: #3fb975;
+  --auto-ko: #e56b5e;
+  --auto-warn: #e2a93b;
+  --auto-skip: #9e9788;
+  --auto-interrupted: #e0b84c;
+  --auto-running: #6aa4e8;
+  --auto-selected: #e08ae6;
+  --auto-muted: #8f887a;
+
+  /* Typography (self-hosted via @fontsource-variable/*) */
+  --auto-font-display: 'Fraunces Variable', Georgia, serif;
+  --sl-font: 'Karla Variable', system-ui, sans-serif;
+  --sl-font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+  /* Starlight color mappings (dark) */
+  --sl-color-white: var(--auto-ink);
+  --sl-color-black: var(--auto-paper);
+  --sl-color-gray-1: var(--auto-ink);
+  --sl-color-gray-2: var(--auto-ink-2);
+  --sl-color-gray-3: var(--auto-muted);
+  --sl-color-gray-4: #6a6357;
+  --sl-color-gray-5: var(--auto-rule);
+  --sl-color-gray-6: var(--auto-paper-2);
+
+  --sl-color-bg: var(--auto-paper);
+  --sl-color-bg-nav: var(--auto-surface);
+  --sl-color-bg-sidebar: var(--auto-surface);
+  --sl-color-bg-inline-code: var(--auto-paper-2);
+  --sl-color-bg-accent: var(--auto-accent);
+  --sl-color-text: var(--auto-ink);
+  --sl-color-text-accent: var(--auto-accent);
+  --sl-color-text-invert: var(--auto-paper);
+  --sl-color-accent: var(--auto-accent);
+  --sl-color-accent-high: #f2a07e;
+  --sl-color-accent-low: #3b1d12;
+  --sl-color-hairline: var(--auto-rule);
+  --sl-color-hairline-light: var(--auto-rule);
+  --sl-color-hairline-shade: var(--auto-rule);
+}
+
+:root[data-theme='light'],
+[data-theme='light'] ::backdrop {
+  /* Direction B tokens (light) */
+  --auto-paper: #f4efe4;
+  --auto-paper-2: #ebe4d4;
+  --auto-surface: #faf7ef;
+  --auto-ink: #16140e;
+  --auto-ink-2: #5b554a;
+  --auto-rule-strong: #16140e;
+  --auto-rule: #d6cdb7;
+  --auto-accent: #c2451a;
+  --auto-today-bg: rgba(194, 69, 26, 0.07);
+  --auto-ok: #1d7a4a;
+  --auto-ko: #a92c22;
+  --auto-warn: #a87706;
+  --auto-skip: #9a9383;
+  --auto-interrupted: #b8860b;
+  --auto-running: #2b5d9c;
+  --auto-selected: #8a2be2;
+  --auto-muted: #6f695c;
+
+  /* Starlight color mappings (light) */
+  --sl-color-white: var(--auto-ink);
+  --sl-color-black: var(--auto-surface);
+  --sl-color-gray-1: var(--auto-ink);
+  --sl-color-gray-2: var(--auto-ink-2);
+  --sl-color-gray-3: var(--auto-muted);
+  --sl-color-gray-4: #9a9383;
+  --sl-color-gray-5: var(--auto-rule);
+  --sl-color-gray-6: var(--auto-paper-2);
+  --sl-color-gray-7: var(--auto-surface);
+
+  --sl-color-bg: var(--auto-paper);
+  --sl-color-bg-nav: var(--auto-surface);
+  --sl-color-bg-sidebar: var(--auto-surface);
+  --sl-color-bg-inline-code: var(--auto-paper-2);
+  --sl-color-bg-accent: var(--auto-accent);
+  --sl-color-text: var(--auto-ink);
+  --sl-color-text-accent: var(--auto-accent);
+  --sl-color-text-invert: var(--auto-surface);
+  --sl-color-accent: var(--auto-accent);
+  --sl-color-accent-high: #7c2a0e;
+  --sl-color-accent-low: #f5dfd4;
+  --sl-color-hairline: var(--auto-rule);
+  --sl-color-hairline-light: var(--auto-rule);
+  --sl-color-hairline-shade: var(--auto-rule);
+}
+
+/* Editorial display headings in Fraunces Variable */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.site-title {
+  font-family: 'Fraunces Variable', Georgia, serif;
+}

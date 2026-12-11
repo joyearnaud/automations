@@ -1,0 +1,73 @@
+---
+import Pagination from '@astrojs/starlight/components/Pagination.astro';
+
+const isSplash = Astro.locals.starlightRoute.entry.data.template === 'splash';
+---
+
+<footer class="auto-footer">
+  {!isSplash && <Pagination />}
+  <div class="auto-footer-bar">
+    <p class="auto-footer-brand">
+      <strong>automation<span>.</span></strong> Apache-2.0 · built for macOS and launchd
+    </p>
+    <nav class="auto-footer-links" aria-label="Footer">
+      <a href="/automations/">Docs</a>
+      <a href="/automations/">Changelog</a>
+      <a href="https://github.com/joyearnaud/automations">GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+<style>
+  .auto-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    margin-top: 3rem;
+  }
+
+  .auto-footer-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--auto-rule);
+    font-size: var(--sl-text-sm);
+    color: var(--auto-ink-2);
+  }
+
+  .auto-footer-brand {
+    margin: 0;
+  }
+
+  .auto-footer-brand strong {
+    font-family: 'Fraunces Variable', Georgia, serif;
+    font-weight: 700;
+    color: var(--auto-ink);
+    letter-spacing: -0.01em;
+    margin-inline-end: 0.5rem;
+  }
+
+  .auto-footer-brand strong span {
+    color: var(--auto-accent);
+  }
+
+  .auto-footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+  }
+
+  .auto-footer-links a {
+    color: var(--auto-ink-2);
+    text-decoration: none;
+  }
+
+  .auto-footer-links a:hover {
+    color: var(--auto-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+</style>
