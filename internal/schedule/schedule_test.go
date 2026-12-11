@@ -120,3 +120,35 @@ func TestNext_cron(t *testing.T) {
 		t.Errorf("Fri 09:00 -> %s, want Mon 2026-12-07 09:00", got)
 	}
 }
+
+// daily 02:30 on the two nights the clocks change in Europe/Paris: 02:30
+// never happens on 2026-03-29 (the clocks jump from 02:00 to 03:00) and
+// happens twice on 2026-10-25. Either night keeps exactly one occurrence
+// — never none, never two — at 02:30 or at the time the missing one is
+// normalised to.
+func TestNext_dailyAcrossTheClockChange(t *testing.T) {
+	s, err := schedule.Parse("daily 02:30", paris)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, night := range []time.Time{
+		time.Date(2026, 3, 29, 0, 0, 0, 0, paris),
+		time.Date(2026, 10, 25, 0, 0, 0, 0, paris),
+	} {
+		var got []time.Time
+		for at := night; ; {
+			at = s.Next(at)
+			if at.Day() != night.Day() {
+				break
+			}
+			got = append(got, at)
+		}
+		if len(got) != 1 {
+			t.Errorf("%s: %d occurrences that night: %v", night.Format("2006-01-02"), len(got), got)
+			continue
+		}
+		if clock := got[0].Format("15:04"); clock != "02:30" && clock != "03:30" {
+			t.Errorf("%s: the run is at %s, want 02:30 or 03:30", night.Format("2006-01-02"), clock)
+		}
+	}
+}
