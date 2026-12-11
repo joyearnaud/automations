@@ -493,7 +493,8 @@ main:has(.landing) .sl-container {
     padding: 56px 0;
   }
 
-  .landing .index li {
+  .landing .index li:nth-child(odd),
+  .landing .index li:nth-child(even) {
     border-right: 0;
     padding: 22px 0;
   }
