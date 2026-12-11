@@ -13,6 +13,7 @@ export default defineConfig({
         '@fontsource-variable/karla',
         '@fontsource-variable/jetbrains-mono',
         './src/styles/theme.css',
+        './src/styles/landing.css',
       ],
       components: {
         Footer: './src/components/Footer.astro',
