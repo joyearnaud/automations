@@ -1,0 +1,116 @@
+---
+title: First automation
+description: Create your first scheduled automation from the terminal interface or from one of the three example files, then run and inspect it.
+sidebar:
+  order: 3
+---
+
+import TuiFrame from '../../../components/TuiFrame.astro';
+
+You can create an automation either interactively from the terminal interface or by dropping a `.toml` file into `~/.config/automations/`. Both paths write the exact same registry format; see [The registry](/automations/concepts/registry/).
+
+## Path A: Create from the terminal interface
+
+Run `automation` with no arguments to open the terminal interface, then press `n` (`nouveau` — new) to open the creation form (`Nouvelle automatisation`):
+
+<TuiFrame
+  capture="form"
+  title="automation — Nouvelle automatisation (100×24)"
+  caption="The creation form pre-filled with the registry defaults: agent pi, daily at 09:00, Europe/Paris, 720 min catch-up window, 60 min timeout. Fields that do not apply to the current agent or frequency are dimmed and skipped."
+/>
+
+Fields in the form (with English translations of the French labels):
+
+| French label | English meaning | Default on creation |
+|---|---|---|
+| `nom` | Display name (also generates the file slug on creation) | *(empty, required)* |
+| `agent` | Agent choice: `pi`, `ante`, or `command` | `pi` |
+| `modèle` | Model ID (`pi` and `ante` only; cleared for `command`) | *(empty = agent default)* |
+| `commande` | Shell command (`command` only; dimmed for `pi` and `ante`) | *(empty)* |
+| `fréquence` | Schedule form: `quotidien` (daily), `jours ouvrés` (weekdays), `hebdomadaire` (weekly), `horaire` (hourly), `cron` | `quotidien` |
+| `heure` | Strict two-digit `HH:MM` (for `quotidien`, `jours ouvrés`, `hebdomadaire`) | `09:00` |
+| `jour` | Weekday `lun.`–`dim.` (`hebdomadaire` only; written as `mon`–`sun`) | `lun.` |
+| `cron` | 5-field cron expression (`cron` only) | *(empty)* |
+| `fuseau` | IANA timezone name (empty uses machine local time) | `Europe/Paris` |
+| `dossier` | Working directory (absolute path; `~` is expanded, created if missing) | *(empty, required)* |
+| `rattrapage (min)` | `grace_minutes`: catch-up window in minutes | `720` |
+| `plafond (min)` | `timeout_minutes`: run timeout cap in minutes | `60` |
+| `pré-vérification` | Optional shell precheck for scheduled runs | *(empty)* |
+| `prompt` | Multi-line prompt (`enter` adds a newline here) | *(empty, required)* |
+
+Form shortcuts:
+
+- `tab` / `shift+tab` (or `↑` / `↓` outside multi-line `prompt` lines) move between active fields, automatically skipping dimmed fields that do not apply.
+- `←` / `→`, space, or the first letter of an option change choice fields (`agent`, `fréquence`, `jour`).
+- `enter` inserts a newline inside `prompt` and moves to the next field everywhere else.
+- `ctrl+h` opens inline field help (including a live `pi --list-models` lookup when `agent` is `pi`); press `ctrl+h` or `esc` to return to the form.
+- `ctrl+s` validates and saves `~/.config/automations/<slug>.toml` (showing `<name> créée` — *created*); `esc` cancels without saving.
+
+## Path B: Copy an example file
+
+Because the registry is re-read on every tick and TUI reload, you can drop a `.toml` file straight into `~/.config/automations/` without restarting anything. Three generic examples ship in `examples/`:
+
+1. **`examples/status.toml`** — weekday shell command (`Morning status report`, `weekdays 09:00`):
+
+   ```toml
+   # A shell command every weekday morning. Its standard output is the report.
+   name = "Morning status report"
+   enabled = true
+   agent = "command"
+   model = ""
+   command = "uptime; df -h / | tail -1"
+   cwd = "~"
+   schedule = "weekdays 09:00"
+   timezone = "Europe/Paris"           # an IANA name: put your own zone
+   grace_minutes = 720                # a missed slot is still run within 12 h
+   timeout_minutes = 60
+   precheck = ""
+   precheck_timeout_seconds = 60
+
+   prompt = '''
+   Runs `uptime` and `df -h /`: the report is their output, kept as is.
+   '''
+   ```
+
+2. **`examples/inventory.toml`** — weekly `pi` prompt (`Old downloads inventory`, `weekly mon 11:00`, `cwd = "~/Downloads"`), asking `pi` to list files older than one year without modifying anything and open with a verdict line (`🟢 done`, `🟡 partly done`, or `🔴 failed`).
+3. **`examples/backup.toml`** — nightly shell command with a precheck (`Nightly backup`, `daily 23:00`, `command = "rsync -a --delete ~/Documents/ /Volumes/Backup/Documents/"`, `precheck = "test -d /Volumes/Backup"`).
+
+To try the simplest one (no external agent needed):
+
+```bash
+mkdir -p ~/.config/automations
+curl -fsSL -o ~/.config/automations/status.toml \
+  https://raw.githubusercontent.com/joyearnaud/automations/main/examples/status.toml
+```
+
+Adjust `timezone` (and `cwd` or command paths if you copy `inventory.toml` or `backup.toml`) to match your machine.
+
+## Verify from the command line
+
+Check that the registry accepts the file:
+
+```bash
+automation list
+```
+
+`automation list` prints one row per valid automation under the columns `SLUG  NOM  AGENT  HORAIRE  ACTIVÉE  PROCHAINE  DERNIER` *(slug, name, agent, schedule, enabled `oui`/`non`, next slot or `—`, latest run glyph and start time or `∅`)*. If a file has a typo or invalid value, `automation list` reports it on stderr (`fichier invalide: ...`) and exits `1` while still listing the valid entries.
+
+Trigger a manual run immediately:
+
+```bash
+automation run status
+```
+
+`automation run <slug>` executes the automation in the foreground with `trigger = "manual"` (it skips any `precheck`, leaves the scheduled `next_at` untouched, and does not post a macOS notification), then prints its `rapport.md` to stdout.
+
+Read the latest saved report at any time:
+
+```bash
+automation report status
+```
+
+You can also list all recorded runs with `automation runs status` and pass a specific run ID to `automation report status <id>`. If an automation has never run, `automation report` exits `1` with `aucune exécution de « <slug> » à afficher` *(no run of `<slug>` to display)*.
+
+---
+
+*Source of truth: `examples/status.toml`, `examples/inventory.toml`, `examples/backup.toml`, `internal/tui/form.go`, `internal/cli/list.go`, `internal/cli/report.go`.*

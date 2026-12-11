@@ -1,0 +1,85 @@
+---
+title: The terminal UI
+description: Two-pane responsive layout, minute auto-reload, the clock health banner, status colors, embedded captures of the list and history views, and the v0.1.0 list scrolling limit.
+sidebar:
+  order: 7
+---
+
+import TuiFrame from '../../../components/TuiFrame.astro';
+
+Running `automation` with no arguments opens a full-screen Bubble Tea interface (`tea.WithAltScreen()`) over the same `~/.config/automations/` registry and `~/.local/state/automations/` state tree used by `launchd` and the CLI subcommands.
+
+## Layout: side by side vs. stacked
+
+The main screen shows the automation list and the selected automation's detail pane, above a status line and two rows of key hints:
+
+- **At `≥ 100` columns**: panes sit **side by side** separated by a vertical border (`│`). The list pane takes between 30 and 48 columns (`min(max(max(width * 2/5, longestName + 26), 30), 48)`), and the detail pane takes the remaining width.
+- **Below `100` columns (`stackedFrom = 100`)**: panes are **stacked** without a vertical border, with the list pane on top (capped at `min(max(height / 3, 3), left - 2)` lines) and the detail pane beneath a blank line.
+
+Inside the detail pane, metadata lines (agent, French schedule, timezone, `état`, `modèle`, `dossier`, `prochaine`, `pré-vérification`, `dernière`, and `verdict`) render first; whatever vertical budget remains (at least 3 lines) goes to the scrollable `rapport` preview of the latest run. Press `tab` / `shift+tab` to move focus into the detail report (`rapport · ↑↓ défiler · tab liste`, `esc` to return focus to the list), or use `pgup` / `pgdown` directly.
+
+<TuiFrame
+  capture="list"
+  title="automation — Main two-pane view (100×24)"
+  caption="Main view at 100×24: the list pane on the left shows enabled bullets, agent, compact schedule, and latest-run glyphs; the detail pane on the right shows Nightly backup metadata, the colored verdict line, and the scrollable report preview."
+/>
+
+> **Known `v0.1.0` limit — list pane does not scroll:** In `v0.1.0`, the list pane clips to its available height (`firstLines(m.listPane(), left)` beside the detail, or at most `height / 3` lines when stacked) and does not scroll past the visible rows. Pressing `↑` / `↓` still moves the selection through every automation (wrapping around) and updates the detail pane on the right; if your registry has more automations than fit in your terminal height, use a taller window or `automation list` in the shell to inspect all rows at once.
+
+## Minute auto-reload and the clock health banner
+
+While the interface is open, a periodic timer (`reloadEvery = 1m`) re-reads the registry, every automation's runs and `next_at`, and `tick.state` once a minute (and immediately after every write or manual run).
+
+Two diagnostics can appear above the panes:
+
+1. **Broken files (`⚠ ...`, amber color `214`)**: any invalid TOML files reported by `Store.List` (including unknown keys) and any state files that failed to read during reload. Valid automations remain listed below.
+2. **Clock health banner (`horloge arrêtée ?`, red color `203`)**: checked **only** when `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist` is present on disk (`clockInstalled()`). It appears if:
+   - `tick.state` does not exist yet: `horloge arrêtée ? — aucun passage` *(clock stopped? — no tick yet)*
+   - `tick.state` is unreadable or corrupted: `horloge arrêtée ? — <error>`
+   - `tick.state`'s `last_tick_at` is older than **3 minutes** (`tickStaleAfter = 3 * time.Minute`): `horloge arrêtée ? — dernier passage : il y a <delay>` *(clock stopped? — last tick: `<delay>` ago)*.
+
+## Status bullets, glyphs, and verdict colors
+
+Each row in the list shows:
+
+- `▌` in magenta (`212`) on the selected row,
+- `●` filled in the latest run's status color when `enabled = true`, or `○` hollow dimmed (`241`) when disabled,
+- the automation's `name`, `agent`, compact schedule (`horaire`, `cron`, `HH:MM (j)` for weekdays, or `HH:MM`), and
+- the latest run's glyph (`∅` dimmed when never run), using the exact same `StatusColor` table shared with `automation list`:
+
+| Status code | Glyph | French label | English meaning | ANSI 256 color |
+|---|---|---|---|---|
+| `completed` | `✓` | `réussie` | Completed | `10` (green) |
+| `failed` | `✗` | `échec` | Failed | `9` (red) |
+| `timeout` | `⏱` | `délai dépassé` | Timed out | `214` (orange) |
+| `interrupted` | `⚠` | `interrompue` | Interrupted | `11` (yellow) |
+| `skipped_precheck` | `–` | `pré-vérification négative` | Skipped by precheck | `8` (grey) |
+| `missed` | `⊘` | `manquée` | Missed | `8` (grey) |
+| `running` | `…` | `en cours` | Running | `12` (blue) |
+| *(never run / unknown)* | `∅` / `?` | `jamais exécutée` | Never run / unknown | `241` (dimmed) |
+
+In the detail pane, the `verdict : ...` line is bold and colored by its opening sign: green (`10`) for `🟢`, yellow (`11`) for `🟡` or `⚠`/`⚠️`, red (`9`) for `🔴`, and bold default text otherwise.
+
+## History, full report, and in-flight runs
+
+Press `h` (`historique`) on any selected automation to inspect all of its recorded runs, newest first, with columns `identifiant` *(run ID)*, `statut` *(glyph and French status)*, `déclencheur` *(`planifiée` = scheduled, `manuelle` = manual)*, and `durée` *(duration, or `—` when zero)*:
+
+<TuiFrame
+  capture="history"
+  title="automation — Historique (100×24)"
+  caption="The history view for Nightly backup showing completed (✓), failed (✗), timed out (⏱), and skipped-by-precheck (–) runs. Press enter on any row to open its full-width report, or esc / h to return to the list."
+/>
+
+Pressing `enter` (`entrée`) from either the list view (for the latest run) or the history view opens the full-width scrollable `Rapport — <name> · <id> · …` screen (`esc` returns to the screen you came from).
+
+Manual runs started with `r` (`lancer`) execute asynchronously in the background without blocking navigation; the footer shows `exécution en cours…` *(run in progress…)* while active. Pressing `q` while a run is in flight is refused with:
+
+```text
+exécution en cours… — attendez la fin (ctrl-c pour abandonner)
+```
+
+*(English: "run in progress… — wait for it to finish (ctrl-c to abort)".)* Pressing `ctrl+c` cancels the run's context, waits for the runner to kill the agent's process group and record the run as `interrupted`, and then exits cleanly.
+
+---
+
+*Source of truth: `internal/tui/views.go`, `internal/tui/model.go`, `internal/tui/color.go`, `internal/tui/tui.go`, `internal/tui/keys.go`.*

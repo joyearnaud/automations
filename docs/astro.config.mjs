@@ -18,6 +18,16 @@ export default defineConfig({
       components: {
         Footer: './src/components/Footer.astro',
       },
+      sidebar: [
+        {
+          label: 'Get started',
+          items: [{ autogenerate: { directory: 'get-started' } }],
+        },
+        {
+          label: 'Concepts',
+          items: [{ autogenerate: { directory: 'concepts' } }],
+        },
+      ],
       social: [
         {
           icon: 'github',
