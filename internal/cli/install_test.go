@@ -151,9 +151,6 @@ func TestInstallUninstall(t *testing.T) {
 	}
 }
 
-// TestRun_installUninstall goes through Run: the production plist under
-// ~/Library/LaunchAgents and the production label, with a launchctl that
-// records instead of touching launchd.
 // TestRun_installWithoutThePlist is the fresh machine: the binary is
 // installed, the plist is not. install refuses, says where the model is and
 // where it goes, and never reaches launchd.
@@ -177,6 +174,9 @@ func TestRun_installWithoutThePlist(t *testing.T) {
 	}
 }
 
+// TestRun_installUninstall goes through Run: the production plist under
+// ~/Library/LaunchAgents and the production label, with a launchctl that
+// records instead of touching launchd.
 func TestRun_installUninstall(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "Jean Pierre")
 	t.Setenv("HOME", home)

@@ -22,9 +22,8 @@ var paris, _ = time.LoadLocation("Europe/Paris")
 // key builds the message of a special key: arrows, enter, escape, ctrl+c.
 func key(t tea.KeyType) tea.KeyMsg { return tea.KeyMsg{Type: t} }
 
-// press builds the message of one typed key. The plan named this helper
-// rune, which would shadow the predeclared type in the whole package during
-// the test build.
+// press builds the message of one typed key (called press because rune
+// would shadow the predeclared type).
 func press(r rune) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}} }
 
 // fakeActions records what the model asks; tests pre-load what it returns.

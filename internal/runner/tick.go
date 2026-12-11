@@ -42,9 +42,10 @@ func (r *Runner) spawner() Spawner {
 }
 
 // Tick runs one pass of the clock, what launchd starts every minute. It
-// saves tick.state first, then applies the spec's §4 to every automation of
-// the registry, in turn. What concerns one automation, or one registry file,
-// is logged and never stops the loop: the error is non-nil only when the
+// saves tick.state first, then evaluates every automation of the registry in
+// turn: reconciling stale runs, recording overdue slots as missed, and
+// launching due ones. What concerns one automation, or one registry file, is
+// logged and never stops the loop: the error is non-nil only when the
 // registry itself cannot be read. Due runs are spawned detached, so the pass
 // never blocks, and a spawned run must outlive the pass: ctx cancels
 // nothing of it, ctx only bounds the notification posts, those of the
@@ -106,9 +107,13 @@ func brokenFiles(err error) (files []error, ok bool) {
 	return joined.Unwrap(), true
 }
 
-// tickAutomation applies the spec's §4 to one automation at now, logging
-// every refusal and every decision with the slug first. ctx is the tick's:
-// it only bounds the notification a missed slot posts.
+// tickAutomation advances one automation at now: it reconciles stale runs,
+// sets a fresh next_at without launching, and when an enabled automation's
+// slot is due, consumes next_at first before either recording the slot as
+// missed (past grace plus one minute) or spawning a run if none is already
+// in progress. Every refusal and every decision is logged with the slug
+// first. ctx is the tick's: it only bounds the notification a missed slot
+// posts.
 func (r *Runner) tickAutomation(ctx context.Context, a registry.Automation, now time.Time) {
 	slug := a.Slug
 	// A running meta whose pid is dead is an interrupted run, whatever the

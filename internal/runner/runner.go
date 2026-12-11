@@ -93,10 +93,13 @@ func (r *Runner) executor() Executor {
 	return systemExecutor{}
 }
 
-// Execute runs slug once per the spec's §5 and returns the finished meta.
-// A trigger other than state.TriggerSchedule behaves as manual: no precheck.
-// Cancelling ctx kills the agent's process group and records the run as
-// interrupted, whatever is left of the timeout.
+// Execute runs slug once and returns the finished meta. At most one run
+// executes at a time per slug: Execute reconciles any stale running state,
+// writes the run's files on disk, runs the optional precheck and the agent
+// under its timeout, and records the outcome in meta.json. A trigger other
+// than state.TriggerSchedule behaves as manual: no precheck. Cancelling ctx
+// kills the agent's process group and records the run as interrupted,
+// whatever is left of the timeout.
 //
 // The error is non-nil only for refusals before a run is claimed (unknown
 // slug, run already in progress, unusable automation, I/O failure), or when
