@@ -13,6 +13,7 @@
     "preview": "astro preview",
     "test": "node --test scripts/*.test.mjs",
     "check:dist": "node scripts/check-dist.mjs",
+    "verify:reference": "node scripts/verify-reference.mjs",
     "snapshots": "node scripts/generate-snapshots.mjs",
     "snapshots:check": "node scripts/generate-snapshots.mjs --check"
   },

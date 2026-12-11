@@ -1,0 +1,73 @@
+---
+title: Command line and exit codes
+description: Complete reference for every automation subcommand, output columns, and process exit code.
+sidebar:
+  order: 1
+---
+
+`automation` is a single binary whose subcommands inspect the registry, trigger runs, read reports, toggle schedules, and manage the `launchd` clock. Running it without arguments opens the interactive terminal interface.
+
+## Subcommands
+
+| Invocation | French usage text | Behavior |
+|---|---|---|
+| `automation` *(no args)* | `(sans argument) — ouvre l'interface texte` | Opens the interactive terminal UI (`tui.Run`) over the registry and state tree. Exits `0` on clean exit, `1` if directories cannot be resolved or the TUI fails to open. |
+| `list` | `tableau des automatisations` | Prints all valid automations sorted by slug as a two-space-separated table (`SLUG`, `NOM`, `AGENT`, `HORAIRE`, `ACTIVÉE`, `PROCHAINE`, `DERNIER`). Colors the `DERNIER` glyph on a TTY unless `NO_COLOR` is set. Broken registry files are reported on stderr (`fichier invalide: <error>`) and cause exit `1` while valid rows still print. |
+| `run <slug>` | `lance maintenant et affiche le rapport` | Runs `<slug>` in the foreground with `trigger = "manual"` (skips `precheck`, leaves `next_at` untouched, posts no macOS notification). Writes whatever `rapport.md` exists to stdout (even after failure) and writes any refusal or non-completed run error to stderr. `ctrl+c` (`SIGINT`) or `SIGTERM` interrupts the run and exits `130`. |
+| `runs <slug>` | `historique des exécutions, la plus récente d'abord` | Lists `<slug>`'s runs newest `started_at` first (ties broken by `id` ascending), one line per run with two-space-separated fields: `id`, `status`, `trigger`, `duration`, `glyph`. Prints nothing and exits `0` when `<slug>` has no runs. |
+| `report <slug> [id]` | `affiche le rapport d'une exécution (la dernière sans id)` | Prints `<runDir>/rapport.md` verbatim to stdout for run `id`, or for the latest run when `id` is omitted. Exits `1` if `<slug>` has no runs (`aucune exécution de « <slug> » à afficher`), if `id` does not exist, or if `rapport.md` is missing (for example on a `missed` run). |
+| `enable <slug>` | `active l'automatisation` | Loads `<slug>.toml` via `Store.Load`, sets `enabled = true`, saves atomically, and calls `Runner.AfterSave` (which recalculates `next_at` from now so re-enabling triggers neither a missed record nor an immediate catch-up). Prints `<slug> activée`. |
+| `disable <slug>` | `désactive l'automatisation` | Loads `<slug>.toml` via `Store.Load`, sets `enabled = false`, saves atomically, and leaves `next_at` unchanged. Prints `<slug> désactivée`. |
+| `install` | `charge l'horloge dans launchd` | Verifies that `~/Library/LaunchAgents/fr.arnaudjoye.automations.plist` exists (refuses with `plist « ... » introuvable` otherwise), creates the state root (`0o755`), and loads the agent via `launchctl bootstrap gui/<uid> <plist>` (falling back to `launchctl kickstart -k gui/<uid>/fr.arnaudjoye.automations` if already loaded). Prints `horloge installée` *(clock installed)*. |
+| `uninstall` | `décharge l'horloge de launchd` | Runs `launchctl bootout gui/<uid>/fr.arnaudjoye.automations`. Prints `horloge désinstallée` *(clock uninstalled)*, or `horloge déjà absente` *(clock already absent)* when `launchctl` reports `could not find service` — exiting `0` in both cases without deleting registry or state files. |
+| `execute <slug> [--trigger schedule\|manual]` | `exécute une automatisation sans interface` | Executes `<slug>` headlessly in the foreground without printing `rapport.md` to stdout (errors go to stderr). Defaults to `--trigger manual`; `tick` spawns it with `--trigger schedule`. Missing `<slug>` prints usage and exits `2`; an unknown `--trigger` value (`déclencheur « <v> » inconnu: choisir schedule ou manual`) or unexpected extra arguments (`arguments inattendus: ...`) exits `1`. |
+| `tick` | `un passage de l'horloge (utilisé par launchd)` | Runs one clock pass (`Runner.Tick`): writes nothing to stdout, logs timestamped lines to stderr (`launchd.log`), saves `tick.state`, reconciles dead PIDs, records overdue slots as `missed`, and spawns due runs detached. Exits `0` even when individual registry files are broken or automations are skipped; exits `1` only if the registry directory itself cannot be read. |
+| `help` | `cette aide` | Prints the French usage summary to stderr and exits `2` (handled by the same path as unknown commands and wrong argument counts). |
+
+## Output columns
+
+### `automation list`
+
+Header line (French labels verbatim, separated by two spaces):
+
+```text
+SLUG  NOM  AGENT  HORAIRE  ACTIVÉE  PROCHAINE  DERNIER
+```
+
+| Column | Translation | Content |
+|---|---|---|
+| `SLUG` | Slug | Registry filename stem (`<slug>`) |
+| `NOM` | Name | Automation `name` |
+| `AGENT` | Agent | `pi`, `ante`, or `command` |
+| `HORAIRE` | Schedule | Canonical schedule string (`hourly`, `daily HH:MM`, `weekdays HH:MM`, `weekly ddd HH:MM`, or `cron <5 fields>`) |
+| `ACTIVÉE` | Enabled | `oui` *(yes)* or `non` *(no)* |
+| `PROCHAINE` | Next | `next_at` in the automation's timezone (`mar. 08/12 09:00`), or `—` when no state exists yet or `next_at` is zero |
+| `DERNIER` | Latest | Latest run's status glyph and start timestamp (`✓ 03/12 09:00` in the automation's timezone), or `∅` when never run. The glyph (including `∅`) is colored with `tui.StatusColor` on a terminal (`os.ModeCharDevice`) unless `NO_COLOR` is set (even empty). |
+
+Every row is built before any line is printed so an unreadable state file never leaves a half-printed table.
+
+### `automation runs <slug>`
+
+No header line; each run prints one line with five two-space-separated fields:
+
+| Position | Field | Format |
+|---|---|---|
+| 1 | `id` | Run directory ID (`YYYYMMDDTHHMMSS`, plus `-2`, `-3`… on same-second collisions) |
+| 2 | `status` | Status code (`completed`, `failed`, `timeout`, `interrupted`, `skipped_precheck`, `missed`, `running`) |
+| 3 | `trigger` | `schedule` or `manual` |
+| 4 | `duration` | Short French duration from `runner.Delay` (for example `30 s`, `2 min`, `1 h 5 min`, `4 j 3 h`) |
+| 5 | `glyph` | Status mark from `state.Glyph` (`✓`, `✗`, `⏱`, `⚠`, `–`, `⊘`, `…`, `?`) |
+
+## Exit codes
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Success: clean TUI exit, `list` with no broken registry files, `runs`, `report`, `enable`/`disable`, `install`/`uninstall`, `tick`, or a `run`/`execute` whose run finished `completed`. |
+| `1` | Failure or refusal: unreadable registry or state, broken registry file(s) in `list`, refusal before starting a run (unknown slug, run already in progress), empty report (`rapport vide`, even though the agent itself exited `0`), timeout (`exit_code = -1`), missing agent binary, unreadable/missing report in `report`, invalid `--trigger` or unexpected extra arguments on `execute`, or `launchctl` refusal. |
+| `2` | Usage error: `help`, an unrecognized subcommand, or a wrong number of arguments. Usage text is written to stderr. |
+| `130` | Interrupted run: `SIGINT` (`ctrl+c`) or `SIGTERM` received during `run` or `execute` (`StatusInterrupted`). |
+| Positive child exit code (`> 0`) | Forwarded verbatim by `run` and `execute` when the underlying agent or command exited with a positive non-zero status code (`exitCode` returns `m.ExitCode`). |
+
+---
+
+*Source of truth: `internal/cli/cli.go`, `internal/cli/list.go`, `internal/cli/report.go`, `internal/cli/install.go`, `internal/cli/toggle.go`, `internal/cli/terminal.go`.*
