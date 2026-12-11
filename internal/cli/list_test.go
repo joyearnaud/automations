@@ -170,11 +170,29 @@ func TestList_registryErrors(t *testing.T) {
 		t.Errorf("stderr = %q, want the broken file named", log)
 	}
 
-	t.Setenv("AUTOMATIONS_CONFIG_DIR", filepath.Join(t.TempDir(), "absent"))
+	notDir := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(notDir, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AUTOMATIONS_CONFIG_DIR", notDir)
 	out.Reset()
 	errb.Reset()
 	if code := cli.Run([]string{"list"}, &out, &errb); code != 1 || out.Len() != 0 || !strings.Contains(errb.String(), "lecture du dossier") {
+		t.Errorf("unreadable registry: exit = %d, stdout = %q, stderr = %q", code, out.String(), errb.String())
+	}
+}
+
+// TestList_missingFolderIsEmpty: on a fresh machine with no registry folder
+// yet, `list` exits 0 with the table header alone and nothing on stderr.
+func TestList_missingFolderIsEmpty(t *testing.T) {
+	t.Setenv("AUTOMATIONS_CONFIG_DIR", filepath.Join(t.TempDir(), "absent"))
+	t.Setenv("AUTOMATIONS_STATE_DIR", t.TempDir())
+	var out, errb bytes.Buffer
+	if code := cli.Run([]string{"list"}, &out, &errb); code != 0 || errb.Len() != 0 {
 		t.Errorf("missing registry: exit = %d, stdout = %q, stderr = %q", code, out.String(), errb.String())
+	}
+	if want := "SLUG  NOM  AGENT  HORAIRE  ACTIVÉE  PROCHAINE  DERNIER\n"; out.String() != want {
+		t.Errorf("missing registry stdout = %q, want %q", out.String(), want)
 	}
 }
 

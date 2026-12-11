@@ -101,6 +101,26 @@ func TestActions_unknownKeyIsABrokenFile(t *testing.T) {
 	}
 }
 
+// TestActions_missingFolderIsEmpty: on a fresh machine without the registry
+// folder yet, the interface opens empty with no ⚠ warning line.
+func TestActions_missingFolderIsEmpty(t *testing.T) {
+	st := registry.Store{Dir: filepath.Join(t.TempDir(), "absent")}
+	sd := state.Dir{Root: t.TempDir()}
+	r := runner.New(st, sd, fixedClock{time.Date(2026, 12, 3, 8, 0, 0, 0, paris)})
+	a := newActions(st, sd, r)
+	items, err := a.Items()
+	if err != nil || len(items) != 0 || a.Warning() != "" {
+		t.Errorf("missing folder: %v, %v, warning %q", items, err, a.Warning())
+	}
+	m := newModelWith(nil, none(), tickFresh(), false)
+	m.act = a
+	m.reload()
+	v := Strip(m.View())
+	if !strings.Contains(v, "aucune automatisation") || strings.Contains(v, "⚠") {
+		t.Errorf("missing folder view must be empty without warnings:\n%s", v)
+	}
+}
+
 func TestActions_setEnabledResetsNextAt(t *testing.T) {
 	a, st, sd := newTestActions(t)
 	auto := printfAutomation("demo")

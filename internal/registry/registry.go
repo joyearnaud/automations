@@ -10,6 +10,7 @@ package registry
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -201,11 +202,15 @@ func (s Store) Load(slug string) (Automation, error) {
 	return a, nil
 }
 
-// List decodes every *.toml file in the directory, sorted by slug. Broken
-// files are skipped and named in the joined error.
+// List decodes every *.toml file in the directory, sorted by slug. A missing
+// directory yields an empty list and a nil error; broken files are skipped
+// and named in the joined error.
 func (s Store) List() ([]Automation, error) {
 	entries, err := os.ReadDir(s.Dir)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
 		return nil, fmt.Errorf("lecture du dossier « %s » impossible (%w)", s.Dir, err)
 	}
 	var autos []Automation

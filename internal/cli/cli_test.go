@@ -382,10 +382,21 @@ func TestRun_tick(t *testing.T) {
 		t.Errorf("state.json = %+v, %v", stt, err)
 	}
 
-	// A registry that cannot be read at all is the only fatal error.
+	// A missing registry folder is an empty setup: tick exits 0 silently.
 	t.Setenv("AUTOMATIONS_CONFIG_DIR", filepath.Join(t.TempDir(), "absent"))
 	errb.Reset()
+	if code := cli.Run([]string{"tick"}, &out, &errb); code != 0 || out.Len() != 0 || errb.Len() != 0 {
+		t.Errorf("missing registry: exit = %d, stdout = %q, stderr = %q", code, out.String(), errb.String())
+	}
+
+	// A registry that cannot be read at all is the only fatal error.
+	notDir := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(notDir, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AUTOMATIONS_CONFIG_DIR", notDir)
+	errb.Reset()
 	if code := cli.Run([]string{"tick"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "lecture du dossier") {
-		t.Errorf("missing registry: exit = %d, stderr = %q", code, errb.String())
+		t.Errorf("unreadable registry: exit = %d, stderr = %q", code, errb.String())
 	}
 }

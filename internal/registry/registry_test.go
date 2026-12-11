@@ -246,3 +246,21 @@ func TestStore_listNamesTheFileOfAnUnknownKey(t *testing.T) {
 		t.Errorf("Load = %v, want the key named", err)
 	}
 }
+
+// A missing registry directory is an empty registry, not an error: a fresh
+// setup has no ~/.config/automations yet. Any other read error stays an error.
+func TestStore_listOnAMissingFolderIsEmpty(t *testing.T) {
+	s := registry.Store{Dir: filepath.Join(t.TempDir(), "absent")}
+	list, err := s.List()
+	if err != nil || len(list) != 0 {
+		t.Errorf("missing folder List = %+v, %v; want empty list and nil error", list, err)
+	}
+
+	notDir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notDir, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := (registry.Store{Dir: notDir}).List(); err == nil || len(list) != 0 || !strings.Contains(err.Error(), "lecture du dossier") {
+		t.Errorf("non-directory List = %+v, %v; want unreadable directory error", list, err)
+	}
+}

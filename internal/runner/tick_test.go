@@ -603,3 +603,30 @@ func TestTick_missedSlotNotifiesOnlyOnceRecorded(t *testing.T) {
 		t.Errorf("a slot that was not recorded posted %+v", nf.posted)
 	}
 }
+
+// A missing registry folder is an empty setup for the clock too: tick saves
+// tick.state, logs no broken files, spawns nothing, and returns nil.
+func TestTick_missingFolderRunsNothing(t *testing.T) {
+	now := time.Date(2026, 12, 3, 9, 0, 0, 0, paris)
+	clk := &mutableClock{t: now}
+	st := registry.Store{Dir: filepath.Join(t.TempDir(), "absent")}
+	sd := state.Dir{Root: t.TempDir()}
+	r := runner.New(st, sd, clk)
+	rec := &recorder{}
+	r.SetSpawner(rec)
+	var buf bytes.Buffer
+	r.Log = log.New(&buf, "", 0)
+	if err := r.Tick(context.Background()); err != nil {
+		t.Fatalf("tick on missing registry = %v, want nil", err)
+	}
+	if len(rec.spawned) != 0 {
+		t.Errorf("spawned = %v, want none", rec.spawned)
+	}
+	if buf.Len() != 0 {
+		t.Errorf("log = %q, want empty", buf.String())
+	}
+	ts, err := sd.LoadTickState()
+	if err != nil || !ts.LastTickAt.Equal(now) {
+		t.Errorf("tick.state = %+v, %v; want %s", ts, err, now)
+	}
+}
