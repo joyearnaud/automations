@@ -21,6 +21,12 @@ import (
 	"time"
 )
 
+// Launchd agent label and plist filename under ~/Library/LaunchAgents.
+const (
+	LaunchdLabel     = "io.github.joyearnaud.automations"
+	LaunchdPlistName = LaunchdLabel + ".plist"
+)
+
 // Trigger of a run: fired by the scheduler or launched by hand.
 const (
 	TriggerSchedule = "schedule"

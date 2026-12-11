@@ -24,10 +24,6 @@ import (
 	"github.com/joyearnaud/automations/internal/state"
 )
 
-// launchdPlist is the daemon's plist, under ~/Library/LaunchAgents once
-// `automation install` ran: present, the clock is expected to tick.
-const launchdPlist = "fr.arnaudjoye.automations.plist"
-
 // Clock supplies the current time; tests inject a fixed one. Same shape as
 // runner.Clock.
 type Clock interface {
@@ -70,6 +66,6 @@ func clockInstalled() bool {
 	if err != nil {
 		return false
 	}
-	_, err = os.Stat(filepath.Join(home, "Library", "LaunchAgents", launchdPlist))
+	_, err = os.Stat(filepath.Join(home, "Library", "LaunchAgents", state.LaunchdPlistName))
 	return err == nil
 }
