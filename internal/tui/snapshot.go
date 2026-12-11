@@ -1,0 +1,45 @@
+package tui
+
+import (
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
+
+	"github.com/joyearnaud/automations/internal/registry"
+)
+
+// SnapshotView names one of the three screens Snapshot renders.
+type SnapshotView string
+
+const (
+	ViewList    SnapshotView = "list"    // the two panes, the first automation selected
+	ViewHistory SnapshotView = "history" // the runs of the selected automation
+	ViewForm    SnapshotView = "form"    // the creation form, empty, as the `n` key shows it
+)
+
+// Snapshot renders one view of the demonstration interface at width x
+// height, in ANSI 256 colours whatever the terminal: the registry is the
+// three examples of the repository with a state, a clock and reports of
+// their own (demo.go), so nothing is read and nothing runs. The renderer
+// is forced for the call — profile ANSI 256, dark background — and the
+// profile is restored on return (lipgloss's background flag has no undo).
+// width is held to 20..400 and height to 5..200; a view that is not one
+// of the three renders the list. The result is what the interface would
+// show, without a final newline, carrying SGR sequences only.
+func Snapshot(view SnapshotView, width, height int) string {
+	width = min(max(width, 20), 400)
+	height = min(max(height, 5), 200)
+
+	prev := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(prev)
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	lipgloss.SetHasDarkBackground(true)
+
+	m := newSnapshotModel(width, height)
+	switch view {
+	case ViewHistory:
+		m.openHistory()
+	case ViewForm:
+		m.openForm(registry.Automation{}, true)
+	}
+	return m.View()
+}
