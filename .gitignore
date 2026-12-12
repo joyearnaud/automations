@@ -1,5 +1,6 @@
 # Local tooling scratch
 .superpowers/
+.worktrees/
 
 # The documentation site under docs/
 node_modules/
