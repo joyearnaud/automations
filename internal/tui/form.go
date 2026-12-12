@@ -67,6 +67,7 @@ const (
 	labelRattrapage = "rattrapage (min)"
 	labelPlafond    = "plafond (min)"
 	labelPrecheck   = "pré-vérification"
+	labelCaffeinate = "caffeinate"
 	labelPrompt     = "prompt"
 )
 
@@ -106,6 +107,7 @@ var (
 	dayOptions = []formOption{
 		{"mon", "lun."}, {"tue", "mar."}, {"wed", "mer."}, {"thu", "jeu."}, {"fri", "ven."}, {"sat", "sam."}, {"sun", "dim."},
 	}
+	boolOptions = []formOption{{"true", "oui"}, {"false", "non"}}
 )
 
 var cursorStyle = lipgloss.NewStyle().Reverse(true)
@@ -281,7 +283,7 @@ func newForm(a registry.Automation, creating bool, existingSlugs []string) *form
 	if creating {
 		a = registry.Automation{
 			Enabled: true, Agent: registry.AgentPi, Schedule: "daily 09:00", Timezone: "Europe/Paris",
-			GraceMinutes: 720, TimeoutMinutes: 60, PrecheckTimeoutSeconds: 60,
+			GraceMinutes: 720, TimeoutMinutes: 60, PrecheckTimeoutSeconds: 60, Caffeinate: true,
 		}
 	}
 	freq, clock, day, cron := freqCron, "", dayOptions[0].value, a.Schedule
@@ -323,6 +325,7 @@ func newForm(a registry.Automation, creating bool, existingSlugs []string) *form
 			{label: labelRattrapage, kind: fieldNumber, value: strconv.Itoa(a.GraceMinutes)},
 			{label: labelPlafond, kind: fieldNumber, value: strconv.Itoa(a.TimeoutMinutes)},
 			{label: labelPrecheck, kind: fieldText, value: a.Precheck},
+			{label: labelCaffeinate, kind: fieldChoice, value: strconv.FormatBool(a.Caffeinate), options: boolOptions},
 			{label: labelPrompt, kind: fieldPrompt, value: a.Prompt},
 		},
 	}
@@ -449,6 +452,7 @@ func (f *form) value() (registry.Automation, error) {
 		return a, err
 	}
 	a.Precheck, a.Prompt = f.text(labelPrecheck), f.text(labelPrompt)
+	a.Caffeinate = f.text(labelCaffeinate) == "true"
 	// Only what the agent applies is kept: the model of pi and ante, the
 	// command of command.
 	if a.Agent == registry.AgentCommand {

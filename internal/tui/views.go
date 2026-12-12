@@ -303,6 +303,7 @@ func (m *model) detailLines(w int) string {
 		}
 		b.WriteString("prochaine : " + nextSlotLabel(m.next[a.Slug], m.now().In(loc), loc) + "\n")
 		b.WriteString("pré-vérification : " + precheckLabel(a.Precheck) + "\n")
+		b.WriteString("caffeinate : " + boolLabel(a.Caffeinate) + "\n")
 		if hasRun {
 			b.WriteString("dernière : " + glyphStyle(run.Status).Render(state.Glyph(run.Status)) + " " + statusLabel(run.Status) + " · " + runFacts(run, loc) + "\n")
 			if verdict := m.verdict(); verdict != "" {
@@ -522,6 +523,13 @@ func precheckLabel(precheck string) string {
 		return "aucune"
 	}
 	return precheck
+}
+
+func boolLabel(v bool) string {
+	if v {
+		return "oui"
+	}
+	return "non"
 }
 
 // nextSlotLabel renders a next slot in loc, relative to now: "aujourd'hui

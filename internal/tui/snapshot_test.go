@@ -26,6 +26,7 @@ func TestSnapshot_listShowsTheDemonstration(t *testing.T) {
 		"agent command · quotidien 23:00 · Europe/Paris",
 		"prochaine : aujourd'hui 23:00",
 		"pré-vérification : test -d /Volumes/Backup",
+		"caffeinate : oui",
 		// The detail's text area is 48 columns at 100 wide: the line wraps before "planifiée".
 		"dernière : ✓ réussie · 09/12 23:00 · 4 min ·",
 		"planifiée",
@@ -70,7 +71,7 @@ func TestSnapshot_historyListsTheRunsOfTheSelectedAutomation(t *testing.T) {
 // in the other fields, pi chosen, the keys under.
 func TestSnapshot_formIsTheCreationForm(t *testing.T) {
 	s := Strip(Snapshot(ViewForm, 100, 24))
-	for _, want := range []string{"Nouvelle automatisation", "nom", "[pi] ante command", "[quotidien]", "09:00", "Europe/Paris", "720", "prompt", "ctrl+s enregistrer", "échap retour"} {
+	for _, want := range []string{"Nouvelle automatisation", "nom", "[pi] ante command", "[quotidien]", "09:00", "Europe/Paris", "720", "caffeinate", "[oui] non", "prompt", "ctrl+s enregistrer", "échap retour"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the form view lacks %q:\n%s", want, s)
 		}

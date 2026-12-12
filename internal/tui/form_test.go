@@ -282,16 +282,62 @@ func TestForm_typingAndChoices(t *testing.T) {
 		t.Fatalf("prompt = %q", got)
 	}
 	f.Update(key(tea.KeyUp)) // one line left: the focus moves up a field
-	if f.focusLabel() != "pré-vérification" {
+	if f.focusLabel() != labelCaffeinate {
 		t.Errorf("↑ on the first prompt line: focus = %s", f.focusLabel())
 	}
 	v := newForm(registry.Automation{}, true, nil).View()
-	for _, want := range []string{"Nouvelle automatisation", "nom", "agent", "fréquence", "rattrapage (min)", "pré-vérification", "prompt"} {
+	for _, want := range []string{"Nouvelle automatisation", "nom", "agent", "fréquence", "rattrapage (min)", "pré-vérification", "caffeinate", "prompt"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("form view lacks %q:\n%s", want, v)
 		}
 	}
 	if !strings.Contains(v, "lun.") || !strings.Contains(v, "jours ouvrés") {
 		t.Errorf("choices are not shown:\n%s", v)
+	}
+}
+
+func TestForm_caffeinateDefaultAndEditRoundTrip(t *testing.T) {
+	// Creation defaults to true ([oui] non).
+	f := newForm(registry.Automation{}, true, nil)
+	if got := f.field(labelCaffeinate).value; got != "true" {
+		t.Fatalf("creation default = %q, want true", got)
+	}
+	if v := Strip(f.View()); !strings.Contains(v, "[oui] non") {
+		t.Errorf("creation form lacks [oui] non:\n%s", v)
+	}
+	setField(t, f, labelNom, "Test")
+	setField(t, f, labelDossier, "/tmp")
+	setField(t, f, labelPrompt, "bonjour")
+	a, err := f.value()
+	if err != nil || !a.Caffeinate {
+		t.Fatalf("creation submit = (%+v, %v), want Caffeinate=true", a, err)
+	}
+
+	// Toggling via keyboard ('n') produces false.
+	for f.focusLabel() != labelCaffeinate {
+		f.Update(key(tea.KeyTab))
+	}
+	f.Update(press('n'))
+	if v := Strip(f.View()); !strings.Contains(v, "oui [non]") {
+		t.Errorf("toggled form lacks oui [non]:\n%s", v)
+	}
+	a, err = f.value()
+	if err != nil || a.Caffeinate {
+		t.Fatalf("toggled submit = (%+v, %v), want Caffeinate=false", a, err)
+	}
+
+	// Editing an existing automation with Caffeinate=false opens as [non] and preserves false.
+	existing := sampleAutomation("nocaf")
+	existing.Caffeinate = false
+	ef := newForm(existing, false, nil)
+	if got := ef.field(labelCaffeinate).value; got != "false" {
+		t.Fatalf("edit initial = %q, want false", got)
+	}
+	if v := Strip(ef.View()); !strings.Contains(v, "oui [non]") {
+		t.Errorf("edit form lacks oui [non]:\n%s", v)
+	}
+	got, err := ef.value()
+	if err != nil || got.Caffeinate {
+		t.Fatalf("edit untouched submit = (%+v, %v), want Caffeinate=false", got, err)
 	}
 }

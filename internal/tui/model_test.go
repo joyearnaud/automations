@@ -929,3 +929,17 @@ func TestStatusLabel_delegatesToState(t *testing.T) {
 		}
 	}
 }
+
+func TestModel_detailShowsCaffeinateState(t *testing.T) {
+	items := twoAutomations()
+	items[0].Caffeinate = true
+	items[1].Caffeinate = false
+	m := newModelWith(items, none(), tickFresh(), false)
+	if v := Strip(m.View()); !strings.Contains(v, "caffeinate : oui") {
+		t.Errorf("detail for Caffeinate=true lacks caffeinate : oui:\n%s", v)
+	}
+	m.Update(key(tea.KeyDown))
+	if v := Strip(m.View()); !strings.Contains(v, "caffeinate : non") {
+		t.Errorf("detail for Caffeinate=false lacks caffeinate : non:\n%s", v)
+	}
+}

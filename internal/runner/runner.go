@@ -59,11 +59,11 @@ type Executor interface {
 
 // Runner executes automations of a registry into a state tree.
 type Runner struct {
-	st          registry.Store
-	sd          state.Dir
-	clk         Clock
-	exec        Executor        // nil means the system executor
-	timeoutUnit time.Duration   // length of one timeout_minutes unit
+	st           registry.Store
+	sd           state.Dir
+	clk          Clock
+	exec         Executor        // nil means the system executor
+	timeoutUnit  time.Duration   // length of one timeout_minutes unit
 	spawn        Spawner         // nil means the production spawner
 	self         string          // executable the production spawner re-execs; empty means the current one
 	notifier     notify.Notifier // nil: the runs post no notification
