@@ -16,7 +16,7 @@ The main screen shows the automation list and the selected automation's detail p
 - **At `≥ 100` columns**: panes sit **side by side** separated by a vertical border (`│`). The list pane takes between 30 and 48 columns (`min(max(max(width * 2/5, longestName + 26), 30), 48)`), and the detail pane takes the remaining width.
 - **Below `100` columns (`stackedFrom = 100`)**: panes are **stacked** without a vertical border, with the list pane on top (capped at `min(max(height / 3, 3), max(left - 2, 0))` lines) and the detail pane beneath a blank line.
 
-Inside the detail pane, metadata lines (agent, French schedule, timezone, `état`, `modèle`, `dossier`, `prochaine`, `pré-vérification`, `dernière`, and `verdict`) render first; whatever vertical budget remains (at least 3 lines) goes to the scrollable `rapport` preview of the latest run. Press `tab` / `shift+tab` to move focus into the detail report (`rapport · ↑↓ défiler · tab liste`, `esc` to return focus to the list), or use `pgup` / `pgdown` directly.
+Inside the detail pane, metadata lines (agent, French schedule, timezone, `état`, `modèle`, `dossier`, `prochaine`, `pré-vérification`, `caffeinate` as `oui`/`non` — *yes / no*, `dernière`, and `verdict`) render first; whatever vertical budget remains (at least 3 lines) goes to the scrollable `rapport` preview of the latest run. Press `tab` / `shift+tab` to move focus into the detail report (`rapport · ↑↓ défiler · tab liste`, `esc` to return focus to the list), or use `pgup` / `pgdown` directly.
 
 <TuiFrame
   capture="list"

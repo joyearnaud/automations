@@ -11,8 +11,20 @@ sidebar:
 
 ## Platform and toolchain
 
-- **macOS** — the scheduler relies on `launchd` (`launchctl`) to tick once a minute, and scheduled-run notifications are posted through `/usr/bin/osascript`.
+- **macOS** — the scheduler relies on `launchd` (`launchctl`) to tick once a minute, scheduled-run notifications use `/usr/bin/osascript`, sleep prevention uses `/usr/bin/caffeinate`, and closed-lid battery detection uses `/usr/bin/pmset` and `/usr/sbin/ioreg` (all built into macOS, no extra installation required).
 - **Go `1.27.1` or later** — required to install the binary with `go install` (matching the `go 1.27.1` directive in `go.mod`).
+
+## Power and sleep obligations on macOS
+
+Every automation defaults to `caffeinate = true`, which combines two macOS mechanisms (`internal/power/power.go`). Because macOS enforces strict non-root power policies on laptops, unattended schedules come with concrete operating obligations:
+
+| Mac state | What `automation` does (`caffeinate = true`) | What you must ensure |
+|---|---|---|
+| **AC power** (desktop Mac, or MacBook plugged in, lid open or closed) | Holds `/usr/bin/caffeinate -i -s -w <pid>` for the entire run, preventing both idle sleep and `DarkWake` maintenance sleep. | Keep AC power connected if runs must execute on time while the MacBook lid is closed. |
+| **Battery, lid open and awake** | Holds `caffeinate -i` (`PreventUserIdleSystemSleep`), preventing idle sleep until the run finishes. | Nothing extra while the Mac is awake. |
+| **Battery, lid closed (`DarkWake`)** | macOS ignores `PrevIdle` (`-i`) and disables `-s` on battery, so no non-root process can stop `Maintenance Sleep`. `automation tick` detects `'Battery Power'` (`pmset -g ps`) + `"AppleClamshellState" = Yes` (`ioreg`) and **defers** launching the due slot without consuming `next_at`. | Keep `grace_minutes` large enough to cover the time your MacBook stays closed on battery (default `720` = 12 h) so the job catches up cleanly when you open the lid or plug in AC — or keep the laptop plugged into AC power. |
+
+> **Known limit:** If a MacBook is left on **battery with the lid open**, enters idle sleep, and later wakes briefly for a maintenance `DarkWake`, `AppleClamshellState` is `No`, so `tick` does not defer the launch. If `caffeinate = false` is set on an automation, both sleep inhibition and closed-lid battery deferral are disabled (intended for instant local scripts that can finish inside a brief maintenance wake). See [Sleep prevention with caffeinate and battery deferral](/automations/decisions/sleep-and-caffeinate/).
 
 ## Optional agents
 
@@ -49,4 +61,4 @@ You should also keep `EnvironmentVariables.PATH` in your `launchd` plist up to d
 
 ---
 
-*Source of truth: `go.mod`, `internal/agent/agent.go`, `README.md`.*
+*Source of truth: `go.mod`, `internal/agent/agent.go`, `internal/power/power.go`, `internal/runner/tick.go`, `README.md`.*

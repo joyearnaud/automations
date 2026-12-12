@@ -29,7 +29,7 @@ Keeping `v0.1.0` focused on the verified codebase avoids regressions while makin
 | Area | Language in `v0.1.0` | Examples |
 |---|---|---|
 | CLI subcommands and flags | English | `list`, `run`, `runs`, `report`, `enable`, `disable`, `install`, `uninstall`, `execute --trigger schedule\|manual`, `tick`, `help` |
-| TOML keys and schedule keywords | English | `name`, `enabled`, `agent`, `model`, `command`, `cwd`, `schedule`, `timezone`, `grace_minutes`, `timeout_minutes`, `precheck`, `precheck_timeout_seconds`, `prompt`; `hourly`, `daily`, `weekdays`, `weekly mon..sun`, `cron` |
+| TOML keys and schedule keywords | English | `name`, `enabled`, `agent`, `model`, `command`, `cwd`, `schedule`, `timezone`, `grace_minutes`, `timeout_minutes`, `precheck`, `precheck_timeout_seconds`, `caffeinate`, `prompt`; `hourly`, `daily`, `weekdays`, `weekly mon..sun`, `cron` |
 | Environment variables | English | `AUTOMATIONS_CONFIG_DIR`, `AUTOMATIONS_STATE_DIR`, `AUTOMATION_PROMPT_FILE`, `AUTOMATION_SLUG` |
 | `meta.json` keys, status codes, and triggers | English | `completed`, `failed`, `timeout`, `interrupted`, `skipped_precheck`, `missed`, `running`; `schedule`, `manual` |
 | Run artifact filenames | French / mixed | `rapport.md`, `journal.log`, `sortie.json`, `prompt.txt`, `meta.json` |

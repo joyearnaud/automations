@@ -11,7 +11,7 @@ The slug itself (`Automation.Slug`, tagged `toml:"-"`) is derived from the filen
 
 ## Fields in `Encode` order
 
-`registry.Encode` always writes all 13 keys in the exact order below (every scalar string as a TOML basic string, followed by `prompt` as a TOML multi-line literal string `'''\n...'''`). `Store.Save` validates first and writes atomically via `.<slug>.toml.tmp-<pid>` (`0o644`) + rename.
+`registry.Encode` always writes all 14 keys in the exact order below (every scalar string as a TOML basic string, followed by `prompt` as a TOML multi-line literal string `'''\n...'''`). `Store.Save` validates first and writes atomically via `.<slug>.toml.tmp-<pid>` (`0o644`) + rename.
 
 | # | Key | Type | Default (when omitted) | Constraints & notes |
 |---|---|---|---|---|
@@ -27,7 +27,8 @@ The slug itself (`Automation.Slug`, tagged `toml:"-"`) is derived from the filen
 | 10 | `timeout_minutes` | `int` | `60` | Wall-clock cap for the agent/command in minutes (`>= 1`; `< 1` fails with `timeout_minutes doit être au moins 1: <n>`). Exceeding it kills the child process group with `SIGKILL` and records `timeout`. |
 | 11 | `precheck` | `string` | `""` | Optional shell command run via `sh -c <precheck>` in `cwd` on **scheduled runs only** (`trigger = "schedule"`). A non-zero exit or timeout skips the run as `skipped_precheck`. |
 | 12 | `precheck_timeout_seconds` | `int` | `60` | Wall-clock cap for `precheck` in real seconds (`>= 1`; `< 1` fails with `precheck_timeout_seconds doit être au moins 1: <n>`). **TOML-only**: not exposed in the TUI form, and preserved untouched when editing an existing automation in the TUI. |
-| 13 | `prompt` | `string` | *(required)* | Non-empty prompt text (`le prompt est obligatoire`). Must not contain three consecutive apostrophes `'''` (`le prompt ne doit pas contenir trois apostrophes consécutives`) or carriage returns `\r` (`le prompt ne doit pas contenir de retour chariot`). |
+| 13 | `caffeinate` | `bool` | `true` | Prevents macOS sleep while running via `/usr/bin/caffeinate -i -s -w <pid>` (covering `precheck`, agent execution, and report extraction) and defers due scheduled launches in `automation tick` while a MacBook's lid is closed on battery (within `grace_minutes`). Explicit `false` is preserved and disables both inhibition and closed-lid battery deferral. Exposed in the TUI form (`oui` / `non`, *yes / no*) and detail pane. |
+| 14 | `prompt` | `string` | *(required)* | Non-empty prompt text (`le prompt est obligatoire`). Must not contain three consecutive apostrophes `'''` (`le prompt ne doit pas contenir trois apostrophes consécutives`) or carriage returns `\r` (`le prompt ne doit pas contenir de retour chariot`). |
 
 ## Schedule syntax
 
@@ -56,7 +57,7 @@ How callers surface that error differs between batch listing and direct loading:
 - **`Store.List` wraps** `Decode`'s error with the filename (`fichier « <slug>.toml »: fichier « <slug> »: clé inconnue « <key> »`), skips the broken file so valid automations still list and tick, and joins all broken-file errors.
 - **`Store.Load` does not wrap** `Decode`'s error — it returns `fichier « <slug> »: clé inconnue « <key> »` directly.
 
-Known struct keys are decoded **case-insensitively** by `BurntSushi/toml`, so writing a known key in another case (for example `NAME = "X"`) decodes into that field instead of failing as an unknown key. Always write canonical lowercase keys in hand-edited files, however, because absent-key default detection checks the exact lowercase names of the five defaulted keys in the table above.
+Known struct keys are decoded **case-insensitively** by `BurntSushi/toml`, so writing a known key in another case (for example `NAME = "X"`) decodes into that field instead of failing as an unknown key. Always write canonical lowercase keys in hand-edited files, however, because absent-key default detection checks the exact lowercase names of the six defaulted keys in the table above.
 
 ---
 

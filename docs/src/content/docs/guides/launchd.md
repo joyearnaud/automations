@@ -140,6 +140,21 @@ tail -n 30 ~/.local/state/automations/launchd.log
 
 `tick.state` holds `{"last_tick_at": "..."}` updated at the start of every tick; the TUI uses it to show the `horloge arrêtée ?` banner if more than 3 minutes pass without a tick.
 
+## Sleep, `DarkWake`, and battery deferral
+
+macOS laptops periodically wake briefly from sleep (`DarkWake`, typically 2–45 seconds) for maintenance tasks, during which `launchd` runs `automation tick`:
+
+- **On AC power:** `automation execute` holds `/usr/bin/caffeinate -i -s -w <pid>` for any automation with `caffeinate = true` (the default). The `-s` (`PreventSystemSleep`) assertion keeps the Mac awake across a `DarkWake` until the run finishes.
+- **On battery with the lid closed:** macOS forbids non-root processes from preventing `Maintenance Sleep` (`-s` is ignored on battery and `-i` only blocks idle sleep). Rather than burning the scheduled slot in a 6-second wake and letting the agent freeze mid-request, `tick` checks `pmset -g ps` and `ioreg` (`AppleClamshellState = Yes`) and logs:
+
+  ```text
+  <slug>: reportée (capot fermé sur batterie, planifiée HH:MM)
+  ```
+
+  *(English: "`<slug>`: deferred (lid closed on battery, scheduled `HH:MM`)".)* `next_at` is left untouched so a subsequent tick catches up once the lid opens or AC power is connected, as long as the delay stays within `grace_minutes`. If the lid remains closed past `grace_minutes + 1 min`, the slot is recorded as `missed` as usual.
+
+See [Requirements](/automations/get-started/requirements/) and [Sleep prevention with caffeinate and battery deferral](/automations/decisions/sleep-and-caffeinate/) for full details and limits.
+
 ---
 
-*Source of truth: `examples/launchd/io.github.joyearnaud.automations.plist`, `internal/cli/install.go`, `internal/runner/tick.go`, `internal/tui/tui.go`.*
+*Source of truth: `examples/launchd/io.github.joyearnaud.automations.plist`, `internal/cli/install.go`, `internal/runner/tick.go`, `internal/power/power.go`, `internal/tui/tui.go`.*

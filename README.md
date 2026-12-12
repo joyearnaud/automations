@@ -1,10 +1,10 @@
 # automations
 
-`automation` keeps a TOML registry of prompts and shell commands and runs them on a schedule through one `launchd` agent: a tick every minute decides what is due, catches up after sleep, and leaves a report per run. A terminal interface and text subcommands read and write the same registry and state.
+`automation` keeps a TOML registry of prompts and shell commands and runs them on a schedule through one `launchd` agent: a tick every minute decides what is due, catches up after sleep, prevents macOS sleep while running (`caffeinate`), and leaves a report per run. A terminal interface and text subcommands read and write the same registry and state.
 
 ## Requirements
 
-- macOS (`launchd`, notifications through `osascript`)
+- macOS (`launchd`, notifications through `osascript`, sleep prevention through `caffeinate`, and closed-lid battery checks through `pmset`/`ioreg` — all built in). On laptops, `caffeinate = true` (default) keeps runs awake on AC or while open, and defers scheduled launches while the lid is closed on battery so `grace_minutes` catches up at next wake.
 - Go 1.27.1 or later (matching `go.mod`), to install
 - [`pi`](https://github.com/earendil-works/pi) or [`ante`](https://github.com/AntigmaLabs/ante), only to run prompt automations
 
@@ -53,7 +53,7 @@ The tool's messages are in French; the documentation translates every label it s
 ```text
 cmd/automation/                        CLI and terminal interface entry point
 cmd/tui-snapshot/                      renders the interface for the documentation's captures
-internal/                              registry, schedule, runner, state, notifications, CLI, and TUI
+internal/                              registry, schedule, runner, state, power, notifications, CLI, and TUI
 examples/
   status.toml                          weekday shell command example
   inventory.toml                       weekly prompt example (pi)

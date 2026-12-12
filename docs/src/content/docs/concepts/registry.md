@@ -53,7 +53,7 @@ For example, `"Sauvegarde de documents"` becomes `sauvegarde-de-documents`. If n
 
 `Store.Save` validates the automation, encodes it with `Encode`, creates the registry directory (`0o755`) if needed, writes to a sibling temporary file `.{slug}.toml.tmp-{pid}` (`0o644`), and atomically replaces `<slug>.toml` via `os.Rename` (cleaning up the temporary file if rename fails).
 
-`Encode` always writes the 13 keys in a fixed order: `name`, `enabled`, `agent`, `model`, `command`, `cwd`, `schedule`, `timezone`, `grace_minutes`, `timeout_minutes`, `precheck`, `precheck_timeout_seconds`, followed by `prompt` as a TOML multi-line literal string (`'''\n...'''`). Because `prompt` is encoded inside `'''...'''`, `Validate` refuses prompts containing three consecutive apostrophes (`'''`) or carriage returns (`\r`).
+`Encode` always writes the 14 keys in a fixed order: `name`, `enabled`, `agent`, `model`, `command`, `cwd`, `schedule`, `timezone`, `grace_minutes`, `timeout_minutes`, `precheck`, `precheck_timeout_seconds`, `caffeinate`, followed by `prompt` as a TOML multi-line literal string (`'''\n...'''`). Because `prompt` is encoded inside `'''...'''`, `Validate` refuses prompts containing three consecutive apostrophes (`'''`) or carriage returns (`\r`).
 
 When `Decode` reads a hand-written file that omits optional keys, it applies these defaults:
 
@@ -64,8 +64,9 @@ When `Decode` reads a hand-written file that omits optional keys, it applies the
 | `grace_minutes` | `720` |
 | `timeout_minutes` | `60` |
 | `precheck_timeout_seconds` | `60` |
+| `caffeinate` | `true` |
 
-Explicit zero values (such as `enabled = false`, `timezone = ""`, or `grace_minutes = 0`) are preserved because `Decode` checks which keys were present in the TOML metadata before applying defaults.
+Explicit zero values (such as `enabled = false`, `caffeinate = false`, `timezone = ""`, or `grace_minutes = 0`) are preserved because `Decode` checks which keys were present in the TOML metadata before applying defaults.
 
 ## Unknown-key refusal and key casing
 
@@ -89,7 +90,7 @@ How that error is surfaced depends on the caller:
   fichier « <slug> »: clé inconnue « <key> »
   ```
 
-On decode, `BurntSushi/toml` matches known struct keys **case-insensitively** — so `NAME = "X"` decodes into `name` rather than triggering an unknown-key error. Still, keep hand-edited keys in canonical lowercase (as `Encode` writes them), because absent-key default detection checks the lowercase key names (`enabled`, `timezone`, `grace_minutes`, `timeout_minutes`, `precheck_timeout_seconds`).
+On decode, `BurntSushi/toml` matches known struct keys **case-insensitively** — so `NAME = "X"` decodes into `name` rather than triggering an unknown-key error. Still, keep hand-edited keys in canonical lowercase (as `Encode` writes them), because absent-key default detection checks the lowercase key names (`enabled`, `timezone`, `grace_minutes`, `timeout_minutes`, `precheck_timeout_seconds`, `caffeinate`).
 
 ## Validation rules
 

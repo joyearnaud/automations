@@ -36,12 +36,13 @@ Fields in the form (with English translations of the French labels):
 | `rattrapage (min)` | `grace_minutes`: catch-up window in minutes | `720` |
 | `plafond (min)` | `timeout_minutes`: run timeout cap in minutes | `60` |
 | `pré-vérification` | Optional shell precheck for scheduled runs | *(empty)* |
+| `caffeinate` | Prevent sleep during runs (`oui`/`non`, *yes/no*) and defer closed-lid battery ticks | `oui` |
 | `prompt` | Multi-line prompt (`enter` adds a newline here) | *(empty, required)* |
 
 Form shortcuts:
 
 - `tab` / `shift+tab` (or `↑` / `↓` outside multi-line `prompt` lines) move between active fields, automatically skipping dimmed fields that do not apply.
-- `←` / `→`, space, or the first letter of an option change choice fields (`agent`, `fréquence`, `jour`).
+- `←` / `→`, space, or the first letter of an option change choice fields (`agent`, `fréquence`, `jour`, `caffeinate`).
 - `enter` inserts a newline inside `prompt` and moves to the next field everywhere else.
 - `ctrl+h` opens inline field help (including a live `pi --list-models` lookup when `agent` is `pi`); press `ctrl+h` or `esc` to return to the form.
 - `ctrl+s` validates and saves `~/.config/automations/<slug>.toml` (showing `<name> créée` — *created*); `esc` cancels without saving.
@@ -66,6 +67,7 @@ Because the registry is re-read on every tick and TUI reload, you can drop a `.t
    timeout_minutes = 60
    precheck = ""
    precheck_timeout_seconds = 60
+   caffeinate = true
 
    prompt = '''
    Runs `uptime` and `df -h /`: the report is their output, kept as is.

@@ -20,6 +20,9 @@ Every error message printed by `automation` is in French in `v0.1.0`. The table 
 | No macOS notification banners appear | Manual run or `skipped_precheck` (never notifies), Script Editor notifications disabled, Banners dismissing too fast, or active Focus mode. | Check `launchd.log` for `notification impossible`; enable **Script Editor** *(Éditeur de script)* in **System Settings → Notifications** and choose **Alerts** *(Alertes)*. |
 | `interrompue (pid mort)` | The `automation execute` process died before finishing (reboot/shutdown, `SIGKILL`, or `AbandonProcessGroup` missing from the plist). | Ensure `<key>AbandonProcessGroup</key><true/>` is in the plist; check `journal.log` and `launchd.log`; re-run with `automation run <slug>` if needed. |
 | `exécution de « <slug> » déjà en cours` | Another live run for the same slug is still active (`HasRunningRun`). | Wait for it to finish, inspect its PID in `<runDir>/meta.json`, or wait for `Reconcile` on the next run/tick if it already exited. |
+| Run failed after >1 h with empty report and `ECONNRESET` / `Request timed out` in `journal.log` | macOS put the laptop back to sleep mid-run (`DarkWake` → `Maintenance Sleep`), freezing the agent until the next wake. | Keep `caffeinate = true` (default). On battery with the lid closed, rely on `grace_minutes` catch-up (or plug into AC). Note that lid-open battery idle-sleep `DarkWake` is not detected by clamshell state. |
+| `avertissement : caffeinate impossible (...)` | `/usr/bin/caffeinate` could not start; the run still executes without sleep protection. | Verify `/usr/bin/caffeinate` exists and is executable; inspect the error in `<runDir>/journal.log` or `launchd.log`. |
+| `<slug>: reportée (capot fermé sur batterie, planifiée HH:MM)` | Expected deferral in `launchd.log`: the MacBook lid was closed on battery during a `DarkWake` and `caffeinate = true`. | Normal behavior: `next_at` is kept and the run catches up when you open the lid or plug into AC within `grace_minutes`. Increase `grace_minutes` or plug into AC if slots expire as `missed`. |
 
 ## Detailed checks
 
@@ -152,6 +155,12 @@ Common causes:
 
 Check the plist for `AbandonProcessGroup`, inspect the run's `journal.log` and `launchd.log`, and run `automation run <slug>` if you need to re-run the job manually.
 
+### Sleep interruptions, `caffeinate impossible`, and closed-lid deferrals
+
+- **Empty report + `ECONNRESET` or `Request timed out` after 1+ h:** macOS returned to sleep seconds after a `DarkWake` launched the agent. Ensure `caffeinate = true` is enabled on the automation. On AC power, `caffeinate -i -s` prevents maintenance sleep; on battery with the lid closed, `tick` defers the launch instead of starting during a short `DarkWake`. If the laptop was left on battery with the **lid open** and entered idle sleep before a `DarkWake`, clamshell detection sees `AppleClamshellState = No` and does not defer.
+- **`avertissement : caffeinate impossible (...)`** *(warning: caffeinate failed)*: logged to `<runDir>/journal.log` and `launchd.log` when `/usr/bin/caffeinate` could not start. The automation still runs (graceful degradation), but without sleep prevention.
+- **`<slug>: reportée (capot fermé sur batterie, planifiée HH:MM)`** *(deferred: lid closed on battery, scheduled `HH:MM`)*: normal `launchd.log` entry when `caffeinate = true` and the MacBook lid is closed on battery. `next_at` is not consumed; once the lid opens or AC is connected within `grace_minutes`, the next tick runs the job. If `pmset` or `ioreg` fails, `tick` logs `vérification alimentation impossible (...)` once and proceeds without deferring.
+
 ## Where to look in the logs
 
 All runtime logs live under `~/.local/state/automations/` (or `$AUTOMATIONS_STATE_DIR`):
@@ -175,4 +184,4 @@ cat ~/.local/state/automations/<slug>/runs/<run-id>/sortie.json
 
 ---
 
-*Source of truth: `internal/cli/install.go`, `internal/registry/toml.go`, `internal/runner/runner.go`, `internal/runner/tick.go`, `internal/notify/notify.go`, `internal/state/state.go`, `internal/tui/views.go`, `internal/agent/agent.go`.*
+*Source of truth: `internal/cli/install.go`, `internal/registry/toml.go`, `internal/runner/runner.go`, `internal/runner/tick.go`, `internal/power/power.go`, `internal/notify/notify.go`, `internal/state/state.go`, `internal/tui/views.go`, `internal/agent/agent.go`.*
