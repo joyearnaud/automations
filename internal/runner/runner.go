@@ -25,6 +25,7 @@ import (
 
 	"github.com/joyearnaud/automations/internal/agent"
 	"github.com/joyearnaud/automations/internal/notify"
+	"github.com/joyearnaud/automations/internal/power"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/state"
 )
@@ -63,9 +64,11 @@ type Runner struct {
 	clk         Clock
 	exec        Executor        // nil means the system executor
 	timeoutUnit time.Duration   // length of one timeout_minutes unit
-	spawn       Spawner         // nil means the production spawner
-	self        string          // executable the production spawner re-execs; empty means the current one
-	notifier    notify.Notifier // nil: the runs post no notification
+	spawn        Spawner         // nil means the production spawner
+	self         string          // executable the production spawner re-execs; empty means the current one
+	notifier     notify.Notifier // nil: the runs post no notification
+	inhibitor    power.Inhibitor // nil: runs hold no sleep assertion
+	powerChecker power.Checker   // nil: ticks never defer for closed-lid battery
 
 	// Log receives the lines of a tick and the failures to post a
 	// notification; New sets it to log.Default().
@@ -85,6 +88,20 @@ func (r *Runner) SetExecutor(x Executor) { r.exec = x }
 // SetTimeoutUnit sets the duration of one timeout_minutes unit (one minute
 // by default; tests shrink it). The precheck cap stays in real seconds.
 func (r *Runner) SetTimeoutUnit(d time.Duration) { r.timeoutUnit = d }
+
+// SetInhibitor sets what holds a sleep-prevention assertion during runs with
+// caffeinate = true; nil disables inhibition.
+func (r *Runner) SetInhibitor(i power.Inhibitor) { r.inhibitor = i }
+
+// Inhibitor returns the configured sleep inhibitor, or nil when unset.
+func (r *Runner) Inhibitor() power.Inhibitor { return r.inhibitor }
+
+// SetPowerChecker sets what probes whether the MacBook lid is closed on
+// battery during scheduled ticks; nil disables deferral.
+func (r *Runner) SetPowerChecker(c power.Checker) { r.powerChecker = c }
+
+// PowerChecker returns the configured power checker, or nil when unset.
+func (r *Runner) PowerChecker() power.Checker { return r.powerChecker }
 
 func (r *Runner) executor() Executor {
 	if r.exec != nil {
@@ -185,6 +202,16 @@ func (r *Runner) run(ctx context.Context, a registry.Automation, cwd string, m s
 		return ioFailure(m, fmt.Errorf("ouverture de « %s » impossible (%w)", journalFile, err))
 	}
 	defer journal.Close()
+
+	if a.Caffeinate && r.inhibitor != nil {
+		release, err := r.inhibitor.Acquire(ctx, os.Getpid())
+		if err != nil {
+			fmt.Fprintf(journal, "avertissement : %v\n", err)
+			r.logf("%s: %v", a.Slug, err)
+		} else {
+			defer release()
+		}
+	}
 
 	x := r.executor()
 	if m.Trigger == state.TriggerSchedule && a.Precheck != "" {

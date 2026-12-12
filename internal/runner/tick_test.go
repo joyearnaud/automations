@@ -3,6 +3,7 @@ package runner_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log"
 	"os"
@@ -628,5 +629,178 @@ func TestTick_missingFolderRunsNothing(t *testing.T) {
 	ts, err := sd.LoadTickState()
 	if err != nil || !ts.LastTickAt.Equal(now) {
 		t.Errorf("tick.state = %+v, %v; want %s", ts, err, now)
+	}
+}
+
+type fakePowerChecker struct {
+	calls  int
+	closed bool
+	err    error
+}
+
+func (f *fakePowerChecker) LidClosedOnBattery(context.Context) (bool, error) {
+	f.calls++
+	return f.closed, f.err
+}
+
+func TestTick_defersClosedLidBatteryWithoutConsumingNextAtAndCatchesUp(t *testing.T) {
+	slot := time.Date(2026, 12, 4, 9, 0, 0, 0, paris)
+	r, st, sd, rec, clk := tickRunner(t, time.Date(2026, 12, 4, 9, 45, 0, 0, paris))
+	var logBuf bytes.Buffer
+	r.Log = log.New(&logBuf, "", 0)
+	pc := &fakePowerChecker{closed: true}
+	r.SetPowerChecker(pc)
+	if r.PowerChecker() != pc {
+		t.Fatalf("PowerChecker() mismatch")
+	}
+
+	a := dailyAt("a", clk.t)
+	a.Caffeinate = true
+	mustSave(t, st, a)
+	mustSaveState(t, sd, a, slot)
+
+	mustTick(t, r)
+	if len(rec.spawned) != 0 {
+		t.Fatalf("spawned = %v while lid closed on battery, want none", rec.spawned)
+	}
+	if stt, err := sd.LoadAutomationState("a"); err != nil || !stt.NextAt.Equal(slot) {
+		t.Errorf("next_at = %+v, err = %v; want unchanged %s", stt, err, slot)
+	}
+	if runs, err := sd.ListRuns("a"); err != nil || len(runs) != 0 {
+		t.Errorf("runs = %+v, %v; want none", runs, err)
+	}
+	if got, want := logBuf.String(), "a: reportée (capot fermé sur batterie, planifiée 09:00)\n"; got != want {
+		t.Errorf("log = %q, want %q", got, want)
+	}
+
+	// Lid opens later, still within 12 h grace: catches up and advances next_at.
+	pc.closed = false
+	clk.t = time.Date(2026, 12, 4, 14, 24, 0, 0, paris)
+	mustTick(t, r)
+	if !reflect.DeepEqual(rec.spawned, []string{"a"}) {
+		t.Fatalf("spawned after wake = %v, want [a]", rec.spawned)
+	}
+	wantNext := time.Date(2026, 12, 5, 9, 0, 0, 0, paris)
+	if stt, err := sd.LoadAutomationState("a"); err != nil || !stt.NextAt.Equal(wantNext) {
+		t.Errorf("next_at after catch-up = %+v, %v; want %s", stt, err, wantNext)
+	}
+}
+
+func TestTick_deferredSlotBecomesMissedOnceGraceExpires(t *testing.T) {
+	slot := time.Date(2026, 12, 4, 9, 0, 0, 0, paris)
+	r, st, sd, rec, clk := tickRunner(t, time.Date(2026, 12, 4, 21, 5, 0, 0, paris))
+	pc := &fakePowerChecker{closed: true}
+	r.SetPowerChecker(pc)
+	a := dailyAt("a", clk.t)
+	a.Caffeinate = true
+	mustSave(t, st, a)
+	mustSaveState(t, sd, a, slot)
+
+	mustTick(t, r)
+	if len(rec.spawned) != 0 {
+		t.Errorf("spawned = %v, want none", rec.spawned)
+	}
+	if pc.calls != 0 {
+		t.Errorf("power checker calls = %d, want 0 past grace", pc.calls)
+	}
+	runs, err := sd.ListRuns("a")
+	if err != nil || len(runs) != 1 || runs[0].Status != state.StatusMissed {
+		t.Errorf("runs = %+v, %v; want 1 missed run", runs, err)
+	}
+	wantNext := time.Date(2026, 12, 5, 9, 0, 0, 0, paris)
+	if stt, err := sd.LoadAutomationState("a"); err != nil || !stt.NextAt.Equal(wantNext) {
+		t.Errorf("next_at = %+v, %v; want %s", stt, err, wantNext)
+	}
+}
+
+func TestTick_caffeinateFalseRunsEvenWhenLidClosedOnBattery(t *testing.T) {
+	slot := time.Date(2026, 12, 4, 9, 0, 0, 0, paris)
+	r, st, sd, rec, clk := tickRunner(t, time.Date(2026, 12, 4, 9, 5, 0, 0, paris))
+	pc := &fakePowerChecker{closed: true}
+	r.SetPowerChecker(pc)
+	a := dailyAt("a", clk.t)
+	a.Caffeinate = false
+	mustSave(t, st, a)
+	mustSaveState(t, sd, a, slot)
+
+	mustTick(t, r)
+	if !reflect.DeepEqual(rec.spawned, []string{"a"}) {
+		t.Errorf("spawned = %v, want [a]", rec.spawned)
+	}
+	if pc.calls != 0 {
+		t.Errorf("power checker calls = %d, want 0 for caffeinate=false", pc.calls)
+	}
+}
+
+func TestTick_cachesPowerCheckAcrossMultipleDueAutomations(t *testing.T) {
+	slot := time.Date(2026, 12, 4, 9, 0, 0, 0, paris)
+	r, st, sd, rec, clk := tickRunner(t, time.Date(2026, 12, 4, 8, 55, 0, 0, paris))
+	pc := &fakePowerChecker{closed: true}
+	r.SetPowerChecker(pc)
+	for _, slug := range []string{"a", "b"} {
+		a := dailyAt(slug, clk.t)
+		a.Caffeinate = true
+		mustSave(t, st, a)
+		mustSaveState(t, sd, a, slot)
+	}
+
+	// Nothing due yet: zero probes.
+	mustTick(t, r)
+	if pc.calls != 0 {
+		t.Fatalf("power checker calls before due = %d, want 0", pc.calls)
+	}
+
+	// Both due at once: single cached probe defers both.
+	clk.t = time.Date(2026, 12, 4, 9, 1, 0, 0, paris)
+	mustTick(t, r)
+	if pc.calls != 1 {
+		t.Errorf("power checker calls = %d, want 1", pc.calls)
+	}
+	if len(rec.spawned) != 0 {
+		t.Errorf("spawned = %v, want none", rec.spawned)
+	}
+}
+
+func TestTick_powerCheckErrorFailsOpenAndLogsOnce(t *testing.T) {
+	slot := time.Date(2026, 12, 4, 9, 0, 0, 0, paris)
+	r, st, sd, rec, clk := tickRunner(t, time.Date(2026, 12, 4, 9, 1, 0, 0, paris))
+	var logBuf bytes.Buffer
+	r.Log = log.New(&logBuf, "", 0)
+	pc := &fakePowerChecker{closed: false, err: errors.New("pmset a échoué")}
+	r.SetPowerChecker(pc)
+	for _, slug := range []string{"a", "b"} {
+		a := dailyAt(slug, clk.t)
+		a.Caffeinate = true
+		mustSave(t, st, a)
+		mustSaveState(t, sd, a, slot)
+	}
+
+	mustTick(t, r)
+	if !reflect.DeepEqual(rec.spawned, []string{"a", "b"}) {
+		t.Errorf("spawned = %v, want [a b]", rec.spawned)
+	}
+	if pc.calls != 1 {
+		t.Errorf("power checker calls = %d, want 1", pc.calls)
+	}
+	if n := strings.Count(logBuf.String(), "vérification alimentation impossible (pmset a échoué)"); n != 1 {
+		t.Errorf("probe error logged %d times, want 1:\n%s", n, logBuf.String())
+	}
+}
+
+func TestAfterSave_changingCaffeinateKeepsNextAt(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, paris)
+	r, _, sd, _, _ := tickRunner(t, now)
+	old := dailyAt("a", now)
+	old.Caffeinate = true
+	pinned := time.Date(2026, 12, 3, 9, 0, 0, 0, paris)
+	mustSaveState(t, sd, old, pinned)
+
+	updated := old
+	updated.Caffeinate = false
+	if err := r.AfterSave(old, updated); err != nil {
+		t.Fatal(err)
+	}
+	if stt, err := sd.LoadAutomationState("a"); err != nil || !stt.NextAt.Equal(pinned) {
+		t.Errorf("next_at = %+v, %v; want unchanged %s", stt, err, pinned)
 	}
 }

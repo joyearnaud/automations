@@ -1,14 +1,18 @@
 package runner_test
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -382,4 +386,189 @@ func TestExecute_createsAMissingHomeCwd(t *testing.T) {
 	if rep, err := sd.ReadReport("dossier", m.ID); err != nil || strings.TrimSpace(string(rep)) != want {
 		t.Errorf("rapport.md = %q, %v; want %q", rep, err, want)
 	}
+}
+
+type fakeInhibitor struct {
+	mu       sync.Mutex
+	calls    int
+	pids     []int
+	released int
+	active   bool
+	err      error
+	events   *[]string
+}
+
+func (f *fakeInhibitor) Acquire(_ context.Context, pid int) (func(), error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	f.pids = append(f.pids, pid)
+	if f.events != nil {
+		*f.events = append(*f.events, "acquire")
+	}
+	if f.err != nil {
+		return nil, f.err
+	}
+	f.active = true
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.released++
+			f.active = false
+			if f.events != nil {
+				*f.events = append(*f.events, "release")
+			}
+		})
+	}, nil
+}
+
+type stepExecutor struct {
+	events *[]string
+	run    func(ctx context.Context, plan agent.Plan, cwd string, stdout, stderr io.Writer) (int, error)
+}
+
+func (s stepExecutor) Run(ctx context.Context, plan agent.Plan, cwd string, stdout, stderr io.Writer) (int, error) {
+	if s.events != nil {
+		*s.events = append(*s.events, plan.Argv[0]+":"+strings.Join(plan.Argv[1:], " "))
+	}
+	return s.run(ctx, plan, cwd, stdout, stderr)
+}
+
+func TestExecute_caffeinateAcquiresBeforePrecheckAndReleasesAfterAgent(t *testing.T) {
+	r, st, _ := newTestRunner(t)
+	var events []string
+	inh := &fakeInhibitor{events: &events}
+	r.SetInhibitor(inh)
+	if r.Inhibitor() != inh {
+		t.Fatalf("Inhibitor() mismatch")
+	}
+	r.SetExecutor(stepExecutor{
+		events: &events,
+		run: func(_ context.Context, _ agent.Plan, _ string, stdout, _ io.Writer) (int, error) {
+			inh.mu.Lock()
+			held := inh.active
+			inh.mu.Unlock()
+			if !held {
+				t.Errorf("inhibitor not held while executor ran")
+			}
+			_, _ = io.WriteString(stdout, "ok")
+			return 0, nil
+		},
+	})
+	a := commandAutomation(t, "caf", "echo agent")
+	a.Precheck = "echo precheck"
+	a.Caffeinate = true
+	mustSave(t, st, a)
+
+	m, err := r.Execute(context.Background(), "caf", state.TriggerSchedule)
+	if err != nil || m.Status != state.StatusCompleted {
+		t.Fatalf("meta = %+v, err = %v", m, err)
+	}
+	if inh.calls != 1 || inh.released != 1 || len(inh.pids) != 1 || inh.pids[0] != os.Getpid() {
+		t.Errorf("inhibitor calls=%d released=%d pids=%v, want 1/1/[%d]", inh.calls, inh.released, inh.pids, os.Getpid())
+	}
+	wantOrder := []string{"acquire", "sh:-c echo precheck", "sh:-c echo agent", "release"}
+	if strings.Join(events, "|") != strings.Join(wantOrder, "|") {
+		t.Errorf("order = %v, want %v", events, wantOrder)
+	}
+}
+
+func TestExecute_caffeinateFalseSkipsInhibitor(t *testing.T) {
+	r, st, _ := newTestRunner(t)
+	inh := &fakeInhibitor{}
+	r.SetInhibitor(inh)
+	a := commandAutomation(t, "nocaf", "printf 'ok'")
+	a.Caffeinate = false
+	mustSave(t, st, a)
+
+	m, err := r.Execute(context.Background(), "nocaf", state.TriggerManual)
+	if err != nil || m.Status != state.StatusCompleted {
+		t.Fatalf("meta = %+v, err = %v", m, err)
+	}
+	if inh.calls != 0 {
+		t.Errorf("inhibitor calls = %d, want 0", inh.calls)
+	}
+}
+
+func TestExecute_caffeinateAcquireFailureDegradesGracefully(t *testing.T) {
+	r, st, sd := newTestRunner(t)
+	var logBuf bytes.Buffer
+	r.Log = log.New(&logBuf, "", 0)
+	inh := &fakeInhibitor{err: errors.New("caffeinate impossible (absent)")}
+	r.SetInhibitor(inh)
+	a := commandAutomation(t, "degrade", "printf 'ok'")
+	a.Caffeinate = true
+	mustSave(t, st, a)
+
+	m, err := r.Execute(context.Background(), "degrade", state.TriggerManual)
+	if err != nil || m.Status != state.StatusCompleted {
+		t.Fatalf("meta = %+v, err = %v", m, err)
+	}
+	journal, err := os.ReadFile(filepath.Join(sd.RunDir("degrade", m.ID), "journal.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(journal), "avertissement : caffeinate impossible (absent)") {
+		t.Errorf("journal.log = %q, want warning", string(journal))
+	}
+	if !strings.Contains(logBuf.String(), "degrade: caffeinate impossible (absent)") {
+		t.Errorf("runner log = %q, want warning", logBuf.String())
+	}
+}
+
+func TestExecute_caffeinateReleasedOnPrecheckSkipTimeoutAndCancel(t *testing.T) {
+	t.Run("precheck skip", func(t *testing.T) {
+		r, st, _ := newTestRunner(t)
+		inh := &fakeInhibitor{}
+		r.SetInhibitor(inh)
+		a := commandAutomation(t, "skip", "printf 'ok'")
+		a.Precheck = "exit 1"
+		a.Caffeinate = true
+		mustSave(t, st, a)
+		m, err := r.Execute(context.Background(), "skip", state.TriggerSchedule)
+		if err != nil || m.Status != state.StatusSkippedPrecheck {
+			t.Fatalf("meta = %+v, err = %v", m, err)
+		}
+		if inh.calls != 1 || inh.released != 1 {
+			t.Errorf("calls=%d released=%d, want 1/1", inh.calls, inh.released)
+		}
+	})
+
+	t.Run("timeout", func(t *testing.T) {
+		r, st, _ := newTestRunner(t)
+		inh := &fakeInhibitor{}
+		r.SetInhibitor(inh)
+		a := commandAutomation(t, "slow", "sleep 5")
+		a.TimeoutMinutes = 1
+		a.Caffeinate = true
+		mustSave(t, st, a)
+		m, err := r.Execute(context.Background(), "slow", state.TriggerManual)
+		if err != nil || m.Status != state.StatusTimeout {
+			t.Fatalf("meta = %+v, err = %v", m, err)
+		}
+		if inh.calls != 1 || inh.released != 1 {
+			t.Errorf("calls=%d released=%d, want 1/1", inh.calls, inh.released)
+		}
+	})
+
+	t.Run("cancel", func(t *testing.T) {
+		r, st, _ := newTestRunner(t)
+		inh := &fakeInhibitor{}
+		r.SetInhibitor(inh)
+		a := commandAutomation(t, "cancel", "sleep 5")
+		a.Caffeinate = true
+		mustSave(t, st, a)
+		ctx, cancel := context.WithCancel(context.Background())
+		time.AfterFunc(40*time.Millisecond, cancel)
+		defer cancel()
+		m, err := r.Execute(ctx, "cancel", state.TriggerManual)
+		if err != nil || m.Status != state.StatusInterrupted {
+			t.Fatalf("meta = %+v, err = %v", m, err)
+		}
+		if inh.calls != 1 || inh.released != 1 {
+			t.Errorf("calls=%d released=%d, want 1/1", inh.calls, inh.released)
+		}
+	})
 }

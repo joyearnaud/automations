@@ -68,10 +68,34 @@ func (r *Runner) Tick(ctx context.Context) error {
 			r.logf("fichier invalide: %v", e)
 		}
 	}
+	var pcache powerCache
 	for _, a := range autos {
-		r.tickAutomation(ctx, a, now)
+		r.tickAutomation(ctx, a, now, &pcache)
 	}
 	return nil
+}
+
+// powerCache memoizes the closed-lid battery probe across one Tick pass so
+// multiple due automations query power state at most once per minute.
+type powerCache struct {
+	checked   bool
+	lidClosed bool
+}
+
+func (r *Runner) isLidClosedOnBattery(ctx context.Context, cache *powerCache) bool {
+	if r.powerChecker == nil {
+		return false
+	}
+	if !cache.checked {
+		cache.checked = true
+		closed, err := r.powerChecker.LidClosedOnBattery(ctx)
+		if err != nil {
+			r.logf("vérification alimentation impossible (%v)", err)
+			return false
+		}
+		cache.lidClosed = closed
+	}
+	return cache.lidClosed
 }
 
 // ResetState recalculates the automation's next_at as the first occurrence
@@ -114,7 +138,7 @@ func brokenFiles(err error) (files []error, ok bool) {
 // in progress. Every refusal and every decision is logged with the slug
 // first. ctx is the tick's: it only bounds the notification a missed slot
 // posts.
-func (r *Runner) tickAutomation(ctx context.Context, a registry.Automation, now time.Time) {
+func (r *Runner) tickAutomation(ctx context.Context, a registry.Automation, now time.Time, pcache *powerCache) {
 	slug := a.Slug
 	// A running meta whose pid is dead is an interrupted run, whatever the
 	// rest decides.
@@ -157,19 +181,17 @@ func (r *Runner) tickAutomation(ctx context.Context, a registry.Automation, now 
 	if !a.Enabled || now.Before(st.NextAt) {
 		return
 	}
-	// Due: the slot is the old next_at. It is consumed before anything is
-	// recorded or launched, so a failure further down never repeats it.
 	slot := st.NextAt
-	st.NextAt = next
-	if err := r.sd.SaveAutomationState(slug, st); err != nil {
-		r.logf("%s: %v", slug, err)
-		return
-	}
 	grace := time.Duration(a.GraceMinutes) * time.Minute
 	late := now.Sub(slot)
 	// The minute of tolerance covers the clock's interval: with no grace,
 	// only the minute of the slot counts.
 	if late > grace+time.Minute {
+		st.NextAt = next
+		if err := r.sd.SaveAutomationState(slug, st); err != nil {
+			r.logf("%s: %v", slug, err)
+			return
+		}
 		detail := fmt.Sprintf("%s de retard, délai %s", Delay(late), Delay(grace))
 		if err := r.recordMissed(a, slot.In(sched.Loc), "manquée : "+detail); err != nil {
 			r.logf("%s: %v", slug, err)
@@ -180,7 +202,23 @@ func (r *Runner) tickAutomation(ctx context.Context, a registry.Automation, now 
 		return
 	}
 	if r.sd.HasRunningRun(slug) {
+		st.NextAt = next
+		if err := r.sd.SaveAutomationState(slug, st); err != nil {
+			r.logf("%s: %v", slug, err)
+			return
+		}
 		r.logf("%s: exécution déjà en cours", slug)
+		return
+	}
+	if a.Caffeinate && r.isLidClosedOnBattery(ctx, pcache) {
+		r.logf("%s: reportée (capot fermé sur batterie, planifiée %s)", slug, slot.In(sched.Loc).Format("15:04"))
+		return
+	}
+	// Due and eligible: consume next_at before spawning so a launch failure
+	// further down never repeats the slot.
+	st.NextAt = next
+	if err := r.sd.SaveAutomationState(slug, st); err != nil {
+		r.logf("%s: %v", slug, err)
 		return
 	}
 	if err := r.spawner().Spawn(slug); err != nil {
