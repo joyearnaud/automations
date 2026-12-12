@@ -13,6 +13,8 @@ package tui
 import (
 	"context"
 	"fmt"
+	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -46,9 +48,7 @@ func (systemClock) Now() time.Time { return time.Now() }
 func Run(ctx context.Context, st registry.Store, sd state.Dir) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	r := runner.New(st, sd, runner.SystemClock())
-	r.SetInhibitor(power.Caffeinate{})
-	act := newActions(st, sd, r)
+	act := newActions(st, sd, newTUIRunner(st, sd))
 	m := newModel(act, ctx, SystemClock().Now, clockInstalled())
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx))
 	_, err := p.Run()
@@ -61,6 +61,16 @@ func Run(ctx context.Context, st registry.Store, sd state.Dir) error {
 		return fmt.Errorf("ouverture de l'interface impossible (%w)", err)
 	}
 	return nil
+}
+
+// newTUIRunner builds the foreground manual runner used by the TUI: its
+// logger is discarded so auxiliary warnings (already persisted in journal.log)
+// never write raw stderr over Bubble Tea's alternate screen.
+func newTUIRunner(st registry.Store, sd state.Dir) *runner.Runner {
+	r := runner.New(st, sd, runner.SystemClock())
+	r.Log = log.New(io.Discard, "", 0)
+	r.SetInhibitor(power.Caffeinate{})
+	return r
 }
 
 // clockInstalled reports whether the daemon's plist is in ~/Library/LaunchAgents.
