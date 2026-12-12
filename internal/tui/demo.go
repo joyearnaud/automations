@@ -46,6 +46,7 @@ func demoAutomations() []registry.Automation {
 			TimeoutMinutes:         60,
 			Precheck:               "test -d /Volumes/Backup",
 			PrecheckTimeoutSeconds: 60,
+			Caffeinate:             true,
 			Prompt:                 "Copies Documents to the backup drive with rsync. The report lists the\ntransferred files.\n",
 		},
 		{
@@ -62,6 +63,7 @@ func demoAutomations() []registry.Automation {
 			TimeoutMinutes:         60,
 			Precheck:               "",
 			PrecheckTimeoutSeconds: 60,
+			Caffeinate:             true,
 			Prompt:                 "List the files of this folder older than one year, grouped by type, largest first.\nFor each group, propose what to archive or delete. Change nothing.\nStart your answer with one line: 🟢 done, 🟡 partly done, or 🔴 failed.\n",
 		},
 		{
@@ -78,6 +80,7 @@ func demoAutomations() []registry.Automation {
 			TimeoutMinutes:         60,
 			Precheck:               "",
 			PrecheckTimeoutSeconds: 60,
+			Caffeinate:             true,
 			Prompt:                 "Runs `uptime` and `df -h /`: the report is their output, kept as is.\n",
 		},
 	}

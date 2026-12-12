@@ -20,7 +20,7 @@ func TestExamples_validate(t *testing.T) {
 		if err := registry.Validate(a); err != nil {
 			t.Errorf("%s does not validate: %v", slug, err)
 		}
-		if !a.Enabled || a.Timezone == "" || a.Prompt == "" || a.GraceMinutes != 720 || a.TimeoutMinutes != 60 {
+		if !a.Enabled || a.Timezone == "" || a.Prompt == "" || a.GraceMinutes != 720 || a.TimeoutMinutes != 60 || !a.Caffeinate {
 			t.Errorf("%s = %+v, want enabled, with a timezone, a prompt and the documented defaults", slug, a)
 		}
 	}

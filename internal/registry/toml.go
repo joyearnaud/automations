@@ -29,6 +29,7 @@ func Encode(a Automation) ([]byte, error) {
 	fmt.Fprintf(&b, "timeout_minutes = %d\n", a.TimeoutMinutes)
 	fmt.Fprintf(&b, "precheck = %s\n", tomlString(a.Precheck))
 	fmt.Fprintf(&b, "precheck_timeout_seconds = %d\n", a.PrecheckTimeoutSeconds)
+	fmt.Fprintf(&b, "caffeinate = %t\n", a.Caffeinate)
 	fmt.Fprintf(&b, "\nprompt = '''\n%s'''\n", a.Prompt)
 	return []byte(b.String()), nil
 }
@@ -67,6 +68,9 @@ func Decode(slug string, data []byte) (Automation, error) {
 	}
 	if !present["precheck_timeout_seconds"] {
 		a.PrecheckTimeoutSeconds = 60
+	}
+	if !present["caffeinate"] {
+		a.Caffeinate = true
 	}
 	a.Slug = slug
 	return a, nil

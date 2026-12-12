@@ -11,6 +11,7 @@ grace_minutes = 720                # a missed slot is still run within 12 h
 timeout_minutes = 60
 precheck = ""
 precheck_timeout_seconds = 60
+caffeinate = true
 
 prompt = '''
 List the files of this folder older than one year, grouped by type, largest first.

@@ -51,8 +51,47 @@ func TestDecode_defaultsForAbsentKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !a.Enabled || a.Timezone != "Europe/Paris" || a.GraceMinutes != 720 || a.TimeoutMinutes != 60 || a.PrecheckTimeoutSeconds != 60 || a.Slug != "x" {
+	if !a.Enabled || a.Timezone != "Europe/Paris" || a.GraceMinutes != 720 || a.TimeoutMinutes != 60 || a.PrecheckTimeoutSeconds != 60 || !a.Caffeinate || a.Slug != "x" {
 		t.Errorf("defaults not applied: %+v", a)
+	}
+}
+
+func TestDecode_caffeinateDefaultsTrueAndPreservesFalse(t *testing.T) {
+	base := "name = \"Test\"\nagent = \"pi\"\ncwd = \"/tmp\"\nschedule = \"daily 09:00\"\nprompt = \"hello\"\n"
+	a, err := registry.Decode("t", []byte(base))
+	if err != nil {
+		t.Fatalf("Decode omitted: %v", err)
+	}
+	if !a.Caffeinate {
+		t.Errorf("Caffeinate = false when omitted, want true")
+	}
+
+	b, err := registry.Decode("t", []byte(base+"caffeinate = false\n"))
+	if err != nil {
+		t.Fatalf("Decode false: %v", err)
+	}
+	if b.Caffeinate {
+		t.Errorf("Caffeinate = true when explicitly false, want false")
+	}
+}
+
+func TestEncode_writesCaffeinateAfterPrecheckTimeoutAndBeforePrompt(t *testing.T) {
+	a := registry.Automation{
+		Slug: "t", Name: "Test", Enabled: true, Agent: registry.AgentPi,
+		Cwd: "/tmp", Schedule: "daily 09:00", Timezone: "Europe/Paris",
+		GraceMinutes: 720, TimeoutMinutes: 60, PrecheckTimeoutSeconds: 60,
+		Caffeinate: false, Prompt: "hello\n",
+	}
+	raw, err := registry.Encode(a)
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	s := string(raw)
+	iPre := strings.Index(s, "precheck_timeout_seconds = 60\n")
+	iCaf := strings.Index(s, "caffeinate = false\n")
+	iPrm := strings.Index(s, "\nprompt = '''")
+	if iPre < 0 || iCaf < 0 || iPrm < 0 || !(iPre < iCaf && iCaf < iPrm) {
+		t.Errorf("unexpected Encode order:\n%s", s)
 	}
 }
 

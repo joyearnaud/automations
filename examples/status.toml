@@ -11,6 +11,7 @@ grace_minutes = 720                # a missed slot is still run within 12 h
 timeout_minutes = 60
 precheck = ""
 precheck_timeout_seconds = 60
+caffeinate = true
 
 prompt = '''
 Runs `uptime` and `df -h /`: the report is their output, kept as is.

@@ -11,6 +11,7 @@ grace_minutes = 720                # a missed slot is still run within 12 h
 timeout_minutes = 60
 precheck = "test -d /Volumes/Backup"   # a non-zero exit skips the run
 precheck_timeout_seconds = 60
+caffeinate = true
 
 prompt = '''
 Copies Documents to the backup drive with rsync. The report lists the

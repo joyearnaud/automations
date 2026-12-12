@@ -45,6 +45,7 @@ type Automation struct {
 	TimeoutMinutes         int    `toml:"timeout_minutes"`
 	Precheck               string `toml:"precheck"`
 	PrecheckTimeoutSeconds int    `toml:"precheck_timeout_seconds"`
+	Caffeinate             bool   `toml:"caffeinate"`
 	Prompt                 string `toml:"prompt"`
 }
 
