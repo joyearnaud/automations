@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/joyearnaud/automations/internal/cli"
+	"github.com/joyearnaud/automations/internal/power"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/state"
 )
@@ -25,6 +26,12 @@ var runIDRE = regexp.MustCompile(`^\d{8}T\d{6}(-\d+)?$`)
 
 func freshDirs(t *testing.T) (registry.Store, state.Dir) {
 	t.Helper()
+	prevInh, prevChk := cli.NewInhibitor, cli.NewPowerChecker
+	cli.NewInhibitor = func() power.Inhibitor { return nil }
+	cli.NewPowerChecker = func() power.Checker { return nil }
+	t.Cleanup(func() {
+		cli.NewInhibitor, cli.NewPowerChecker = prevInh, prevChk
+	})
 	cfgDir := t.TempDir()
 	t.Setenv("AUTOMATIONS_CONFIG_DIR", cfgDir)
 	root := t.TempDir()
@@ -46,6 +53,7 @@ func okAutomation(t *testing.T, slug, command string) registry.Automation {
 		GraceMinutes:           720,
 		TimeoutMinutes:         60,
 		PrecheckTimeoutSeconds: 60,
+		Caffeinate:             true,
 		Prompt:                 "p",
 	}
 }
@@ -398,5 +406,67 @@ func TestRun_tick(t *testing.T) {
 	errb.Reset()
 	if code := cli.Run([]string{"tick"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "lecture du dossier") {
 		t.Errorf("unreadable registry: exit = %d, stderr = %q", code, errb.String())
+	}
+}
+
+type spyInhibitor struct {
+	acquired int
+	released int
+}
+
+func (s *spyInhibitor) Acquire(context.Context, int) (func(), error) {
+	s.acquired++
+	return func() { s.released++ }, nil
+}
+
+type spyPowerChecker struct {
+	calls  int
+	closed bool
+}
+
+func (s *spyPowerChecker) LidClosedOnBattery(context.Context) (bool, error) {
+	s.calls++
+	return s.closed, nil
+}
+
+func TestRun_wiresPowerInhibitorAndChecker(t *testing.T) {
+	st, sd := freshDirs(t)
+	inh := &spyInhibitor{}
+	chk := &spyPowerChecker{closed: true}
+	cli.NewInhibitor = func() power.Inhibitor { return inh }
+	cli.NewPowerChecker = func() power.Checker { return chk }
+
+	a := okCommand(t, "ok")
+	mustSave(t, st, a)
+
+	var out, errb bytes.Buffer
+	if code := cli.Run([]string{"execute", "ok", "--trigger", "manual"}, &out, &errb); code != 0 {
+		t.Fatalf("execute exit = %d, stderr = %q", code, errb.String())
+	}
+	if inh.acquired != 1 || inh.released != 1 {
+		t.Errorf("inhibitor acquired=%d released=%d, want 1/1", inh.acquired, inh.released)
+	}
+
+	due := time.Now().Add(-5 * time.Minute).Truncate(time.Second)
+	if err := sd.SaveAutomationState("ok", state.AutomationState{
+		NextAt:   due,
+		Schedule: a.Schedule,
+		Timezone: a.Timezone,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errb.Reset()
+	if code := cli.Run([]string{"tick"}, &out, &errb); code != 0 {
+		t.Fatalf("tick exit = %d, stderr = %q", code, errb.String())
+	}
+	if chk.calls != 1 {
+		t.Errorf("checker calls = %d, want 1", chk.calls)
+	}
+	if !strings.Contains(errb.String(), "reportée (capot fermé sur batterie") {
+		t.Errorf("tick stderr = %q, want battery deferral log", errb.String())
+	}
+	if stt, err := sd.LoadAutomationState("ok"); err != nil || !stt.NextAt.Equal(due) {
+		t.Errorf("next_at = %+v, err = %v; want unchanged %s", stt, err, due)
 	}
 }

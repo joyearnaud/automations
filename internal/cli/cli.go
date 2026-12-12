@@ -14,6 +14,7 @@ import (
 	"syscall"
 
 	"github.com/joyearnaud/automations/internal/notify"
+	"github.com/joyearnaud/automations/internal/power"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/runner"
 	"github.com/joyearnaud/automations/internal/state"
@@ -106,6 +107,14 @@ func usage(stderr io.Writer) int {
 // OpenTUI opens the terminal interface over the production registry and
 // state; a test replaces it, since the real one needs a terminal.
 var OpenTUI = tui.Run
+
+// NewInhibitor and NewPowerChecker construct the macOS power utilities wired
+// into the CLI runner; tests replace them so go test never invokes host
+// caffeinate, pmset, or ioreg.
+var (
+	NewInhibitor    = func() power.Inhibitor { return power.Caffeinate{} }
+	NewPowerChecker = func() power.Checker { return power.MacOSChecker{} }
+)
 
 // openTUI opens the interface until the user quits: exit 0 when it closed
 // cleanly, 1 when it could not open or when the directories cannot be
@@ -217,10 +226,17 @@ func prodEnv() (env, error) {
 }
 
 // runner builds the production runner over e, the one that posts the
-// notifications of the scheduled runs through osascript. The interface
-// builds its own: its manual runs never notify.
+// notifications of the scheduled runs through osascript and wires macOS
+// sleep inhibition and closed-lid battery checks. The interface builds its
+// own: its manual runs never notify.
 func (e env) runner() *runner.Runner {
 	r := runner.New(e.st, e.sd, runner.SystemClock())
 	r.SetNotifier(notify.OsaScript{})
+	if NewInhibitor != nil {
+		r.SetInhibitor(NewInhibitor())
+	}
+	if NewPowerChecker != nil {
+		r.SetPowerChecker(NewPowerChecker())
+	}
 	return r
 }

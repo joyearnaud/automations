@@ -19,6 +19,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/joyearnaud/automations/internal/power"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/runner"
 	"github.com/joyearnaud/automations/internal/state"
@@ -45,7 +46,9 @@ func (systemClock) Now() time.Time { return time.Now() }
 func Run(ctx context.Context, st registry.Store, sd state.Dir) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	act := newActions(st, sd, runner.New(st, sd, runner.SystemClock()))
+	r := runner.New(st, sd, runner.SystemClock())
+	r.SetInhibitor(power.Caffeinate{})
+	act := newActions(st, sd, r)
 	m := newModel(act, ctx, SystemClock().Now, clockInstalled())
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx))
 	_, err := p.Run()
