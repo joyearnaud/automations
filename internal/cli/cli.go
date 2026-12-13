@@ -35,6 +35,7 @@ Commandes :
   uninstall                                   décharge l'horloge de launchd
   upgrade                                     met à jour le binaire (dernière version publiée) et relance l'horloge
   version                                     affiche la version installée
+  notify                                      envoie une notification de test et dit quoi vérifier si rien n'apparaît
   execute <slug> [--trigger schedule|manual]  exécute une automatisation sans interface
   tick                                        un passage de l'horloge (utilisé par launchd)
   help                                        cette aide
@@ -42,8 +43,9 @@ Commandes :
 
 // Run dispatches one invocation (os.Args[1:]): 0 on success, 1 on a refused
 // or failed run, an unreadable registry file or state, an upgrade that could
-// not read the latest version, install it or relaunch the clock, 130 for a
-// run interrupted with ctrl+c (run and execute), 2 on a usage error (help,
+// not read the latest version, install it or relaunch the clock, a
+// notification `notify` could not post, 130 for a run interrupted with
+// ctrl+c (run and execute), 2 on a usage error (help,
 // an unknown command, a wrong number of arguments). No argument opens the
 // terminal interface.
 func Run(args []string, stdout, stderr io.Writer) int {
@@ -100,6 +102,11 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			return usage(stderr)
 		}
 		return version(stdout)
+	case "notify":
+		if len(args) != 1 {
+			return usage(stderr)
+		}
+		return notifyTest(stdout, stderr)
 	case "execute":
 		return execute(args[1:], stdout, stderr)
 	case "tick":
@@ -121,12 +128,14 @@ func usage(stderr io.Writer) int {
 // state; a test replaces it, since the real one needs a terminal.
 var OpenTUI = tui.Run
 
-// NewInhibitor and NewPowerChecker construct the macOS power utilities wired
-// into the CLI runner; tests replace them so go test never invokes host
-// caffeinate, pmset, or ioreg.
+// NewInhibitor, NewPowerChecker and NewNotifier construct the macOS power
+// utilities and the osascript notifier wired into the CLI runner; tests
+// replace them so go test never invokes host caffeinate, pmset, or ioreg,
+// and never posts a banner.
 var (
 	NewInhibitor    = func() power.Inhibitor { return power.Caffeinate{} }
 	NewPowerChecker = func() power.Checker { return power.MacOSChecker{} }
+	NewNotifier     = func() notify.Notifier { return notify.OsaScript{} }
 )
 
 // openTUI opens the interface until the user quits: exit 0 when it closed
@@ -244,7 +253,7 @@ func prodEnv() (env, error) {
 // own: its manual runs never notify.
 func (e env) runner() *runner.Runner {
 	r := runner.New(e.st, e.sd, runner.SystemClock())
-	r.SetNotifier(notify.OsaScript{})
+	r.SetNotifier(NewNotifier())
 	if NewInhibitor != nil {
 		r.SetInhibitor(NewInhibitor())
 	}

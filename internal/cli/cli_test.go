@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/joyearnaud/automations/internal/cli"
+	"github.com/joyearnaud/automations/internal/notify"
 	"github.com/joyearnaud/automations/internal/power"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/state"
@@ -26,11 +27,12 @@ var runIDRE = regexp.MustCompile(`^\d{8}T\d{6}(-\d+)?$`)
 
 func freshDirs(t *testing.T) (registry.Store, state.Dir) {
 	t.Helper()
-	prevInh, prevChk := cli.NewInhibitor, cli.NewPowerChecker
+	prevInh, prevChk, prevNtf := cli.NewInhibitor, cli.NewPowerChecker, cli.NewNotifier
 	cli.NewInhibitor = func() power.Inhibitor { return nil }
 	cli.NewPowerChecker = func() power.Checker { return nil }
+	cli.NewNotifier = func() notify.Notifier { return &spyNotifier{} }
 	t.Cleanup(func() {
-		cli.NewInhibitor, cli.NewPowerChecker = prevInh, prevChk
+		cli.NewInhibitor, cli.NewPowerChecker, cli.NewNotifier = prevInh, prevChk, prevNtf
 	})
 	cfgDir := t.TempDir()
 	t.Setenv("AUTOMATIONS_CONFIG_DIR", cfgDir)
@@ -134,14 +136,14 @@ func TestRun_usage(t *testing.T) {
 	for _, args := range [][]string{
 		{"help"}, {"list", "trop"}, {"run"}, {"run", "a", "b"}, {"runs"},
 		{"report"}, {"report", "a", "b", "c"}, {"enable"}, {"disable", "a", "b"},
-		{"install", "x"}, {"uninstall", "x"}, {"upgrade", "x"}, {"version", "x"},
+		{"install", "x"}, {"uninstall", "x"}, {"upgrade", "x"}, {"version", "x"}, {"notify", "x"},
 	} {
 		errb.Reset()
 		if code := cli.Run(args, &out, &errb); code != 2 || !strings.Contains(errb.String(), "Usage") {
 			t.Errorf("%v: exit = %d, stderr = %q", args, code, errb.String())
 		}
 	}
-	for _, name := range []string{"list", "run", "runs", "report", "enable", "disable", "install", "uninstall", "upgrade", "version", "execute", "tick"} {
+	for _, name := range []string{"list", "run", "runs", "report", "enable", "disable", "install", "uninstall", "upgrade", "version", "notify", "execute", "tick"} {
 		if !strings.Contains(errb.String(), "\n  "+name+" ") {
 			t.Errorf("usage does not list %q:\n%s", name, errb.String())
 		}
