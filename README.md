@@ -48,6 +48,8 @@ automation upgrade
    automation run <slug>
    ```
 
+   Scheduled runs post a macOS notification when they start and end; `automation notify` sends a test banner and says what to check if none appears.
+
 ## Documentation
 
 Full documentation lives at <https://joyearnaud.github.io/automations/>: getting started, concepts, guides, reference (commands and exit codes), troubleshooting, and changelog.

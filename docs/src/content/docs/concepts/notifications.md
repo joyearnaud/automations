@@ -1,6 +1,6 @@
 ---
 title: Notifications
-description: The three scheduled-run macOS notifications, exact French messages and English translations, /usr/bin/osascript delivery, truncation, and System Settings notes.
+description: The three scheduled-run macOS notifications, exact French messages and English translations, /usr/bin/osascript delivery, truncation, the Focus and Script Editor settings that silence banners, and automation notify.
 sidebar:
   order: 6
 ---
@@ -70,17 +70,24 @@ Guardrails built into `internal/notify/notify.go`:
 
   *(English: "`<slug>`: notification failed (`<detail>`)".)* Depending on the failure, `<detail>` is `osascript: délai de garde de 10 s dépassé` *(guard delay of 10 s exceeded)*, `osascript: appel annulé (...)`, or `osascript a échoué (...)`.
 
-## macOS System Settings (`« Éditeur de script »` / Script Editor)
+## When no banner ever appears
 
-Because banners are posted by `/usr/bin/osascript`, macOS attributes them to **Script Editor** (`« Éditeur de script »` on French macOS).
+`osascript` exits `0` whether macOS shows the banner or silences it, so neither `launchd.log` nor the run's outcome records a muted notification. Two macOS settings silence every banner this way:
 
-If notifications do not appear or dismiss too quickly:
+1. **A Focus mode is on** *(Concentration)*. The active mode delivers a notification from an app it does not allow **without banner or sound**: it only sits in Notification Center's history. A mode left on for months gives no sign of it — the apps it allows keep notifying. Fix: in **System Settings → Focus → `<mode>`**, add **Script Editor** *(Éditeur de script)* to the allowed apps, or turn the mode off.
+2. **Script Editor was never allowed to notify.** Since macOS 15 Sequoia, a notification sent by `osascript` is dropped — it never reaches Notification Center — until **Script Editor** is allowed, and macOS never prompts for it. One-time fix: open **Script Editor**, run `display notification "Bonjour"` once, accept the prompt (or allow **Script Editor** under **System Settings → Notifications**).
 
-1. Open **System Settings → Notifications → Script Editor** *(Réglages Système → Notifications → Éditeur de script)*.
-2. Make sure notifications are allowed.
+Run `automation notify` right after `automation install`: it posts a test banner the way a scheduled run does, then prints these checks. The two cases are told apart in Notification Center (click the clock in the menu bar): the notification muted by a Focus mode is listed there, the one from an unauthorized Script Editor is not.
+
+## Letting banners through on macOS
+
+Because banners are posted by `/usr/bin/osascript`, macOS attributes them to **Script Editor** (`« Éditeur de script »` on French macOS), so every setting below is Script Editor's.
+
+1. Check the two silencings above with `automation notify`.
+2. Open **System Settings → Notifications → Script Editor** *(Réglages Système → Notifications → Éditeur de script)* and make sure notifications are allowed.
 3. Choose **Alerts** *(Alertes)* instead of **Banners** if you want notifications to stay on screen until dismissed.
-4. Check whether an active **Focus** *(Concentration)* mode is suppressing Script Editor notifications.
+4. Open **System Settings → Focus** *(Concentration)*: every mode you keep on must list **Script Editor** among its allowed apps.
 
 ---
 
-*Source of truth: `internal/notify/notify.go`, `internal/runner/notify.go`, `internal/runner/runner.go`, `internal/runner/tick.go`.*
+*Source of truth: `internal/notify/notify.go`, `internal/runner/notify.go`, `internal/runner/runner.go`, `internal/runner/tick.go`, `internal/cli/notify.go`.*

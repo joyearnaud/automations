@@ -34,6 +34,10 @@ Calling a system UI service from a background scheduler must never stall or fail
 - Banners appear under **Script Editor** (`« Éditeur de script »`) in **System Settings → Notifications**; users who want notifications to stay on screen until dismissed switch Script Editor's style to **Alerts** *(Alertes)*.
 - Clicking a banner does not open `rapport.md` in a terminal; open `automation` or run `automation report <slug>` instead.
 - Notifications are intentionally restricted to scheduled runs (start, end, missed slot); manual runs and `skipped_precheck` runs stay silent.
+- **A permission macOS never asks for:** since macOS 15 Sequoia, macOS does not prompt for the notifications `osascript` sends as Script Editor. While Script Editor is not allowed to notify, the banner never appears and `osascript` still exits `0`. The user allows it once, from Script Editor itself or from System Settings → Notifications.
+- **Focus modes apply to them:** a Focus *(Concentration)* mode that does not list Script Editor delivers the banners without banner or sound, to Notification Center's history only — a mode kept on permanently gives no sign of it. The user adds Script Editor to the allowed apps of every mode kept on.
+
+Both silencings leave no trace in `launchd.log`, so `automation notify` posts one test banner and prints the two checks. A helper `.app` bundle would not remove them, only move them to its own name: it would need the same allowances, under another identity.
 
 ---
 

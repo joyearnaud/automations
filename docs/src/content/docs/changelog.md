@@ -3,6 +3,12 @@ title: Changelog
 description: Release history for automation.
 ---
 
+## Unreleased
+
+### Features
+
+- `automation notify` posts a test macOS notification the way a scheduled run does, then prints what to check when no banner appeared. Two macOS settings silence every banner without a trace in `launchd.log`: a Focus *(Concentration)* mode, which delivers it without banner or sound, and **Script Editor** not allowed to notify — the app macOS attributes `osascript` notifications to, and for which it never asks since macOS 15. The notifications page, the install guide and the troubleshooting guide explain both.
+
 ## v0.1.3
 
 ### Features

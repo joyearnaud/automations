@@ -52,6 +52,14 @@ What `automation install` does:
 
 On success it prints `horloge installée` *(clock installed)* and exits `0`. If `launchctl` refuses `bootstrap` (or refuses the fallback `kickstart`), it prints the `launchctl` error prefixed with `chargement de l'horloge refusé par launchctl (...)` and exits `1`.
 
+Scheduled runs announce themselves with macOS notifications, and macOS can silence them without a word. Check once that they will show:
+
+```bash
+automation notify
+```
+
+It posts a test banner the way a scheduled run does and prints what to check when none appears — a Focus *(Concentration)* mode that mutes it, or **Script Editor** not allowed to notify. See [Notifications](/automations/concepts/notifications/).
+
 See [Managing launchd](/automations/guides/launchd/) for the generated plist's keys and how to adjust `EnvironmentVariables.PATH` or reload after editing it.
 
 ## 4. Unload the clock
@@ -98,4 +106,4 @@ Next: [Create your first automation](/automations/get-started/first-automation/)
 
 ---
 
-*Source of truth: `internal/cli/install.go`, `internal/cli/upgrade.go`, `internal/cli/version.go`, `examples/launchd/io.github.joyearnaud.automations.plist`, `README.md`.*
+*Source of truth: `internal/cli/install.go`, `internal/cli/upgrade.go`, `internal/cli/version.go`, `internal/cli/notify.go`, `examples/launchd/io.github.joyearnaud.automations.plist`, `README.md`.*

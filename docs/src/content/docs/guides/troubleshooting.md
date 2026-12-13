@@ -17,7 +17,7 @@ Every error message printed by `automation` is in French in `v0.1.0`. The table 
 | `fichier invalide: ... clé inconnue « <key> »` | A TOML file contains an unrecognized key (typo such as `timeout_minute` or an unsupported `[section]`). | Fix or remove `<key>` in `~/.config/automations/<slug>.toml` and verify with `automation list`. Valid automations keep running in the meantime. |
 | `rapport vide` (run `failed`, `exit_code = 0`) | The agent or shell command exited `0` without writing anything to stdout (`rapport.md` is 0 bytes). | Check `<runDir>/journal.log` (and `sortie.json` for `ante`). For `command`, ensure stdout prints at least one line on success. |
 | `« pi » introuvable ou non exécutable dans le PATH` (or `« ante »`) | `launchd`'s `PATH` plus `agent.PrepareEnv`'s default directories do not contain the binary, or it lacks execute permission. | Find the binary with `which pi` / `which ante`, add its directory to `EnvironmentVariables.PATH` in the plist, then run `automation uninstall && automation install`. |
-| No macOS notification banners appear | Manual run or `skipped_precheck` (never notifies), Script Editor notifications disabled, Banners dismissing too fast, or active Focus mode. | Check `launchd.log` for `notification impossible`; enable **Script Editor** *(Éditeur de script)* in **System Settings → Notifications** and choose **Alerts** *(Alertes)*. |
+| No macOS notification banners appear, and `launchd.log` holds no `notification impossible` | macOS silenced banners that were posted: a Focus *(Concentration)* mode delivers them without banner or sound, or **Script Editor** is not allowed to notify — macOS never asks for `osascript`. Manual runs and `skipped_precheck` runs never notify at all. | Run `automation notify` and open Notification Center: a listed notification is muted by a Focus mode — allow **Script Editor** in the active mode; an absent one needs **Script Editor** allowed in **System Settings → Notifications**. |
 | `interrompue (pid mort)` | The `automation execute` process died before finishing (reboot/shutdown, `SIGKILL`, or `AbandonProcessGroup` missing from the plist). | Ensure `<key>AbandonProcessGroup</key><true/>` is in the plist; check `journal.log` and `launchd.log`; re-run with `automation run <slug>` if needed. |
 | `exécution de « <slug> » déjà en cours` | Another live run for the same slug is still active (`HasRunningRun`). | Wait for it to finish, inspect its PID in `<runDir>/meta.json`, or wait for `Reconcile` on the next run/tick if it already exited. |
 | Run failed after >1 h with empty report and `ECONNRESET` / `Request timed out` in `journal.log` | macOS put the laptop back to sleep mid-run (`DarkWake` → `Maintenance Sleep`), freezing the agent until the next wake. | Keep `caffeinate = true` (default). On battery with the lid closed, rely on `grace_minutes` catch-up (or plug into AC). Note that lid-open battery idle-sleep `DarkWake` is not detected by clamshell state. |
@@ -132,19 +132,18 @@ First verify that the run should notify at all:
 
 For scheduled runs that did launch or miss a slot:
 
-1. Check `~/.local/state/automations/launchd.log` for notification failures:
+1. Post a test banner, the way a scheduled run does:
+   ```bash
+   automation notify
+   ```
+   `osascript` exits `0` whether macOS shows the banner or silences it, so a `0` from `notify` and an empty `launchd.log` only prove the banner was posted. Open Notification Center (click the clock in the menu bar) and find the `automation` notification of the test, or of a run: `✓ réussie` under the automation's name.
+2. **The notification is listed, without banner or sound**: a Focus *(Concentration)* mode muted it. Open **System Settings → Focus**, open the mode that is on, and add **Script Editor** *(Éditeur de script)* to its allowed apps — or turn the mode off. A mode left on permanently gives no sign of itself: the apps it allows keep notifying.
+3. **The notification never reached Notification Center**: **Script Editor** is not allowed to send notifications, and macOS never asks for the ones `osascript` sends. Open **Script Editor**, run `display notification "Bonjour"` once, accept the prompt, then check **System Settings → Notifications → Script Editor**: notifications allowed, and **Alerts** *(Alertes)* instead of **Banners** when the banner disappears before you see it.
+4. Check `~/.local/state/automations/launchd.log` for notification failures:
    ```bash
    grep 'notification impossible' ~/.local/state/automations/launchd.log
    ```
    Typical causes logged there are `osascript: délai de garde de 10 s dépassé` *(10 s guard delay exceeded)* or `osascript a échoué (...)`.
-2. Test `/usr/bin/osascript` directly:
-   ```bash
-   /usr/bin/osascript -e 'display notification "Test banner" with title "automation" subtitle "check" sound name "default"'
-   ```
-3. Open **System Settings → Notifications → Script Editor** *(Réglages Système → Notifications → Éditeur de script)*:
-   - Make sure **Allow Notifications** is enabled.
-   - Switch from **Banners** to **Alerts** *(Alertes)* if notifications disappear before you see them.
-   - Verify no active **Focus** *(Concentration)* mode is suppressing Script Editor.
 
 ### `interrompue (pid mort)` *(interrupted (dead pid))*
 
@@ -187,4 +186,4 @@ cat ~/.local/state/automations/<slug>/runs/<run-id>/sortie.json
 
 ---
 
-*Source of truth: `internal/cli/install.go`, `internal/cli/upgrade.go`, `internal/cli/version.go`, `internal/registry/toml.go`, `internal/runner/runner.go`, `internal/runner/tick.go`, `internal/power/power.go`, `internal/notify/notify.go`, `internal/state/state.go`, `internal/tui/views.go`, `internal/agent/agent.go`.*
+*Source of truth: `internal/cli/install.go`, `internal/cli/upgrade.go`, `internal/cli/version.go`, `internal/cli/notify.go`, `internal/registry/toml.go`, `internal/runner/runner.go`, `internal/runner/tick.go`, `internal/power/power.go`, `internal/notify/notify.go`, `internal/state/state.go`, `internal/tui/views.go`, `internal/agent/agent.go`.*
