@@ -19,7 +19,8 @@ const notifyHelpText = `Si la bannière n'apparaît pas, ouvrez le Centre de not
 (cliquez sur l'heure dans la barre des menus) :
   • elle y est, sans bannière ni son : un mode de concentration la met en
     sourdine. Dans Réglages Système → Concentration, ajoutez « Éditeur de
-    script » aux applications autorisées du mode actif.
+    script » aux applications autorisées du mode actif, ou désactivez ce
+    mode.
   • elle n'y est pas : « Éditeur de script » n'est pas autorisé à envoyer
     des notifications, et macOS ne le demande jamais pour osascript.
     Exécutez une fois « display notification "Bonjour" » dans Éditeur de
