@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: Diagnosing and fixing common issues with the launchd clock, TOML registry, agent PATH, empty reports, macOS notifications, and interrupted runs.
+description: Diagnosing and fixing common issues with the launchd clock, TOML registry, agent PATH, empty reports, macOS notifications, interrupted runs, and updates.
 sidebar:
   order: 6
 ---
@@ -23,6 +23,9 @@ Every error message printed by `automation` is in French in `v0.1.0`. The table 
 | Run failed after >1 h with empty report and `ECONNRESET` / `Request timed out` in `journal.log` | macOS put the laptop back to sleep mid-run (`DarkWake` → `Maintenance Sleep`), freezing the agent until the next wake. | Keep `caffeinate = true` (default). On battery with the lid closed, rely on `grace_minutes` catch-up (or plug into AC). Note that lid-open battery idle-sleep `DarkWake` is not detected by clamshell state. |
 | `avertissement : caffeinate impossible (...)` | `/usr/bin/caffeinate` could not start; the run still executes without sleep protection. | Verify `/usr/bin/caffeinate` exists and is executable; inspect the error in `<runDir>/journal.log` or `launchd.log`. |
 | `<slug>: reportée (capot fermé sur batterie, planifiée HH:MM)` | Expected deferral in `launchd.log`: the MacBook lid was closed on battery during a `DarkWake` and `caffeinate = true`. | Normal behavior: `next_at` is kept and the run catches up when you open the lid or plug into AC within `grace_minutes`. Increase `grace_minutes` or plug into AC if slots expire as `missed`. |
+| `automation version` still prints the old version after `automation upgrade`, or `attention : « ... » n'est pas le binaire remplacé (« ... »)` | The `automation` on `PATH`, or `ProgramArguments[0]` in the plist, is another file than the one `go install` replaced (`GOBIN`, or the first `GOPATH` entry's `bin` folder): a copy, a symlink to elsewhere, a second Go toolchain. | Compare `which -a automation` and `ProgramArguments[0]` with `go env GOBIN GOPATH`; make your `PATH` and the plist point at the installed file (run `automation uninstall`, fix or delete the plist, then `automation install`), then check `automation version`. |
+| `go introuvable dans le PATH (...)`, `dernière version introuvable (...)` or `mise à jour impossible (...)` on `automation upgrade` | No `go` tool in the command's environment, the Go module proxy is unreachable, or the latest release needs a Go version `GOTOOLCHAIN` does not allow. | Install Go `1.27.1` or later, check the connection, and retry; `go install github.com/joyearnaud/automations/cmd/automation@latest` prints the full error. |
+| `automation <version> est plus récente que la dernière version publiée (<latest>) : mise à jour ignorée` | The running binary was built from a checkout after the last tag; `upgrade` never replaces it with an older release. | Expected. Run `go install ./cmd/automation` from the checkout to rebuild it, or wait for the next tagged release. |
 
 ## Detailed checks
 
@@ -184,4 +187,4 @@ cat ~/.local/state/automations/<slug>/runs/<run-id>/sortie.json
 
 ---
 
-*Source of truth: `internal/cli/install.go`, `internal/registry/toml.go`, `internal/runner/runner.go`, `internal/runner/tick.go`, `internal/power/power.go`, `internal/notify/notify.go`, `internal/state/state.go`, `internal/tui/views.go`, `internal/agent/agent.go`.*
+*Source of truth: `internal/cli/install.go`, `internal/cli/upgrade.go`, `internal/cli/version.go`, `internal/registry/toml.go`, `internal/runner/runner.go`, `internal/runner/tick.go`, `internal/power/power.go`, `internal/notify/notify.go`, `internal/state/state.go`, `internal/tui/views.go`, `internal/agent/agent.go`.*

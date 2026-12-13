@@ -1,6 +1,6 @@
 ---
 title: Install
-description: Install the automation binary, generate and load the launchd minute clock, or unload it.
+description: Install the automation binary, generate and load the launchd minute clock, unload it, or update the binary.
 sidebar:
   order: 2
 ---
@@ -70,8 +70,32 @@ This runs `launchctl bootout gui/<uid>/io.github.joyearnaud.automations`:
 
 `automation uninstall` only unloads the `launchd` job. It keeps the plist file, your TOML registry (`~/.config/automations/`), and all run state and reports (`~/.local/state/automations/`) intact.
 
+## 5. Update
+
+```bash
+automation upgrade
+```
+
+`automation upgrade` installs the latest published release over the running binary and relaunches the clock:
+
+1. It asks the `go` tool which version `@latest` resolves to (`go list -m -json github.com/joyearnaud/automations@latest`). Without a `go` tool on `PATH`, or without access to the Go module proxy, it exits `1` with `go introuvable dans le PATH (...)` *(go not found on `PATH`)* or `dernière version introuvable (...)` *(latest version not found)*.
+2. When the running build is that version — build metadata such as `+dirty` does not count — it prints `automation déjà à jour (<version>)` *(already up to date)* and exits `0` without installing. A build newer than the latest release — one made from a checkout after the last tag — is kept as well: `automation <version> est plus récente que la dernière version publiée (<latest>) : mise à jour ignorée` *(newer than the latest published version: update ignored)*.
+3. Otherwise it runs `go install github.com/joyearnaud/automations/cmd/automation@<latest>`, at the version it just read, and prints `automation mise à jour : <old> → <new>` *(updated)*. A refused install exits `1` with `mise à jour impossible (...)` *(update impossible)*.
+4. When the binary you ran is not the file `go install` just wrote (where `go env GOBIN`, or the first `GOPATH` entry's `bin` folder, points), it warns on stderr: `attention : « <path> » n'est pas le binaire remplacé (« <path> ») : vérifie le PATH et ProgramArguments[0] du plist` *(warning: not the replaced binary — check `PATH` and the plist's `ProgramArguments[0]`)*.
+5. It relaunches the clock with `launchctl kickstart -k`, so the new binary ticks right away: `horloge relancée` *(clock relaunched)*. An agent that is not loaded stays that way: `horloge non chargée : rien à relancer` *(clock not loaded: nothing to relaunch)*. A refusal exits `1` with `relance de l'horloge refusée par launchctl (...)` *(relaunch refused by launchctl)*.
+
+The plist is never rewritten: `ProgramArguments[0]` keeps pointing at the same path, where `go install` put the new binary. The trade-offs behind this flow are recorded in [Updating through go install at the latest tag](/automations/decisions/go-install-upgrade/).
+
+```bash
+automation version
+```
+
+`automation version` prints the version that runs — `v0.1.3` for a release, the pseudo-version of a build from a checkout (`v0.1.3-0.2026…`, `+dirty` when the tree had uncommitted changes), or `développement (<commit>)` *(development)* for a build Go stamped no version into. It is the first thing to check when a changelog announces a feature the binary does not seem to have.
+
+Without the command, the two steps are `go install github.com/joyearnaud/automations/cmd/automation@latest` (the next tick, within a minute, runs the new binary) followed by `automation install`, which kickstarts the already-loaded agent.
+
 Next: [Create your first automation](/automations/get-started/first-automation/).
 
 ---
 
-*Source of truth: `internal/cli/install.go`, `examples/launchd/io.github.joyearnaud.automations.plist`, `README.md`.*
+*Source of truth: `internal/cli/install.go`, `internal/cli/upgrade.go`, `internal/cli/version.go`, `examples/launchd/io.github.joyearnaud.automations.plist`, `README.md`.*

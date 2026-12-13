@@ -3,6 +3,18 @@ title: Changelog
 description: Release history for automation.
 ---
 
+## v0.1.3
+
+### Features
+
+- New `caffeinate` option (default `true`): every run holds `/usr/bin/caffeinate -i -s -w <pid>` until it finishes, so the Mac stays awake on AC power and while a MacBook is open. A scheduled launch is deferred while the lid is closed on battery — where macOS lets no non-root process prevent sleep — so `grace_minutes` runs it at the next wake. The form, the `ctrl+h` help and the detail pane expose it as `caffeinate` (`oui` / `non`).
+- `automation version` prints the version the Go toolchain stamped into the binary: `v0.1.3` for a release, the pseudo-version (commit) of a build from a checkout.
+- `automation upgrade` installs the latest published release with `go install` and relaunches the clock. It installs nothing when the running build is that release or newer (`automation déjà à jour`, or `mise à jour ignorée`), and warns when the file it replaced is not the binary that runs.
+
+### Fixes
+
+- A warning the runner logs (for example `caffeinate` failing to start) no longer reaches the terminal over the interface's alternate screen; it still goes to `journal.log`.
+
 ## v0.1.2
 
 ### Features

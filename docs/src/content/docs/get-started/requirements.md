@@ -12,7 +12,7 @@ sidebar:
 ## Platform and toolchain
 
 - **macOS** — the scheduler relies on `launchd` (`launchctl`) to tick once a minute, scheduled-run notifications use `/usr/bin/osascript`, sleep prevention uses `/usr/bin/caffeinate`, and closed-lid battery detection uses `/usr/bin/pmset` and `/usr/sbin/ioreg` (all built into macOS, no extra installation required).
-- **Go `1.27.1` or later** — required to install the binary with `go install` (matching the `go 1.27.1` directive in `go.mod`).
+- **Go `1.27.1` or later** — required to install the binary with `go install` (matching the `go 1.27.1` directive in `go.mod`) and to update it with `automation upgrade`, which runs that command.
 
 ## Power and sleep obligations on macOS
 
