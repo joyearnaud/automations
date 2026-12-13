@@ -46,10 +46,10 @@ func TestNotify_postsOneNotificationAndExplains(t *testing.T) {
 	if !strings.HasPrefix(out.String(), "notification de test envoyée\n") {
 		t.Errorf("stdout must open on the confirmation:\n%s", out.String())
 	}
-	// The two silencings and their two fixes, each named.
+	// The two silencings and their two fixes, each named, and what a click opens.
 	for _, want := range []string{
 		"Centre de notifications", "concentration", "Concentration",
-		"Éditeur de script", "display notification \"Bonjour\"", "Notifications", "Alertes",
+		"Éditeur de script", "display notification \"Bonjour\"", "Notifications", "Alertes", "« Afficher »",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("stdout lacks %q:\n%s", want, out.String())

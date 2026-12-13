@@ -14,7 +14,9 @@ import (
 // silencings — a Focus mode, an app never allowed to notify — out of every
 // log automation writes. The first one is told apart in Notification Center:
 // a muted notification sits in its history, an unauthorized one never
-// reaches it.
+// reaches it. The closing paragraph says what a click opens: the banner is
+// attributed to Script Editor, so the click launches that app on its
+// opening panel.
 const notifyHelpText = `Si la bannière n'apparaît pas, ouvrez le Centre de notifications
 (cliquez sur l'heure dans la barre des menus) :
   • elle y est, sans bannière ni son : un mode de concentration la met en
@@ -27,7 +29,10 @@ const notifyHelpText = `Si la bannière n'apparaît pas, ouvrez le Centre de not
     script, puis autorisez « Éditeur de script » dans Réglages Système →
     Notifications.
 Pour que la bannière reste à l'écran, choisissez « Alertes » pour « Éditeur
-de script » dans Réglages Système → Notifications.`
+de script » dans Réglages Système → Notifications.
+Si vous cliquez sur la bannière ou sur « Afficher », macOS ouvre « Éditeur de
+script », l'application à laquelle il attribue la notification, sur sa
+fenêtre d'ouverture : il n'y a rien à y choisir, fermez-la.`
 
 // testNotification is the banner notify posts: the shape of the end
 // notification of a scheduled run, so what the user sees is what the runs
