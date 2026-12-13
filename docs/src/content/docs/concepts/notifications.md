@@ -88,6 +88,8 @@ Because banners are posted by `/usr/bin/osascript`, macOS attributes them to **S
 3. Choose **Alerts** *(Alertes)* instead of **Banners** if you want notifications to stay on screen until dismissed.
 4. Open **System Settings → Focus** *(Concentration)*: every mode you keep on must list **Script Editor** among its allowed apps.
 
+Clicking a banner — or its **Show** *(Afficher)* button — brings **Script Editor** to the front, and launches it on its file-opening panel when it is not running: nothing is to be picked there, close the panel. To read a run, open `automation` or run `automation report <slug>`.
+
 ---
 
 *Source of truth: `internal/notify/notify.go`, `internal/runner/notify.go`, `internal/runner/runner.go`, `internal/runner/tick.go`, `internal/cli/notify.go`.*

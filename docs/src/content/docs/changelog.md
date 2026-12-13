@@ -3,6 +3,12 @@ title: Changelog
 description: Release history for automation.
 ---
 
+## v0.1.5
+
+### Fixes
+
+- `automation notify` says what a click opens: macOS attributes its banner to **Script Editor**, so clicking the banner — or its **Show** *(Afficher)* button — launches that app on its file-opening panel, where nothing is to be picked. The notifications page, the troubleshooting guide and the `osascript` decision record say so too.
+
 ## v0.1.4
 
 ### Features
