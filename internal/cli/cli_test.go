@@ -134,20 +134,33 @@ func TestRun_usage(t *testing.T) {
 	for _, args := range [][]string{
 		{"help"}, {"list", "trop"}, {"run"}, {"run", "a", "b"}, {"runs"},
 		{"report"}, {"report", "a", "b", "c"}, {"enable"}, {"disable", "a", "b"},
-		{"install", "x"}, {"uninstall", "x"},
+		{"install", "x"}, {"uninstall", "x"}, {"upgrade", "x"}, {"version", "x"},
 	} {
 		errb.Reset()
 		if code := cli.Run(args, &out, &errb); code != 2 || !strings.Contains(errb.String(), "Usage") {
 			t.Errorf("%v: exit = %d, stderr = %q", args, code, errb.String())
 		}
 	}
-	for _, name := range []string{"list", "run", "runs", "report", "enable", "disable", "install", "uninstall", "execute", "tick"} {
+	for _, name := range []string{"list", "run", "runs", "report", "enable", "disable", "install", "uninstall", "upgrade", "version", "execute", "tick"} {
 		if !strings.Contains(errb.String(), "\n  "+name+" ") {
 			t.Errorf("usage does not list %q:\n%s", name, errb.String())
 		}
 	}
 	if out.Len() != 0 {
 		t.Errorf("usage wrote on stdout: %q", out.String())
+	}
+}
+
+// TestRun_version: the subcommand prints one line naming the version of the
+// binary that runs it, whatever go test stamped into the test binary, and
+// writes nothing on stderr.
+func TestRun_version(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := cli.Run([]string{"version"}, &out, &errb); code != 0 || errb.Len() != 0 {
+		t.Fatalf("version = %d, stderr = %q", code, errb.String())
+	}
+	if line := out.String(); !strings.HasPrefix(line, "automation ") || strings.Count(line, "\n") != 1 || !strings.HasSuffix(line, "\n") {
+		t.Errorf("version output = %q, want one line \"automation <version>\"", line)
 	}
 }
 
