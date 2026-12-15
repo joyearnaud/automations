@@ -28,7 +28,7 @@ Every run stores a language-neutral `status` code and `trigger` code in `meta.js
 | Never run *(no runs yet)* | `∅` | `jamais exécutée` *(TUI detail)* | never run | `241` (dimmed) | `internal/cli/list.go`, `internal/tui/views.go`, `internal/tui/color.go` |
 | Unknown status *(unrecognized code)* | `?` | *(raw status string as-is)* | unknown | `241` (dimmed) | `state.Glyph`, `state.StatusLabel`, `tui.StatusColor` |
 
-In the TUI list pane (`internal/tui/views.go`), an enabled automation also displays a filled bullet `●`, in the same color as its latest run's glyph: `tui.RunColor` (`internal/tui/color.go`) gives both the color of the run's **verdict** when the run is `completed` and its report opens with a sign (green for `🟢`, yellow for `🟡`/`⚠️`, red for `🔴`), otherwise `StatusColor` (`241` when never run). A run that is not `completed` keeps its status color whatever its report says. The glyph of `dernière :` in the detail pane, the glyphs of the history and the `DERNIER` glyph of `automation list` follow the same rule; `automation runs` prints its glyphs uncolored. A disabled automation displays a dimmed hollow bullet `○` (`241`).
+In the TUI list pane (`internal/tui/views.go`), an enabled automation displays a filled bullet `●` and a disabled one a dimmed hollow `○` (`241`): the bullet says whether the automation runs and never takes the color of a run. The row ends with the mark of the latest run (`tui.RunMark`, `internal/tui/color.go`): `🟢`, `🟡` or `🔴` when the run is `completed` and its report opens with that sign, otherwise `state.Glyph` (`✓` for a `completed` run whose report opens with `⚠️` or no sign, `∅` when never run). `tui.RunColor` colors that mark with the color of the run's **verdict** when the run is `completed` and its report opens with a sign (green for `🟢`, yellow for `🟡`/`⚠️`, red for `🔴`), otherwise with `StatusColor` (`241` when never run); a run that is not `completed` keeps its status color whatever its report says. The glyph of `dernière :` in the detail pane, the glyphs of the history and the `DERNIER` cell of `automation list` (the same mark) follow the same rule; `automation runs` prints its glyphs uncolored.
 
 ## Triggers
 
@@ -41,7 +41,7 @@ In the TUI list pane (`internal/tui/views.go`), an enabled automation also displ
 
 ## Verdict line signs
 
-`state.Verdict` (`internal/state/state.go`) is the verdict of a report: its first non-empty trimmed line. The TUI detail pane (`verdict : ...`), the end-of-run macOS notification (its message), and the color of a `completed` run's marks all take it from there. `verdictStyle` (`internal/tui/color.go`) renders the TUI verdict line bold, colored when the line starts with one of three signs; `tui.RunColor` gives the run's bullet and glyph the color of the same sign:
+`state.Verdict` (`internal/state/state.go`) is the verdict of a report: its first non-empty trimmed line. The TUI detail pane (`verdict : ...`), the end-of-run macOS notification (its message), and the mark and color of a `completed` run all take it from there. `verdictStyle` (`internal/tui/color.go`) renders the TUI verdict line bold, colored when the line starts with one of three signs; `tui.RunMark` puts the sign itself at the end of the run's row, and `tui.RunColor` gives the run's marks the color of the same sign:
 
 | Opening sign | ANSI 256 | Color | Typical meaning |
 |---|---|---|---|

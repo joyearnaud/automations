@@ -13,7 +13,7 @@ Running `automation` with no arguments opens a full-screen Bubble Tea interface 
 
 The main screen shows the automation list and the selected automation's detail pane, above a status line and two rows of key hints:
 
-- **At `≥ 100` columns**: panes sit **side by side** separated by a vertical border (`│`). The list pane takes between 30 and 48 columns (`min(max(max(width * 2/5, longestName + 26), 30), 48)`), and the detail pane takes the remaining width.
+- **At `≥ 100` columns**: panes sit **side by side** separated by a vertical border (`│`). The list pane takes between 30 and 49 columns (`min(max(max(width * 2/5, longestName + 27), 30), 49)`), and the detail pane takes the remaining width.
 - **Below `100` columns (`stackedFrom = 100`)**: panes are **stacked** without a vertical border, with the list pane on top (capped at `min(max(height / 3, 3), max(left - 2, 0))` lines) and the detail pane beneath a blank line.
 
 Inside the detail pane, metadata lines (agent, French schedule, timezone, `état`, `modèle`, `dossier`, `prochaine`, `pré-vérification`, `caffeinate` as `oui`/`non` — *yes / no*, `dernière`, and `verdict`) render first; whatever vertical budget remains (at least 3 lines) goes to the scrollable `rapport` preview of the latest run. Press `tab` / `shift+tab` to move focus into the detail report (`rapport · ↑↓ défiler · tab liste`, `esc` to return focus to the list), or use `pgup` / `pgdown` directly.
@@ -21,7 +21,7 @@ Inside the detail pane, metadata lines (agent, French schedule, timezone, `état
 <TuiFrame
   capture="list"
   title="automation — Main two-pane view (100×24)"
-  caption="Main view at 100×24: the list pane on the left shows enabled bullets, agent, compact schedule, and latest-run glyphs — the bullet and the glyph of Morning status report are yellow because its report opens with 🟡 although its run completed; the detail pane on the right shows Nightly backup metadata, the colored verdict line, and the scrollable report preview."
+  caption="Main view at 100×24: the list pane on the left shows the enabled bullets, agent, compact schedule, and the mark of each latest run — 🟢 for Nightly backup, 🟡 for Morning status report, whose report opens with that sign although its run completed; the detail pane on the right shows Nightly backup metadata, the colored verdict line, and the scrollable report preview."
 />
 
 > **Known `v0.1.0` limit — list pane does not scroll:** In `v0.1.0`, the list pane clips to its available height (`firstLines(m.listPane(), left)` beside the detail, or at most `height / 3` lines when stacked) and does not scroll past the visible rows. Pressing `↑` / `↓` still moves the selection through every automation (wrapping around) and updates the detail pane on the right; if your registry has more automations than fit in your terminal height, use a taller window or `automation list` in the shell to inspect all rows at once.
@@ -38,16 +38,14 @@ Two diagnostics can appear above the panes:
    - `tick.state` is unreadable or corrupted: `horloge arrêtée ? — <error>`
    - `tick.state`'s `last_tick_at` is older than **3 minutes** (`tickStaleAfter = 3 * time.Minute`): `horloge arrêtée ? — dernier passage : il y a <delay>` *(clock stopped? — last tick: `<delay>` ago)*.
 
-## Status bullets, glyphs, and verdict colors
+## Status bullets, marks, and verdict colors
 
-Each row in the list shows:
+Each row in the list carries two marks, one for each question a reader asks of it:
 
 - `▌` in magenta (`212`) on the selected row,
-- `●` filled when `enabled = true`, or `○` hollow dimmed (`241`) when disabled,
+- the **bullet**: `●` when the automation is enabled, `○` dimmed (`241`) when it is disabled — whether it runs, nothing else; it never takes the color of a run,
 - the automation's `name`, `agent`, compact schedule (`horaire`, `cron`, `HH:MM (j)` for weekdays, or `HH:MM`), and
-- the latest run's glyph (`∅` dimmed when never run).
-
-The bullet and the glyph share one color, `tui.RunColor` (`internal/tui/color.go`): the color of the run's verdict when the run `completed` and its report opens with a sign (`🟢` green, `🟡` or `⚠️` yellow, `🔴` red — see below), the status color otherwise. `automation list` colors its `DERNIER` glyph with the same function:
+- the **mark of the latest run**, at the end: `🟢`, `🟡` or `🔴` when the run `completed` and its report opens with that sign — what the report says, in its own color; otherwise the glyph of its status (`✓` for a `completed` run whose report opens with another sign or none, `∅` dimmed when never run), in `tui.RunColor`'s color (`internal/tui/color.go`): the verdict's color for a `completed` run with a signed report, the status color otherwise. `automation list` ends its `DERNIER` cell with the same mark (`tui.RunMark`):
 
 | Status code | Glyph | French label | English meaning | ANSI 256 color |
 |---|---|---|---|---|
@@ -63,11 +61,13 @@ The bullet and the glyph share one color, `tui.RunColor` (`internal/tui/color.go
 
 In the detail pane, the `verdict : ...` line is bold and colored by its opening sign: green (`10`) for `🟢`, yellow (`11`) for `🟡` or `⚠`/`⚠️`, red (`9`) for `🔴`, and bold default text otherwise.
 
-## The bullet and the glyph follow the verdict
+## The mark follows the verdict
 
-A run that exits `0` with a non-empty `rapport.md` is `completed`, so its glyph is a `✓` whatever the agent concluded; a report opening with `🟡 Nasj — correctifs de sécurité en attente` would then read as *all clear* in the list — a green bullet beside a green `✓` — against its own yellow verdict line in the detail pane. So the marks of a `completed` run take the color of its verdict's sign: yellow for `🟡`, red for `🔴`, green for `🟢`, a line without a sign, or a report that could not be read. The bullet and the glyph of the row, the glyph of `dernière :` in the detail pane, the glyph of that run in the history and the `DERNIER` glyph of `automation list` all read the same: a yellow report is a yellow run everywhere. The first non-empty line of the report (`state.Verdict`) is read for every automation's latest run at each reload, and for each run when the history opens.
+A run that exits `0` with a non-empty `rapport.md` is `completed`, so its status glyph is a `✓` whatever the agent concluded; a report opening with `🟡 Nasj — correctifs de sécurité en attente` would then read as *all clear* in the list, against its own yellow verdict line in the detail pane. So the mark of a `completed` run is the sign of its verdict, `🟢`, `🟡` or `🔴`, and takes that sign's color; the glyph of `dernière :` in the detail pane and the glyph of that run in the history keep the `✓` of the status, in the same color. A yellow report is a yellow run everywhere. The first non-empty line of the report (`state.Verdict`) is read for every automation's latest run at each reload, and for each run when the history opens.
 
-The rule stops at `completed`: a run that failed, timed out, or was interrupted keeps the color of its status whatever its partial report says — a timed-out run keeps its orange bullet and `⏱` beside a `🟢` first line. `automation runs` prints its glyphs uncolored.
+The rule stops at `completed`: a run that failed, timed out, or was interrupted keeps its glyph and the color of its status whatever its partial report says — a timed-out run shows an orange `⏱` beside a `🟢` first line. `automation runs` prints its glyphs uncolored.
+
+The mark is two columns wide (`🟢`, `🟡` and `🔴` are wide signs; a glyph one column wide is padded on its left), which is why the list pane reserves 25 columns around the name.
 
 ## History, full report, and in-flight runs
 
