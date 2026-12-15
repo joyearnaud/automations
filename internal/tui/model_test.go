@@ -800,7 +800,9 @@ func TestModel_runFollowsTheInterfaceContext(t *testing.T) {
 
 // The bullet of an enabled automation and the glyph of its latest run take
 // the colour of the status; a slug that never ran stays dimmed. lipgloss
-// writes palette entry 10, the green of a completed run, as the sequence 92.
+// writes palette entry 10, the green of a completed run, as the sequence
+// 92. (No report is read here; a completed run's verdict prevails over the
+// status: TestModel_bulletAndGlyphFollowTheVerdict.)
 func TestModel_bulletAndGlyphFollowStatusColor(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	defer lipgloss.SetColorProfile(prev)
@@ -814,6 +816,55 @@ func TestModel_bulletAndGlyphFollowStatusColor(t *testing.T) {
 	m2 := newModelWith(twoAutomations(), none(), tickFresh(), false)
 	if v := m2.View(); strings.Contains(v, "\x1b[92m●") || !strings.Contains(v, "\x1b[38;5;241m●") {
 		t.Errorf("a never-run automation must keep a dimmed bullet:\n%s", v)
+	}
+}
+
+// rowLine is the line of view, a rendered list view, that carries the row
+// of the automation named name: "" without it.
+func rowLine(view, name string) string {
+	for _, line := range strings.Split(view, "\n") {
+		if strings.Contains(line, name) && (strings.Contains(line, "●") || strings.Contains(line, "○")) {
+			return line
+		}
+	}
+	return ""
+}
+
+// The bullet and the glyph of a completed run take the colour of the sign
+// its verdict opens with — yellow for 🟡, red for 🔴, green for 🟢 or no
+// sign — so that the row reads as what the report says; a run that did not
+// complete keeps the colour of its status whatever its report says. The
+// verdict is read for every row, not the selected one alone (inventory
+// stays selected here). lipgloss writes palette entries 9–11 as the
+// sequences 91–93.
+func TestModel_bulletAndGlyphFollowTheVerdict(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(prev)
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	timedOut := backupRun()
+	timedOut.Status, timedOut.Error = state.StatusTimeout, "plafond de 60 min atteint"
+	for _, tc := range []struct {
+		name          string
+		run           state.RunMeta
+		report        string
+		reportErr     error
+		bullet, glyph string
+	}{
+		{"🟡 verdict", backupRun(), "🟡 Sauvegarde — réparée\nDossiers : 17/18", nil, "\x1b[93m●", "\x1b[93m✓"},
+		{"🔴 verdict", backupRun(), "🔴 Sauvegarde — en panne\nDossiers : 0/18", nil, "\x1b[91m●", "\x1b[91m✓"},
+		{"🟢 verdict", backupRun(), "🟢 Sauvegarde — faite\nDossiers : 18/18", nil, "\x1b[92m●", "\x1b[92m✓"},
+		{"no sign", backupRun(), "Sauvegarde — faite\nDossiers : 18/18", nil, "\x1b[92m●", "\x1b[92m✓"},
+		{"unreadable report", backupRun(), "", errors.New("rapport.md : permission refusée"), "\x1b[92m●", "\x1b[92m✓"},
+		{"timed out with a 🟢 verdict", timedOut, "🟢 Sauvegarde — faite\n", nil, "\x1b[38;5;214m●", "\x1b[38;5;214m⏱"},
+	} {
+		m := newModelWith(twoAutomations(), none(), tickFresh(), false)
+		m.act = &fakeActions{runs: map[string][]state.RunMeta{"backup": {tc.run}}, reports: map[string]string{"backup/20261203T090005": tc.report}, reportErr: tc.reportErr}
+		m.reload()
+		row := rowLine(m.View(), "Sauvegarde de documents")
+		before, _, _ := strings.Cut(row, "Sauvegarde de documents")
+		if !strings.HasSuffix(strings.TrimRight(before, " "), tc.bullet+"\x1b[0m") || !strings.Contains(row, tc.glyph+"\x1b[0m") {
+			t.Errorf("%s: the row lacks its %s bullet or its %s glyph:\n%s", tc.name, tc.bullet, tc.glyph, row)
+		}
 	}
 }
 
@@ -862,6 +913,28 @@ func TestModel_historyGlyphsFollowStatusColor(t *testing.T) {
 	}
 }
 
+// In the history, a completed run's glyph takes the colour of its verdict
+// as in the list, each run of its own; a run that did not complete keeps
+// the colour of its status whatever its report says.
+func TestModel_historyGlyphsFollowTheVerdict(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(prev)
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	m := newModelWith(twoAutomations(), none(), tickFresh(), false)
+	m.act = &fakeActions{
+		runs:    map[string][]state.RunMeta{"backup": backupRuns(3)},
+		reports: map[string]string{"backup/20261203T090005": "🟡 Sauvegarde — réparée\n", "backup/20261201T090005": "🟢 faite\n"},
+	}
+	m.Update(key(tea.KeyDown))
+	m.Update(press('h'))
+	v := m.View()
+	for _, want := range []string{"\x1b[93m✓\x1b[0m \x1b[38;5;212mréussie", "\x1b[91m✗\x1b[0m échec"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("history lacks %q:\n%s", want, v)
+		}
+	}
+}
+
 // The detail shows the first non-empty line of the latest report, in bold,
 // under "verdict :"; the lines that stand in for a missing or unreadable
 // report are not a verdict.
@@ -899,23 +972,25 @@ func TestModel_noVerdictWithoutAReport(t *testing.T) {
 }
 
 // The verdict takes the colour of its first sign: green for 🟢, yellow for
-// 🟡 or ⚠️, red for 🔴; without one it is bold only.
+// 🟡 or ⚠️, red for 🔴; without one it is bold only. The glyph of "dernière"
+// takes the same colour, the run's.
 func TestModel_verdictTakesTheColourOfItsSign(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	defer lipgloss.SetColorProfile(prev)
 	lipgloss.SetColorProfile(termenv.ANSI256)
-	for _, tc := range []struct{ report, want string }{
-		{"🟢 Sauvegarde — aujourd'hui, 9 h", "\x1b[1;92mverdict : 🟢 Sauvegarde"},
-		{"🟡 Sauvegarde — réparé", "\x1b[1;93mverdict : 🟡 Sauvegarde"},
-		{"⚠️ Sauvegarde — partiel", "\x1b[1;93mverdict : ⚠\ufe0f Sauvegarde"},
-		{"🔴 Sauvegarde — en panne", "\x1b[1;91mverdict : 🔴 Sauvegarde"},
-		{"tout va bien", "\x1b[1mverdict : tout va bien"},
+	for _, tc := range []struct{ report, want, glyph string }{
+		{"🟢 Sauvegarde — aujourd'hui, 9 h", "\x1b[1;92mverdict : 🟢 Sauvegarde", "dernière : \x1b[92m✓"},
+		{"🟡 Sauvegarde — réparé", "\x1b[1;93mverdict : 🟡 Sauvegarde", "dernière : \x1b[93m✓"},
+		{"⚠️ Sauvegarde — partiel", "\x1b[1;93mverdict : ⚠\ufe0f Sauvegarde", "dernière : \x1b[93m✓"},
+		{"🔴 Sauvegarde — en panne", "\x1b[1;91mverdict : 🔴 Sauvegarde", "dernière : \x1b[91m✓"},
+		{"tout va bien", "\x1b[1mverdict : tout va bien", "dernière : \x1b[92m✓"},
 	} {
 		m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false)
 		m.act = &fakeActions{reports: map[string]string{"backup/20261203T090005": tc.report + "\nDossiers : 18/18 copiés"}}
 		m.Update(key(tea.KeyDown))
-		if v := m.View(); !strings.Contains(v, tc.want) {
-			t.Errorf("verdict of %q lacks %q:\n%s", tc.report, tc.want, v)
+		v := m.View()
+		if !strings.Contains(v, tc.want) || !strings.Contains(v, tc.glyph) {
+			t.Errorf("verdict of %q lacks %q or %q:\n%s", tc.report, tc.want, tc.glyph, v)
 		}
 	}
 }

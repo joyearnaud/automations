@@ -191,18 +191,20 @@ func (m *model) listPane() string {
 }
 
 // row renders one automation on one line: the cursor, the bullet (full and
-// in the colour of the latest run when enabled, hollow and dimmed when
-// not), the name, the agent, the schedule column and the mark of the latest
-// run in its colour.
+// in RunColor — the colour of the latest run's verdict when it completed
+// with a signed one, else of its status — when enabled, hollow and dimmed
+// when not), the name, the agent, the schedule column and the mark of the
+// latest run, in the same colour as the bullet.
 func (m *model) row(i int, a registry.Automation, inner int) string {
 	run, hasRun := m.latest[a.Slug]
 	status := "" // of the latest run; a slug that never ran has none
 	if hasRun {
 		status = run.Status
 	}
+	verdict := m.verdicts[a.Slug] // of the latest run's report, for the bullet and the mark
 	bullet := subtleStyle.Render("○")
 	if a.Enabled {
-		bullet = bulletStyle(status).Render("●")
+		bullet = bulletStyle(status, verdict).Render("●")
 	}
 	glyph := "∅"
 	if hasRun {
@@ -216,7 +218,7 @@ func (m *model) row(i int, a registry.Automation, inner int) string {
 	// cells and the mark; the name takes the rest. Under 30 inner columns
 	// the name keeps eight and the row is cut, rather than wrapped over two
 	// lines.
-	return truncate(plain(marker)+bullet+plain(" "+cell(a.Name, max(inner-22, 8))+cell(a.Agent, 8)+cell(scheduleColumn(a), 10))+glyphStyle(status).Render(glyph), inner) + "\n"
+	return truncate(plain(marker)+bullet+plain(" "+cell(a.Name, max(inner-22, 8))+cell(a.Agent, 8)+cell(scheduleColumn(a), 10))+glyphStyle(status, verdict).Render(glyph), inner) + "\n"
 }
 
 // unstyled is the styler of the plain cells of a line that is not selected.
@@ -305,8 +307,9 @@ func (m *model) detailLines(w int) string {
 		b.WriteString("pré-vérification : " + precheckLabel(a.Precheck) + "\n")
 		b.WriteString("caffeinate : " + boolLabel(a.Caffeinate) + "\n")
 		if hasRun {
-			b.WriteString("dernière : " + glyphStyle(run.Status).Render(state.Glyph(run.Status)) + " " + statusLabel(run.Status) + " · " + runFacts(run, loc) + "\n")
-			if verdict := m.verdict(); verdict != "" {
+			verdict := m.verdict()
+			b.WriteString("dernière : " + glyphStyle(run.Status, verdict).Render(state.Glyph(run.Status)) + " " + statusLabel(run.Status) + " · " + runFacts(run, loc) + "\n")
+			if verdict != "" {
 				b.WriteString(verdictStyle(verdict).Render("verdict : "+renderMarkdown(verdict, 0)) + "\n")
 			}
 		} else {
@@ -316,25 +319,22 @@ func (m *model) detailLines(w int) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-// verdict is the first non-empty line of the report in the detail pane, the
-// one shown under "verdict :": "" without a report, and the sentence that
-// stands in for a missing or unreadable one is not a verdict.
+// verdict is the verdict of the report in the detail pane, the line shown
+// under "verdict :" (state.Verdict of the report): "" without a report, and
+// the sentence that stands in for a missing or unreadable one is not a
+// verdict.
 func (m *model) verdict() string {
 	run, hasRun := m.latest[m.selected().Slug]
 	if !hasRun || m.detailText == noReportLine(run.Status) || strings.HasPrefix(m.detailText, unreadableReport) {
 		return ""
 	}
-	for _, line := range strings.Split(m.detailText, "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			return line
-		}
-	}
-	return ""
+	return state.Verdict([]byte(m.detailText))
 }
 
 // viewHistory lists the selected automation's runs, newest first, the
-// selected one marked: id, status, trigger, duration, each status glyph in
-// the colour of its status.
+// selected one marked: id, status, trigger, duration, each glyph in the
+// colour RunColor gives its run — that of its verdict when it completed
+// with a signed one (m.runVerdicts), else of its status.
 func viewHistory(m *model) string {
 	var b strings.Builder
 	b.WriteString(titleStyle.Render(rule("Historique — "+m.selected().Name, max(m.width-2, 20))) + "\n")
@@ -347,7 +347,7 @@ func viewHistory(m *model) string {
 		if i == m.hcursor {
 			cursor, plain = "› ", highlight
 		}
-		text := historyRow(run.ID, glyphStyle(run.Status).Render(state.Glyph(run.Status)), statusLabel(run.Status), triggerLabel(run.Trigger), runDelay(run), plain)
+		text := historyRow(run.ID, glyphStyle(run.Status, m.runVerdicts[run.ID]).Render(state.Glyph(run.Status)), statusLabel(run.Status), triggerLabel(run.Trigger), runDelay(run), plain)
 		b.WriteString(plain(cursor) + text + "\n")
 	}
 	b.WriteString("\n")

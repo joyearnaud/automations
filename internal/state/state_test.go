@@ -267,3 +267,20 @@ func TestStatusLabel(t *testing.T) {
 		}
 	}
 }
+
+// Verdict is the first non-empty line of the report, trimmed — the one
+// table for the detail pane, the notification and the list's bullet; blank
+// lines are skipped, and a blank report has none.
+func TestVerdict(t *testing.T) {
+	for _, tc := range []struct{ report, want string }{
+		{"🟡 Nasj — dégradé\n– Conteneurs : 18/18 en marche\n", "🟡 Nasj — dégradé"},
+		{"\n   \n  🟢 fait  \nsuite\n", "🟢 fait"},
+		{"tout va bien", "tout va bien"},
+		{"", ""},
+		{"\n \n", ""},
+	} {
+		if got := state.Verdict([]byte(tc.report)); got != tc.want {
+			t.Errorf("Verdict(%q) = %q, want %q", tc.report, got, tc.want)
+		}
+	}
+}

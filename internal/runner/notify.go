@@ -3,7 +3,6 @@ package runner
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/joyearnaud/automations/internal/notify"
@@ -53,15 +52,15 @@ func startedNotification(a registry.Automation, m state.RunMeta) notify.Notifica
 }
 
 // finishedNotification says how the run ended: the status and, when the run
-// lasted, how long; then the verdict of the report — its first non-empty
-// line — or, without one, the reason, and both for a partial report.
+// lasted, how long; then the verdict of the report (state.Verdict: its first
+// non-empty line) or, without one, the reason, and both for a partial report.
 func finishedNotification(a registry.Automation, m state.RunMeta, report []byte) notify.Notification {
 	subtitle := state.Glyph(m.Status) + " " + state.StatusLabel(m.Status)
 	if m.DurationSeconds > 0 {
 		subtitle += " · " + Delay(time.Duration(m.DurationSeconds)*time.Second)
 	}
 	msg := m.Error
-	if line := firstLine(report); line != "" {
+	if line := state.Verdict(report); line != "" {
 		msg = line
 		if m.Error != "" {
 			msg += " — " + m.Error
@@ -101,15 +100,4 @@ func agentLabel(a registry.Automation) string {
 		label += " (" + a.Model + ")"
 	}
 	return label
-}
-
-// firstLine is the first non-empty line of the report, trimmed; "" when
-// there is none.
-func firstLine(report []byte) string {
-	for _, line := range strings.Split(string(report), "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			return line
-		}
-	}
-	return ""
 }

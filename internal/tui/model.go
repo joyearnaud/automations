@@ -88,6 +88,7 @@ type model struct {
 
 	items    []registry.Automation
 	latest   map[string]state.RunMeta // by slug; absent when the slug never ran
+	verdicts map[string]string        // by slug; the verdict of the latest run's report, for the colour of its row; "" without a readable one
 	next     map[string]time.Time     // by slug; zero without a state file
 	tick     TickInfo
 	warnings []error // state files the last reload could not read
@@ -97,6 +98,8 @@ type model struct {
 
 	runs    []state.RunMeta // the history of the selected automation
 	hcursor int             // the selected run of runs
+
+	runVerdicts map[string]string // by run ID; the verdict of each run of runs, for the colour of its glyph in the history
 
 	report     viewport.Model
 	reportHead string   // the title line of the report view
@@ -141,6 +144,7 @@ func newModelWith(items []registry.Automation, latest state.RunMeta, tick TickIn
 		ctx:            context.Background(),
 		items:          items,
 		latest:         map[string]state.RunMeta{},
+		verdicts:       map[string]string{},
 		next:           map[string]time.Time{},
 		tick:           tick,
 		width:          defaultWidth,
@@ -158,9 +162,9 @@ func newModelWith(items []registry.Automation, latest state.RunMeta, tick TickIn
 }
 
 // reload refreshes everything the views show, after every action: the
-// automations, their latest run and next slot, and the daemon's tick. The
-// registry's error reaches the user through Actions.Warning; a state file
-// that cannot be read becomes a warning line.
+// automations, their latest run, its verdict and their next slot, and the
+// daemon's tick. The registry's error reaches the user through
+// Actions.Warning; a state file that cannot be read becomes a warning line.
 func (m *model) reload() {
 	items, _ := m.act.Items()
 	m.items = items
@@ -168,6 +172,7 @@ func (m *model) reload() {
 		m.cursor = max(len(m.items)-1, 0)
 	}
 	latest, next := map[string]state.RunMeta{}, map[string]time.Time{}
+	verdicts := map[string]string{}
 	var warnings []error
 	for _, a := range m.items {
 		runs, err := m.act.Runs(a.Slug)
@@ -175,6 +180,7 @@ func (m *model) reload() {
 			warnings = append(warnings, err)
 		} else if len(runs) > 0 {
 			latest[a.Slug] = runs[0]
+			verdicts[a.Slug] = m.reportVerdict(a.Slug, runs[0])
 		}
 		at, err := m.act.NextAt(a.Slug)
 		if err != nil {
@@ -186,6 +192,7 @@ func (m *model) reload() {
 	ts, err := m.act.TickState()
 	m.tick = TickInfo{LastTickAt: ts.LastTickAt, Err: err}
 	m.latest, m.next, m.warnings = latest, next, warnings
+	m.verdicts = verdicts
 	m.loadDetail()
 	// The layout follows the items as well as the size: the list is as wide
 	// as the longest name, so the detail's edge may have moved.
@@ -205,6 +212,19 @@ func (m *model) resize() {
 	if m.form != nil {
 		m.form.width, m.form.height = m.width, m.height
 	}
+}
+
+// reportVerdict is the verdict of the report of run, a run of slug
+// (state.Verdict of it), read where a run's colour is wanted without its
+// report on screen: the rows of the list at each reload, the lines of the
+// history when it opens. "" when the report is missing or cannot be read —
+// the detail pane says why.
+func (m *model) reportVerdict(slug string, run state.RunMeta) string {
+	text, err := m.act.Report(slug, run.ID)
+	if err != nil {
+		return ""
+	}
+	return state.Verdict([]byte(text))
 }
 
 // loadDetail puts the latest run's report of the selected automation in the
@@ -563,7 +583,8 @@ func (m *model) toggle() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// openHistory shows the selected automation's runs, the newest selected.
+// openHistory shows the selected automation's runs, the newest selected; the
+// verdict of each run's report is read for the colour of its glyph.
 func (m *model) openHistory() (tea.Model, tea.Cmd) {
 	slug := m.selected().Slug
 	if slug == "" {
@@ -573,7 +594,11 @@ func (m *model) openHistory() (tea.Model, tea.Cmd) {
 	if err != nil {
 		return m, func() tea.Msg { return actionErrMsg{err} }
 	}
-	m.runs, m.hcursor, m.mode = runs, 0, modeHistory
+	verdicts := map[string]string{}
+	for _, run := range runs {
+		verdicts[run.ID] = m.reportVerdict(slug, run)
+	}
+	m.runs, m.runVerdicts, m.hcursor, m.mode = runs, verdicts, 0, modeHistory
 	return m, nil
 }
 

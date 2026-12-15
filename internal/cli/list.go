@@ -17,10 +17,10 @@ import (
 // list prints the registry as a table, one line per automation and cells
 // joined by two spaces: slug, name, agent, canonical schedule, enabled, the
 // next slot in the file's timezone (— without a state) and the latest run's
-// mark and start (∅ without a run), the mark in the colour of its status on
-// a terminal. A broken registry file leaves the other automations listed
-// and is named on stderr, exit 1; an unreadable registry or state prints no
-// table.
+// mark and start (∅ without a run), the mark in tui.RunColor's colour for
+// the run on a terminal. A broken registry file leaves the other
+// automations listed and is named on stderr, exit 1; an unreadable registry
+// or state prints no table.
 func list(stdout, stderr io.Writer) int {
 	e, err := prodEnv()
 	if err != nil {
@@ -94,8 +94,9 @@ func nextSlot(sd state.Dir, slug string, loc *time.Location) (string, error) {
 }
 
 // lastRun renders the slug's latest run as "✓ 03/12 09:00" in loc, or ∅
-// without a run; with color, the glyph, or the ∅, takes the colour of the
-// status.
+// without a run; with color, the glyph, or the ∅, takes tui.RunColor's
+// colour for the run: that of its verdict when it completed with a signed
+// one, else of its status — as the interface colours the same run's row.
 func lastRun(sd state.Dir, slug string, loc *time.Location, color bool) (string, error) {
 	m, ok, err := sd.LatestRun(slug)
 	if err != nil {
@@ -107,9 +108,23 @@ func lastRun(sd state.Dir, slug string, loc *time.Location, color bool) (string,
 		facts = " " + m.StartedAt.In(loc).Format(clockLayout)
 	}
 	if color {
-		glyph = lipgloss.NewStyle().Foreground(tui.StatusColor(m.Status)).Render(glyph)
+		verdict := ""
+		if ok {
+			verdict = runVerdict(sd, slug, m)
+		}
+		glyph = lipgloss.NewStyle().Foreground(tui.RunColor(m.Status, verdict)).Render(glyph)
 	}
 	return glyph + facts, nil
+}
+
+// runVerdict is the verdict of the report of m, a run of slug; "" when the
+// report cannot be read.
+func runVerdict(sd state.Dir, slug string, m state.RunMeta) string {
+	data, err := sd.ReadReport(slug, m.ID)
+	if err != nil {
+		return ""
+	}
+	return state.Verdict(data)
 }
 
 // ouiNon renders a flag for the ACTIVÉE column.

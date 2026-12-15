@@ -20,10 +20,9 @@ const (
 	colorDimmed = "241" // never run, unknown
 )
 
-// StatusColor is the colour of a run status, the only table of them: the
-// interface and `automation list` both colour their glyphs with it, so a
-// status reads the same everywhere. No run (""), like an unknown status, is
-// dimmed.
+// StatusColor is the colour of a run status, the only table of them; no
+// run (""), like an unknown status, is dimmed. RunColor picks from it for
+// the marks of a run unless the verdict of a completed one says otherwise.
 func StatusColor(status string) lipgloss.Color {
 	switch status {
 	case state.StatusCompleted:
@@ -42,29 +41,55 @@ func StatusColor(status string) lipgloss.Color {
 	return lipgloss.Color(colorDimmed)
 }
 
-// bulletStyle colours the bullet of an enabled automation with the status
-// of its latest run.
-func bulletStyle(status string) lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(StatusColor(status))
+// RunColor is the colour of the marks of a run — the bullet and the glyph
+// of its row in the list, the glyph of the detail pane and of the history,
+// the glyph of `automation list` — so that a run reads the same everywhere:
+// the colour of the sign its verdict opens with when it completed (🟢
+// green, 🟡 or ⚠️ yellow, 🔴 red), what its report says; the status colour
+// otherwise. A run that failed, timed out or was interrupted keeps its own
+// colour whatever its partial report says, and a completed one without a
+// signed verdict — or whose report could not be read, verdict "" — is
+// green.
+func RunColor(status, verdict string) lipgloss.Color {
+	if status == state.StatusCompleted {
+		if c, ok := verdictColor(verdict); ok {
+			return c
+		}
+	}
+	return StatusColor(status)
 }
 
-// glyphStyle colours a status glyph with the colour of its status.
-func glyphStyle(status string) lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(StatusColor(status))
+// bulletStyle colours the bullet of an enabled automation with RunColor.
+func bulletStyle(status, verdict string) lipgloss.Style {
+	return lipgloss.NewStyle().Foreground(RunColor(status, verdict))
+}
+
+// glyphStyle colours the glyph of a run with RunColor.
+func glyphStyle(status, verdict string) lipgloss.Style {
+	return lipgloss.NewStyle().Foreground(RunColor(status, verdict))
+}
+
+// verdictColor is the colour of the sign a verdict opens with — green for
+// 🟢, yellow for 🟡 or ⚠ (alone or with its variation selector), red for 🔴
+// — and whether it opens with one.
+func verdictColor(verdict string) (lipgloss.Color, bool) {
+	switch {
+	case strings.HasPrefix(verdict, "🟢"):
+		return lipgloss.Color(colorGreen), true
+	case strings.HasPrefix(verdict, "🟡"), strings.HasPrefix(verdict, "⚠"):
+		return lipgloss.Color(colorYellow), true
+	case strings.HasPrefix(verdict, "🔴"):
+		return lipgloss.Color(colorRed), true
+	}
+	return "", false
 }
 
 // verdictStyle is the style of the verdict line: bold, in the colour of the
-// sign it opens with (🟢 green, 🟡 or ⚠️ yellow, 🔴 red), bold only without
-// one.
+// sign it opens with (verdictColor), bold only without one.
 func verdictStyle(verdict string) lipgloss.Style {
 	style := lipgloss.NewStyle().Bold(true)
-	switch {
-	case strings.HasPrefix(verdict, "🟢"):
-		style = style.Foreground(lipgloss.Color(colorGreen))
-	case strings.HasPrefix(verdict, "🟡"), strings.HasPrefix(verdict, "⚠"): // ⚠ alone or with its variation selector
-		style = style.Foreground(lipgloss.Color(colorYellow))
-	case strings.HasPrefix(verdict, "🔴"):
-		style = style.Foreground(lipgloss.Color(colorRed))
+	if c, ok := verdictColor(verdict); ok {
+		style = style.Foreground(c)
 	}
 	return style
 }

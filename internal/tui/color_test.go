@@ -22,6 +22,32 @@ func TestStatusColor(t *testing.T) {
 	}
 }
 
+// RunColor gives a completed run the colour of the sign its verdict opens
+// with; a completed one without a signed verdict, or without a readable
+// report, keeps green, and a run that did not complete keeps the colour of
+// its status whatever its report says.
+func TestRunColor(t *testing.T) {
+	green, red, orange := tui.StatusColor(state.StatusCompleted), tui.StatusColor(state.StatusFailed), tui.StatusColor(state.StatusTimeout)
+	for _, tc := range []struct {
+		status, verdict string
+		want            lipgloss.Color
+	}{
+		{state.StatusCompleted, "🟢 done", green},
+		{state.StatusCompleted, "🟡 partly done", lipgloss.Color("11")},
+		{state.StatusCompleted, "⚠️ partly done", lipgloss.Color("11")},
+		{state.StatusCompleted, "🔴 failed", red},
+		{state.StatusCompleted, "done, no sign", green},
+		{state.StatusCompleted, "", green},
+		{state.StatusTimeout, "🔴 failed", orange},
+		{state.StatusFailed, "🟢 done", red},
+		{"", "", lipgloss.Color("241")},
+	} {
+		if got := tui.RunColor(tc.status, tc.verdict); got != tc.want {
+			t.Errorf("RunColor(%q, %q) = %s, want %s", tc.status, tc.verdict, got, tc.want)
+		}
+	}
+}
+
 // On a forced profile the colour reaches the terminal. lipgloss writes the
 // palette entries 0-15 as the SGR 90-97 codes, so 10, the bright green of a
 // completed run, is the sequence 92; 214 keeps its ANSI 256 form. The

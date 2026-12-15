@@ -142,9 +142,11 @@ Documents/
 	case "backup/20261208T230000":
 		return "🟡 Partial transfer — some files vanished before the copy", nil
 	case "status/20261210T090000":
-		return `🟢 Machine up 9 days — disk 41 % used
+		// Opens with 🟡: in the captures, the bullet and the glyph of the row
+		// are yellow — the colour of the verdict.
+		return `🟡 Machine up 9 days — disk 81 % used
 10:09:01 up 9 days,  4:12,  2 users,  load averages: 1.02 1.18 1.05
-/dev/disk3s1s1  410Gi  168Gi  240Gi   42%   /`, nil
+/dev/disk3s1s1  410Gi  331Gi  77Gi   81%   /`, nil
 	}
 	return "", fs.ErrNotExist
 }

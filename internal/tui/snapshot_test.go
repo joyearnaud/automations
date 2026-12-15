@@ -44,6 +44,12 @@ func TestSnapshot_listShowsTheDemonstration(t *testing.T) {
 		!regexp.MustCompile(`● Old downloads inventory\s+pi\s+11:00\s+⊘`).MatchString(s) {
 		t.Errorf("rows:\n%s", s)
 	}
+	// The status report opens with 🟡 although its run completed: its bullet
+	// and its glyph are yellow, the colour of the verdict.
+	statusRow := rowLine(Snapshot(ViewList, 100, 24), "Morning status report")
+	if before, _, _ := strings.Cut(statusRow, "Morning status report"); !strings.HasSuffix(strings.TrimRight(before, " "), "\x1b[93m●\x1b[0m") || !strings.Contains(statusRow, "\x1b[93m✓\x1b[0m") {
+		t.Errorf("the bullet and the glyph of Morning status report do not take the colour of its 🟡 verdict:\n%s", statusRow)
+	}
 }
 
 // The history of the selected automation lists its runs, newest first,

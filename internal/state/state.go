@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -89,6 +90,19 @@ func StatusLabel(status string) string {
 		return "en cours"
 	}
 	return status
+}
+
+// Verdict is the verdict of a report: its first non-empty line, trimmed —
+// what the interface shows under "verdict :" in the detail pane, what the
+// end notification of a scheduled run says, and what the list reads to
+// colour the bullet of a completed run. "" without a line.
+func Verdict(report []byte) string {
+	for _, line := range strings.Split(string(report), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			return line
+		}
+	}
+	return ""
 }
 
 // weekdayAbbr are the French abbreviations of the weekdays, in time.Weekday
