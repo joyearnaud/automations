@@ -27,7 +27,7 @@ func TestSnapshot_listShowsTheDemonstration(t *testing.T) {
 		"prochaine : aujourd'hui 23:00",
 		"pré-vérification : test -d /Volumes/Backup",
 		"caffeinate : oui",
-		// The detail's text area is 48 columns at 100 wide: the line wraps before "planifiée".
+		// The detail's text area is 47 columns at 100 wide: the line wraps before "planifiée".
 		"dernière : ✓ réussie · 09/12 23:00 · 4 min ·",
 		"planifiée",
 		"verdict : 🟢 Backup done",
@@ -39,16 +39,17 @@ func TestSnapshot_listShowsTheDemonstration(t *testing.T) {
 	if strings.Contains(s, "horloge arrêtée") {
 		t.Errorf("the fixed clock is not used: a banner is shown\n%s", s)
 	}
-	// One line per automation: the bullet, the name, the agent, the time, the mark of the latest run.
-	if !regexp.MustCompile(`▌● Nightly backup\s+command\s+23:00\s+✓`).MatchString(s) ||
+	// One line per automation: the bullet, the name, the agent, the time, the mark of the latest run — the sign of its verdict for a completed run.
+	if !regexp.MustCompile(`▌● Nightly backup\s+command\s+23:00\s+🟢`).MatchString(s) ||
 		!regexp.MustCompile(`● Old downloads inventory\s+pi\s+11:00\s+⊘`).MatchString(s) {
 		t.Errorf("rows:\n%s", s)
 	}
-	// The status report opens with 🟡 although its run completed: its bullet
-	// and its glyph are yellow, the colour of the verdict.
+	// The bullet says only that the automation is enabled: plain, no colour
+	// sequence. The status report opens with 🟡 although its run completed:
+	// its mark is 🟡, in yellow.
 	statusRow := rowLine(Snapshot(ViewList, 100, 24), "Morning status report")
-	if before, _, _ := strings.Cut(statusRow, "Morning status report"); !strings.HasSuffix(strings.TrimRight(before, " "), "\x1b[93m●\x1b[0m") || !strings.Contains(statusRow, "\x1b[93m✓\x1b[0m") {
-		t.Errorf("the bullet and the glyph of Morning status report do not take the colour of its 🟡 verdict:\n%s", statusRow)
+	if !strings.HasPrefix(statusRow, "  ● ") || !strings.Contains(statusRow, "\x1b[93m🟡\x1b[0m") {
+		t.Errorf("the row of Morning status report lacks its plain bullet or its yellow 🟡 mark:\n%s", statusRow)
 	}
 }
 

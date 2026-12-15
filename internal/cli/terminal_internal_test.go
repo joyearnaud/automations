@@ -47,11 +47,13 @@ func TestColorsOn_noColor(t *testing.T) {
 	}
 }
 
-// With the colours on, the DERNIER cell colours its glyph, and only it,
-// as the interface does: the colour of the status, that of the verdict for
-// a completed run whose report opens with a sign; a slug that never ran
-// shows a dimmed ∅. The profile is forced and restored as in the tui tests.
-func TestLastRun_colorsTheGlyphOnly(t *testing.T) {
+// With the colours on, the DERNIER cell colours its mark, and only it, as
+// the interface does: the sign of the verdict for a completed run whose
+// report opens with one of the three circles, the status glyph otherwise
+// (✓ without a verdict line), in tui.RunColor's colour; a slug that never
+// ran shows a dimmed ∅. The profile is forced and restored as in the tui
+// tests.
+func TestLastRun_colorsTheMarkOnly(t *testing.T) {
 	sd := state.Dir{Root: t.TempDir()}
 	started := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
 	for slug, report := range map[string]string{"backup": "", "nasj": "🟡 Nasj — dégradé\n– Conteneurs : 18/18\n", "panne": "🔴 Sauvegarde — en panne\n"} {
@@ -76,9 +78,9 @@ func TestLastRun_colorsTheGlyphOnly(t *testing.T) {
 		slug string
 		want string
 	}{
-		{"backup", "\x1b[92m✓\x1b[0m 03/12 09:00"}, // completed, no verdict line: green
-		{"nasj", "\x1b[93m✓\x1b[0m 03/12 09:00"},   // completed, 🟡 verdict: yellow
-		{"panne", "\x1b[91m✓\x1b[0m 03/12 09:00"},  // completed, 🔴 verdict: red
+		{"backup", "\x1b[92m✓\x1b[0m 03/12 09:00"}, // completed, no verdict line: the status glyph, green
+		{"nasj", "\x1b[93m🟡\x1b[0m 03/12 09:00"},   // completed, 🟡 verdict: the sign, yellow
+		{"panne", "\x1b[91m🔴\x1b[0m 03/12 09:00"},  // completed, 🔴 verdict: the sign, red
 		{"jamais", "\x1b[38;5;241m∅\x1b[0m"},
 	} {
 		got, err := lastRun(sd, tc.slug, time.UTC, true)
@@ -86,7 +88,7 @@ func TestLastRun_colorsTheGlyphOnly(t *testing.T) {
 			t.Errorf("%s: lastRun = %q, %v; want %q", tc.slug, got, err, tc.want)
 		}
 	}
-	if got, err := lastRun(sd, "nasj", time.UTC, false); err != nil || got != "✓ 03/12 09:00" {
+	if got, err := lastRun(sd, "nasj", time.UTC, false); err != nil || got != "🟡 03/12 09:00" {
 		t.Errorf("without the colours: lastRun = %q, %v", got, err)
 	}
 }

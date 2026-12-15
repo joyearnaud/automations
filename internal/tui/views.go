@@ -144,7 +144,7 @@ func statusStyle(status string, inFlight bool) lipgloss.Style {
 }
 
 // stackedFrom is the width under which the panes are stacked: under it, a
-// list wide enough for the names leaves the detail less than 48 columns.
+// list wide enough for the names leaves the detail less than 47 columns.
 const stackedFrom = 100
 
 // stacked reports whether the list is on top of the detail rather than
@@ -162,11 +162,12 @@ func longestName(items []registry.Automation) int {
 }
 
 // listWidth is the width of the list pane beside the detail: two fifths of
-// the terminal, or what the longest name needs to show whole (24 columns
-// for the row's other cells and the pane's padding, 2 of gap), from 30 to
-// 48 columns; a name of 23 signs shows whole from 100 columns.
+// the terminal, or what the longest name needs to show whole (25 columns
+// for the row's other cells, the mark two wide, and the pane's padding, 2
+// of gap), from 30 to 49 columns; a name of 23 signs shows whole from 100
+// columns.
 func listWidth(width, longest int) int {
-	return min(max(max(width*2/5, longest+26), 30), 48)
+	return min(max(max(width*2/5, longest+27), 30), 49)
 }
 
 // listPane is the list of automations: the title and one row per
@@ -190,44 +191,49 @@ func (m *model) listPane() string {
 	return style.Width(w).PaddingLeft(1).PaddingRight(1).Render(strings.TrimSuffix(b.String(), "\n"))
 }
 
-// row renders one automation on one line: the cursor, the bullet (full and
-// in RunColor — the colour of the latest run's verdict when it completed
-// with a signed one, else of its status — when enabled, hollow and dimmed
-// when not), the name, the agent, the schedule column and the mark of the
-// latest run, in the same colour as the bullet.
+// row renders one automation on one line: the cursor; the bullet — ● for an
+// enabled automation, in the row's colour, ○ dimmed for a disabled one: it
+// says whether the automation runs, nothing else —; the name, the agent,
+// the schedule column; and the mark of the latest run (RunMark) in
+// RunColor's colour, the colour of its verdict when it completed with a
+// sign, else of its status.
 func (m *model) row(i int, a registry.Automation, inner int) string {
 	run, hasRun := m.latest[a.Slug]
-	status := "" // of the latest run; a slug that never ran has none
+	status, verdict := "", m.verdicts[a.Slug] // of the latest run; a slug that never ran has none
 	if hasRun {
 		status = run.Status
 	}
-	verdict := m.verdicts[a.Slug] // of the latest run's report, for the bullet and the mark
-	bullet := subtleStyle.Render("○")
-	if a.Enabled {
-		bullet = bulletStyle(status, verdict).Render("●")
-	}
-	glyph := "∅"
+	mark, pad := "∅", "" // the mark, two columns wide: one of padding before a glyph one column wide
 	if hasRun {
-		glyph = state.Glyph(status)
+		mark = RunMark(status, verdict)
+	}
+	if lipgloss.Width(mark) < 2 {
+		pad = " "
 	}
 	marker, plain := " ", unstyled
 	if i == m.cursor {
 		marker, plain = "▌", highlight
 	}
-	// 22 columns for the cursor, the bullet, the agent and the schedule
-	// cells and the mark; the name takes the rest. Under 30 inner columns
-	// the name keeps eight and the row is cut, rather than wrapped over two
-	// lines.
-	return truncate(plain(marker)+bullet+plain(" "+cell(a.Name, max(inner-22, 8))+cell(a.Agent, 8)+cell(scheduleColumn(a), 10))+glyphStyle(status, verdict).Render(glyph), inner) + "\n"
+	bullet := subtleStyle.Render("○")
+	if a.Enabled {
+		bullet = plain("●")
+	}
+	// 23 columns for the cursor, the bullet, the agent and the schedule cells
+	// and the mark — two wide, so that 🟢 🟡 🔴 and the glyphs one column wide
+	// line up on their right; the name takes the rest. Under 30 inner
+	// columns the name keeps eight and the row is cut, rather than wrapped
+	// over two lines.
+	return truncate(plain(marker)+bullet+plain(" "+cell(a.Name, max(inner-23, 8))+cell(a.Agent, 8)+cell(scheduleColumn(a), 10)+pad)+glyphStyle(status, verdict).Render(mark), inner) + "\n"
 }
 
 // unstyled is the styler of the plain cells of a line that is not selected.
 func unstyled(s string) string { return s }
 
-// highlight styles the plain cells of the selected line. The bullet and the
-// glyphs keep the colour of their status, and a styled segment ends with a
-// reset, so the highlight goes on each plain part rather than around the
-// whole line, where it would stop with the first bullet.
+// highlight styles the plain cells of the selected line, the bullet of an
+// enabled automation with them. The glyphs and the marks keep the colour of
+// their run, and a styled segment ends with a reset, so the highlight goes
+// on each plain part rather than around the whole line, where it would stop
+// with the first styled one.
 func highlight(s string) string { return selectedStyle.Render(s) }
 
 // scheduleColumn is the schedule cell of a row: the time (" (j)" for

@@ -94,27 +94,25 @@ func nextSlot(sd state.Dir, slug string, loc *time.Location) (string, error) {
 }
 
 // lastRun renders the slug's latest run as "✓ 03/12 09:00" in loc, or ∅
-// without a run; with color, the glyph, or the ∅, takes tui.RunColor's
-// colour for the run: that of its verdict when it completed with a signed
-// one, else of its status — as the interface colours the same run's row.
+// without a run: the mark of the run (tui.RunMark — the sign of its
+// verdict when it completed with one, else the glyph of its status) and
+// when it started; with color, the mark takes tui.RunColor's colour for
+// the run, as the interface does at the end of the same run's row.
 func lastRun(sd state.Dir, slug string, loc *time.Location, color bool) (string, error) {
 	m, ok, err := sd.LatestRun(slug)
 	if err != nil {
 		return "", err
 	}
-	glyph, facts := "∅", ""
+	mark, facts, verdict := "∅", "", ""
 	if ok {
-		glyph = state.Glyph(m.Status)
+		verdict = runVerdict(sd, slug, m)
+		mark = tui.RunMark(m.Status, verdict)
 		facts = " " + m.StartedAt.In(loc).Format(clockLayout)
 	}
 	if color {
-		verdict := ""
-		if ok {
-			verdict = runVerdict(sd, slug, m)
-		}
-		glyph = lipgloss.NewStyle().Foreground(tui.RunColor(m.Status, verdict)).Render(glyph)
+		mark = lipgloss.NewStyle().Foreground(tui.RunColor(m.Status, verdict)).Render(mark)
 	}
-	return glyph + facts, nil
+	return mark + facts, nil
 }
 
 // runVerdict is the verdict of the report of m, a run of slug; "" when the

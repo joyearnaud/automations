@@ -798,24 +798,29 @@ func TestModel_runFollowsTheInterfaceContext(t *testing.T) {
 	m.waitRun()
 }
 
-// The bullet of an enabled automation and the glyph of its latest run take
-// the colour of the status; a slug that never ran stays dimmed. lipgloss
-// writes palette entry 10, the green of a completed run, as the sequence
-// 92. (No report is read here; a completed run's verdict prevails over the
-// status: TestModel_bulletAndGlyphFollowTheVerdict.)
-func TestModel_bulletAndGlyphFollowStatusColor(t *testing.T) {
+// Two marks for two facts: the bullet says whether the automation is enabled
+// — ● plain, in the row's colour, never coloured by a run — and the mark
+// at the end of the row says how the latest run went: the green ✓ of a
+// completed run without a verdict here, the dimmed ∅ of a slug that never
+// ran. lipgloss writes palette entry 10 as the sequence 92.
+func TestModel_bulletSaysEnabledAndMarkSaysTheRun(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	defer lipgloss.SetColorProfile(prev)
 	lipgloss.SetColorProfile(termenv.ANSI256)
 	m := newModelWith(twoAutomations(), latest(state.RunMeta{Slug: "backup", Status: state.StatusCompleted, ID: "20261203T090005"}), tickFresh(), false)
 	m.Update(key(tea.KeyDown)) // select backup
 	v := m.View()
-	if !strings.Contains(v, "\x1b[92m●") || !strings.Contains(v, "\x1b[92m✓") {
-		t.Errorf("bullet and glyph not green for a completed run:\n%s", v)
+	if row := rowLine(v, "Sauvegarde de documents"); !strings.HasPrefix(row, " \x1b[38;5;212m▌\x1b[0m\x1b[38;5;212m●\x1b[0m\x1b[38;5;212m Sauvegarde de documents") || !strings.Contains(row, "\x1b[92m✓\x1b[0m") {
+		t.Errorf("a plain bullet before the name and a green ✓ at the end of the selected row:\n%s", row)
 	}
 	m2 := newModelWith(twoAutomations(), none(), tickFresh(), false)
-	if v := m2.View(); strings.Contains(v, "\x1b[92m●") || !strings.Contains(v, "\x1b[38;5;241m●") {
-		t.Errorf("a never-run automation must keep a dimmed bullet:\n%s", v)
+	v2 := m2.View()
+	if row := rowLine(v2, "Sauvegarde de documents"); !strings.HasPrefix(row, "  ● ") || !strings.Contains(row, "\x1b[38;5;241m∅\x1b[0m") {
+		t.Errorf("a plain bullet and a dimmed ∅ for a never-run automation:\n%s", row)
+	}
+	// Not the green of a completed run, not the dimmed grey of a never-run one.
+	if strings.Contains(v, "\x1b[92m●") || strings.Contains(v2, "\x1b[38;5;241m●") {
+		t.Errorf("the bullet takes the colour of a run:\n%s%s", v, v2)
 	}
 }
 
@@ -830,40 +835,40 @@ func rowLine(view, name string) string {
 	return ""
 }
 
-// The bullet and the glyph of a completed run take the colour of the sign
-// its verdict opens with — yellow for 🟡, red for 🔴, green for 🟢 or no
-// sign — so that the row reads as what the report says; a run that did not
-// complete keeps the colour of its status whatever its report says. The
-// verdict is read for every row, not the selected one alone (inventory
-// stays selected here). lipgloss writes palette entries 9–11 as the
-// sequences 91–93.
-func TestModel_bulletAndGlyphFollowTheVerdict(t *testing.T) {
+// The mark at the end of the row is the sign of the verdict for a completed
+// run whose report opens with one of the three circles — 🟡, 🔴, 🟢 — and
+// the ✓ of the status otherwise, coloured with the verdict's sign; a run
+// that did not complete keeps its status glyph and colour whatever its
+// report says. The bullet stays plain in every case. The verdict is read
+// for every row, not the selected one alone (inventory stays selected
+// here). lipgloss writes palette entries 9–11 as the sequences 91–93.
+func TestModel_markFollowsTheVerdict(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	defer lipgloss.SetColorProfile(prev)
 	lipgloss.SetColorProfile(termenv.ANSI256)
 	timedOut := backupRun()
 	timedOut.Status, timedOut.Error = state.StatusTimeout, "plafond de 60 min atteint"
 	for _, tc := range []struct {
-		name          string
-		run           state.RunMeta
-		report        string
-		reportErr     error
-		bullet, glyph string
+		name      string
+		run       state.RunMeta
+		report    string
+		reportErr error
+		mark      string
 	}{
-		{"🟡 verdict", backupRun(), "🟡 Sauvegarde — réparée\nDossiers : 17/18", nil, "\x1b[93m●", "\x1b[93m✓"},
-		{"🔴 verdict", backupRun(), "🔴 Sauvegarde — en panne\nDossiers : 0/18", nil, "\x1b[91m●", "\x1b[91m✓"},
-		{"🟢 verdict", backupRun(), "🟢 Sauvegarde — faite\nDossiers : 18/18", nil, "\x1b[92m●", "\x1b[92m✓"},
-		{"no sign", backupRun(), "Sauvegarde — faite\nDossiers : 18/18", nil, "\x1b[92m●", "\x1b[92m✓"},
-		{"unreadable report", backupRun(), "", errors.New("rapport.md : permission refusée"), "\x1b[92m●", "\x1b[92m✓"},
-		{"timed out with a 🟢 verdict", timedOut, "🟢 Sauvegarde — faite\n", nil, "\x1b[38;5;214m●", "\x1b[38;5;214m⏱"},
+		{"🟡 verdict", backupRun(), "🟡 Sauvegarde — réparée\nDossiers : 17/18", nil, "\x1b[93m🟡\x1b[0m"},
+		{"🔴 verdict", backupRun(), "🔴 Sauvegarde — en panne\nDossiers : 0/18", nil, "\x1b[91m🔴\x1b[0m"},
+		{"🟢 verdict", backupRun(), "🟢 Sauvegarde — faite\nDossiers : 18/18", nil, "\x1b[92m🟢\x1b[0m"},
+		{"⚠️ verdict", backupRun(), "⚠️ Sauvegarde — partiel\n", nil, "\x1b[93m✓\x1b[0m"},
+		{"no sign", backupRun(), "Sauvegarde — faite\nDossiers : 18/18", nil, "\x1b[92m✓\x1b[0m"},
+		{"unreadable report", backupRun(), "", errors.New("rapport.md : permission refusée"), "\x1b[92m✓\x1b[0m"},
+		{"timed out with a 🟢 verdict", timedOut, "🟢 Sauvegarde — faite\n", nil, "\x1b[38;5;214m⏱\x1b[0m"},
 	} {
 		m := newModelWith(twoAutomations(), none(), tickFresh(), false)
 		m.act = &fakeActions{runs: map[string][]state.RunMeta{"backup": {tc.run}}, reports: map[string]string{"backup/20261203T090005": tc.report}, reportErr: tc.reportErr}
 		m.reload()
 		row := rowLine(m.View(), "Sauvegarde de documents")
-		before, _, _ := strings.Cut(row, "Sauvegarde de documents")
-		if !strings.HasSuffix(strings.TrimRight(before, " "), tc.bullet+"\x1b[0m") || !strings.Contains(row, tc.glyph+"\x1b[0m") {
-			t.Errorf("%s: the row lacks its %s bullet or its %s glyph:\n%s", tc.name, tc.bullet, tc.glyph, row)
+		if !strings.HasPrefix(row, "  ● ") || !strings.Contains(row, tc.mark) {
+			t.Errorf("%s: the row lacks its plain bullet or its %s mark:\n%s", tc.name, tc.mark, row)
 		}
 	}
 }
@@ -882,16 +887,18 @@ func TestModel_disabledBulletStaysDimmed(t *testing.T) {
 	}
 }
 
-// A styled bullet or glyph ends with a reset, so the highlight of the
-// selected row is applied around them, not under them.
+// A styled mark ends with a reset, and the bullet is part of the highlighted
+// text: the highlight of the selected row runs from the cursor through the
+// bullet, and the mark keeps the colour of its run.
 func TestModel_selectionStaysHighlightedAroundStatusColors(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	defer lipgloss.SetColorProfile(prev)
 	lipgloss.SetColorProfile(termenv.ANSI256)
 	m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false)
 	m.Update(key(tea.KeyDown))
-	if want := "\x1b[92m●\x1b[0m\x1b[38;5;212m Sauvegarde de documents"; !strings.Contains(m.View(), want) {
-		t.Errorf("the selected row loses its highlight after its bullet:\n%s", m.View())
+	row := rowLine(m.View(), "Sauvegarde de documents")
+	if !strings.HasPrefix(row, " \x1b[38;5;212m▌\x1b[0m\x1b[38;5;212m●\x1b[0m\x1b[38;5;212m Sauvegarde de documents") || !strings.Contains(row, "\x1b[92m✓\x1b[0m") {
+		t.Errorf("the selected row is not highlighted from its cursor through its bullet, or loses its green ✓:\n%s", row)
 	}
 }
 

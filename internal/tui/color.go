@@ -41,54 +41,68 @@ func StatusColor(status string) lipgloss.Color {
 	return lipgloss.Color(colorDimmed)
 }
 
-// RunColor is the colour of the marks of a run — the bullet and the glyph
-// of its row in the list, the glyph of the detail pane and of the history,
-// the glyph of `automation list` — so that a run reads the same everywhere:
-// the colour of the sign its verdict opens with when it completed (🟢
-// green, 🟡 or ⚠️ yellow, 🔴 red), what its report says; the status colour
+// RunColor is the colour of the marks of a run — the mark at the end of
+// its row in the list, the glyph of the detail pane and of the history, the
+// mark of `automation list` — so that a run reads the same everywhere: the
+// colour of the sign its verdict opens with when it completed (🟢 green,
+// 🟡 or ⚠️ yellow, 🔴 red), what its report says; the status colour
 // otherwise. A run that failed, timed out or was interrupted keeps its own
 // colour whatever its partial report says, and a completed one without a
 // signed verdict — or whose report could not be read, verdict "" — is
 // green.
 func RunColor(status, verdict string) lipgloss.Color {
 	if status == state.StatusCompleted {
-		if c, ok := verdictColor(verdict); ok {
+		if _, c, ok := verdictSign(verdict); ok {
 			return c
 		}
 	}
 	return StatusColor(status)
 }
 
-// bulletStyle colours the bullet of an enabled automation with RunColor.
-func bulletStyle(status, verdict string) lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(RunColor(status, verdict))
+// RunMark is the mark of a run where a line ends with it — the row of the
+// list, `automation list`: the sign its verdict opens with, 🟢, 🟡 or 🔴,
+// what the report says in its own colour, when it completed with one; the
+// glyph of its status otherwise (state.Glyph): ✓ for a completed run whose
+// verdict opens with ⚠️ — that sign is the glyph of an interrupted run — or
+// with no sign; ✗, ⏱, ⚠, –, ⊘, … for the other statuses. The bullet of a
+// row is not a mark of the run: it says whether the automation is enabled.
+func RunMark(status, verdict string) string {
+	if status == state.StatusCompleted {
+		if sign, _, ok := verdictSign(verdict); ok && sign != "" {
+			return sign
+		}
+	}
+	return state.Glyph(status)
 }
 
-// glyphStyle colours the glyph of a run with RunColor.
+// glyphStyle colours the glyph or the mark of a run with RunColor.
 func glyphStyle(status, verdict string) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(RunColor(status, verdict))
 }
 
-// verdictColor is the colour of the sign a verdict opens with — green for
-// 🟢, yellow for 🟡 or ⚠ (alone or with its variation selector), red for 🔴
-// — and whether it opens with one.
-func verdictColor(verdict string) (lipgloss.Color, bool) {
+// verdictSign is the sign a verdict opens with, its colour and whether it
+// opens with one: 🟢 green, 🟡 yellow, 🔴 red; ⚠ (alone or with its
+// variation selector) yellow, with no sign to show as a mark. ok is false
+// without one.
+func verdictSign(verdict string) (sign string, color lipgloss.Color, ok bool) {
 	switch {
 	case strings.HasPrefix(verdict, "🟢"):
-		return lipgloss.Color(colorGreen), true
-	case strings.HasPrefix(verdict, "🟡"), strings.HasPrefix(verdict, "⚠"):
-		return lipgloss.Color(colorYellow), true
+		return "🟢", lipgloss.Color(colorGreen), true
+	case strings.HasPrefix(verdict, "🟡"):
+		return "🟡", lipgloss.Color(colorYellow), true
+	case strings.HasPrefix(verdict, "⚠"):
+		return "", lipgloss.Color(colorYellow), true
 	case strings.HasPrefix(verdict, "🔴"):
-		return lipgloss.Color(colorRed), true
+		return "🔴", lipgloss.Color(colorRed), true
 	}
-	return "", false
+	return "", "", false
 }
 
 // verdictStyle is the style of the verdict line: bold, in the colour of the
-// sign it opens with (verdictColor), bold only without one.
+// sign it opens with (verdictSign), bold only without one.
 func verdictStyle(verdict string) lipgloss.Style {
 	style := lipgloss.NewStyle().Bold(true)
-	if c, ok := verdictColor(verdict); ok {
+	if _, c, ok := verdictSign(verdict); ok {
 		style = style.Foreground(c)
 	}
 	return style
