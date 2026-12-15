@@ -45,7 +45,7 @@ SLUG  NOM  AGENT  HORAIRE  ACTIVÉE  PROCHAINE  DERNIER
 | `HORAIRE` | Schedule | Canonical schedule string (`hourly`, `daily HH:MM`, `weekdays HH:MM`, `weekly ddd HH:MM`, or `cron <5 fields>`) |
 | `ACTIVÉE` | Enabled | `oui` *(yes)* or `non` *(no)* |
 | `PROCHAINE` | Next | `next_at` in the automation's timezone (`mar. 08/12 09:00`), or `—` when no state exists yet or `next_at` is zero |
-| `DERNIER` | Latest | Latest run's status glyph and start timestamp (`✓ 03/12 09:00` in the automation's timezone), or `∅` when never run. The glyph (including `∅`) is colored with `tui.StatusColor` on a terminal (`os.ModeCharDevice`) unless `NO_COLOR` is set (even empty). |
+| `DERNIER` | Latest | Latest run's status glyph and start timestamp (`✓ 03/12 09:00` in the automation's timezone), or `∅` when never run. The glyph (including `∅`) is colored with `tui.RunColor` on a terminal (`os.ModeCharDevice`) unless `NO_COLOR` is set (even empty): the status color, or the color of the verdict's sign for a `completed` run whose report opens with `🟢`, `🟡` or `🔴` — as the interface colors the same run's row. |
 
 Every row is built before any line is printed so an unreadable state file never leaves a half-printed table.
 

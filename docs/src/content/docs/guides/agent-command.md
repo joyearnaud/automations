@@ -39,7 +39,7 @@ sh -c <command>
 command = "rsync -ai --delete ~/Documents/ /Volumes/Backup/Documents/ && echo '🟢 Backup complete'"
 ```
 
-Printing a `🟢` / `🟡` / `🔴` first line on stdout also feeds the TUI verdict color and end-of-run macOS notification banner.
+Printing a `🟢` / `🟡` / `🔴` first line on stdout also feeds the TUI verdict color, the color of the run's bullet and glyph in the TUI list, and the end-of-run macOS notification banner.
 
 ## Fields specific to `command`
 

@@ -46,9 +46,9 @@ Every JSON file (`tick.state`, `state.json`, and `meta.json`) is written atomica
 
 ## The verdict line convention
 
-Both the TUI detail pane (`verdict : ...`) and the end-of-run macOS notification take the **first non-empty trimmed line** of `rapport.md` as the run's verdict.
+`state.Verdict` (`internal/state/state.go`) is the verdict of a report: the **first non-empty trimmed line** of `rapport.md`. The TUI detail pane (`verdict : ...`), the end-of-run macOS notification (its message) and the TUI list all take it from there.
 
-If that line begins with one of the recognized verdict signs, the TUI styles the entire `verdict : ...` line bold in the corresponding color (`verdictStyle` in `internal/tui/color.go`):
+If that line begins with one of the recognized verdict signs, the TUI styles the entire `verdict : ...` line bold in the corresponding color (`verdictStyle` in `internal/tui/color.go`), and the marks of the run — the bullet and the glyph of its row in the list, the glyph of `dernière :` in the detail pane, its glyph in the history, its `DERNIER` glyph in `automation list` — take the same color when the run is `completed` (`tui.RunColor`): a yellow report is a yellow run everywhere, not a green `✓` beside a yellow bullet. A run that failed, timed out or was interrupted keeps its status color whatever its partial report says.
 
 | Opening sign | TUI verdict color (ANSI 256) | Typical meaning |
 |---|---|---|
