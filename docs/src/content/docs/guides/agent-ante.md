@@ -88,7 +88,7 @@ Start your answer with one line: 🟢 up to date, 🟡 updates available, or �
 '''
 ```
 
-As with `pi`, asking `ante` to open its final message with a `🟢` / `🟡` / `🔴` line enables colored verdicts in the TUI detail pane, colors the run's bullet and glyph in the TUI list accordingly, and gives clear end-of-run macOS notifications.
+As with `pi`, asking `ante` to open its final message with a `🟢` / `🟡` / `🔴` line enables colored verdicts in the TUI detail pane, colors the run's glyph in the TUI list accordingly, and gives clear end-of-run macOS notifications.
 
 ---
 

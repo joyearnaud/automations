@@ -56,7 +56,7 @@ If `pi` is missing or not executable in that `PATH`, the run fails immediately w
 
 ## Prompt verdict line convention
 
-`state.Verdict` (`internal/state/state.go`) is the **first non-empty trimmed line** of `rapport.md`: the TUI detail pane (`verdict : ...`), the end-of-run macOS notification, and the color of the run's bullet and glyph in the TUI list all take it from there. Asking `pi` to start its reply with one of the three verdict signs gives color-coded status at a glance:
+`state.Verdict` (`internal/state/state.go`) is the **first non-empty trimmed line** of `rapport.md`: the TUI detail pane (`verdict : ...`), the end-of-run macOS notification, and the color of the run's glyph in the TUI list all take it from there. Asking `pi` to start its reply with one of the three verdict signs gives color-coded status at a glance:
 
 - `🟢` — green (succeeded / all clear)
 - `🟡` (or `⚠` / `⚠️`) — yellow (partly done / needs attention)
