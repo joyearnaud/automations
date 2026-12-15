@@ -25,3 +25,20 @@ Repo-specific guardrails for `github.com/joyearnaud/automations`.
   update the corresponding `docs/` reference and guide pages (plus an ADR in
   `docs/src/content/docs/decisions/` when architectural), regenerate TUI captures when views change,
   and pass every verification command above.
+
+## After a push or a finished branch
+
+A push to `main`, a merge, or the end of a worktree or branch is complete when both wikis say
+what the code now does:
+
+1. **Documentation site** (the wiki: `docs/`, deployed to GitHub Pages on every push to `main`):
+   the push meets the documentation obligations above, then the `Deploy docs` run of the pushed
+   commit is watched to its end (`gh run list --workflow deploy-docs.yml --commit <sha>`, then
+   `gh run watch <id>`). A red run is fixed before anything else; a green one is confirmed by
+   fetching one changed page under `https://joyearnaud.github.io/automations/` and finding the
+   new text in it.
+2. **Notes vault** (`~/Project/notes`, the Logseq graph): one bullet per pushed batch under
+   *Présentation* in `pages/Automations.md` ("Lot du <date> : … — poussé sur `main`", the site
+   and the installed binary when they change) and one top-level block in today's
+   `journals/YYYY_MM_DD.md` linked to `[[Automations]]`; that repo's `AGENTS.md` and the
+   `logseq-daily` skill govern the format.
