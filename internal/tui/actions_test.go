@@ -96,7 +96,7 @@ func TestActions_unknownKeyIsABrokenFile(t *testing.T) {
 	m := newModelWith(nil, none(), tickFresh(), false)
 	m.act = a
 	m.reload()
-	if v := Strip(m.View()); !strings.Contains(v, "⚠ fichier « typo.toml »: fichier « typo »: clé inconnue « timeout_minute »") || !strings.Contains(v, "● Ok") {
+	if v := Strip(m.View()); !strings.Contains(v, "⚠ fichier « typo.toml »: fichier « typo »: clé inconnue « timeout_minute »") || !strings.Contains(v, "  Ok ") {
 		t.Errorf("the interface does not treat the file as broken:\n%s", v)
 	}
 }

@@ -267,14 +267,13 @@ function extractReturnStrings(funcBody) {
 }
 
 // extractNoRunGlyphs reads the glyphs lastRun builds its cell from; the
-// variable is named glyph or mark (the mark of a run, since the verdict
-// signs replaced the ✓ at the end of a row).
+// declaration names other variables after glyph.
 function extractNoRunGlyphs(strippedListGo) {
   const body = extractGoFuncBody(strippedListGo, 'lastRun');
   if (!body) return null;
   const glyphs = [];
   const seen = new Set();
-  for (const match of body.matchAll(/\b(?:glyph|mark)(?:\s*,\s*\w+)*\s*:?\s*=\s*"([^"]+)"/g)) {
+  for (const match of body.matchAll(/\bglyph(?:\s*,\s*\w+)*\s*:?\s*=\s*"([^"]+)"/g)) {
     if (!seen.has(match[1])) {
       seen.add(match[1]);
       glyphs.push(match[1]);

@@ -142,7 +142,7 @@ Documents/
 	case "backup/20261208T230000":
 		return "🟡 Partial transfer — some files vanished before the copy", nil
 	case "status/20261210T090000":
-		// Opens with 🟡: in the captures, the mark at the end of the row is 🟡.
+		// Opens with 🟡: in the captures, the ✓ at the end of the row is yellow.
 		return `🟡 Machine up 9 days — disk 81 % used
 10:09:01 up 9 days,  4:12,  2 users,  load averages: 1.02 1.18 1.05
 /dev/disk3s1s1  410Gi  331Gi  77Gi   81%   /`, nil

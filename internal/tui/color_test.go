@@ -48,28 +48,6 @@ func TestRunColor(t *testing.T) {
 	}
 }
 
-// RunMark is the sign of the verdict for a completed run whose report
-// opens with one of the three circles, in its own colour on the terminal;
-// the status glyph otherwise — ✓ for a completed run without such a sign,
-// ⚠️ being the glyph of an interrupted run.
-func TestRunMark(t *testing.T) {
-	for _, tc := range []struct{ status, verdict, want string }{
-		{state.StatusCompleted, "🟢 done", "🟢"},
-		{state.StatusCompleted, "🟡 partly done", "🟡"},
-		{state.StatusCompleted, "🔴 failed", "🔴"},
-		{state.StatusCompleted, "⚠️ partly done", "✓"},
-		{state.StatusCompleted, "done, no sign", "✓"},
-		{state.StatusCompleted, "", "✓"},
-		{state.StatusFailed, "🔴 failed", "✗"},
-		{state.StatusTimeout, "🟢 done", "⏱"},
-		{"", "", "?"},
-	} {
-		if got := tui.RunMark(tc.status, tc.verdict); got != tc.want {
-			t.Errorf("RunMark(%q, %q) = %q, want %q", tc.status, tc.verdict, got, tc.want)
-		}
-	}
-}
-
 // On a forced profile the colour reaches the terminal. lipgloss writes the
 // palette entries 0-15 as the SGR 90-97 codes, so 10, the bright green of a
 // completed run, is the sequence 92; 214 keeps its ANSI 256 form. The

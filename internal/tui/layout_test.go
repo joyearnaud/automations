@@ -34,7 +34,7 @@ func TestCell_truncatesOnDisplayWidth(t *testing.T) {
 
 // Under 100 columns the panes are stacked and the list takes all; from
 // there the list pane takes two fifths of the terminal, or what the longest
-// name needs to show whole, from 30 to 49 columns. The rows are for the
+// name needs to show whole, from 30 to 48 columns. The rows are for the
 // names of twoAutomations, the longest of which is 23 signs.
 func TestLayout_widths(t *testing.T) {
 	longest := longestName(twoAutomations())
@@ -42,7 +42,7 @@ func TestLayout_widths(t *testing.T) {
 		w, list int
 		stacked bool
 	}{
-		{120, 49, false}, {100, 49, false}, {99, 0, true}, {69, 0, true}, {62, 0, true},
+		{120, 48, false}, {100, 48, false}, {99, 0, true}, {69, 0, true}, {62, 0, true},
 	} {
 		if Stacked(tc.w) != tc.stacked {
 			t.Errorf("Stacked(%d) = %v", tc.w, !tc.stacked)
@@ -54,7 +54,7 @@ func TestLayout_widths(t *testing.T) {
 	// The longest name widens the list up to its cap; a short one leaves
 	// the list at two fifths.
 	for _, tc := range []struct{ w, longest, list int }{
-		{110, 23, 49}, {110, 10, 44}, {100, 10, 40}, {100, 0, 40}, {130, 10, 49},
+		{110, 23, 48}, {110, 10, 44}, {100, 10, 40}, {100, 0, 40}, {130, 10, 48},
 	} {
 		if got := ListWidth(tc.w, tc.longest); got != tc.list {
 			t.Errorf("ListWidth(%d, %d) = %d, want %d", tc.w, tc.longest, got, tc.list)
@@ -112,10 +112,10 @@ func TestModel_reloadWrapsTheDetailAtItsNewWidth(t *testing.T) {
 	if m.detail.Width != 62 { // two fifths of 110 is 44 for the list
 		t.Fatalf("detail width %d before the reload, want 62", m.detail.Width)
 	}
-	act.items = twoAutomations() // the longest name is 23 signs: the list widens to 49
+	act.items = twoAutomations() // the longest name is 23 signs: the list widens to 48
 	m.reload()
-	if m.detail.Width != 57 {
-		t.Errorf("detail width %d after the reload, want 57", m.detail.Width)
+	if m.detail.Width != 58 {
+		t.Errorf("detail width %d after the reload, want 58", m.detail.Width)
 	}
 	for i, line := range strings.Split(m.detail.View(), "\n") {
 		if w := lipgloss.Width(line); w > m.detail.Width {
@@ -161,13 +161,8 @@ func TestModel_twoPanesShowTheLongestNameWhole(t *testing.T) {
 		m.width, m.height = size[0], size[1]
 		m.resize()
 		v := Strip(m.View())
-		row := ""
-		for _, line := range strings.Split(v, "\n") {
-			if strings.Contains(line, "● Sauvegarde de documents") {
-				row = line
-			}
-		}
-		if !strings.Contains(row, "▌● Sauvegarde de documents pi") || strings.Contains(row, "…") {
+		row := rowLine(v, "Sauvegarde de documents")
+		if !strings.Contains(row, "▌ Sauvegarde de documents  pi") || strings.Contains(row, "…") {
 			t.Errorf("%dx%d: the name is cut in its row %q:\n%s", size[0], size[1], row, v)
 		}
 	}

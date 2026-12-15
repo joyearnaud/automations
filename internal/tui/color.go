@@ -41,15 +41,15 @@ func StatusColor(status string) lipgloss.Color {
 	return lipgloss.Color(colorDimmed)
 }
 
-// RunColor is the colour of the marks of a run — the mark at the end of
-// its row in the list, the glyph of the detail pane and of the history, the
-// mark of `automation list` — so that a run reads the same everywhere: the
-// colour of the sign its verdict opens with when it completed (🟢 green,
-// 🟡 or ⚠️ yellow, 🔴 red), what its report says; the status colour
-// otherwise. A run that failed, timed out or was interrupted keeps its own
-// colour whatever its partial report says, and a completed one without a
-// signed verdict — or whose report could not be read, verdict "" — is
-// green.
+// RunColor is the colour of the glyph of a run — at the end of its row in
+// the list, in the detail pane, in the history, in `automation list` — so
+// that a run reads the same everywhere: the colour of the sign its verdict
+// opens with when it completed (🟢 green, 🟡 or ⚠️ yellow, 🔴 red), what its
+// report says; the status colour otherwise. A run that failed, timed out
+// or was interrupted keeps its own colour whatever its partial report says,
+// and a completed one without a signed verdict — or whose report could not
+// be read, verdict "" — is green. The glyph itself is the status's
+// (state.Glyph): one family of signs, one width.
 func RunColor(status, verdict string) lipgloss.Color {
 	if status == state.StatusCompleted {
 		if _, c, ok := verdictSign(verdict); ok {
@@ -57,22 +57,6 @@ func RunColor(status, verdict string) lipgloss.Color {
 		}
 	}
 	return StatusColor(status)
-}
-
-// RunMark is the mark of a run where a line ends with it — the row of the
-// list, `automation list`: the sign its verdict opens with, 🟢, 🟡 or 🔴,
-// what the report says in its own colour, when it completed with one; the
-// glyph of its status otherwise (state.Glyph): ✓ for a completed run whose
-// verdict opens with ⚠️ — that sign is the glyph of an interrupted run — or
-// with no sign; ✗, ⏱, ⚠, –, ⊘, … for the other statuses. The bullet of a
-// row is not a mark of the run: it says whether the automation is enabled.
-func RunMark(status, verdict string) string {
-	if status == state.StatusCompleted {
-		if sign, _, ok := verdictSign(verdict); ok && sign != "" {
-			return sign
-		}
-	}
-	return state.Glyph(status)
 }
 
 // glyphStyle colours the glyph or the mark of a run with RunColor.

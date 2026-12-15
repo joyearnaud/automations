@@ -17,8 +17,8 @@ import (
 // list prints the registry as a table, one line per automation and cells
 // joined by two spaces: slug, name, agent, canonical schedule, enabled, the
 // next slot in the file's timezone (— without a state) and the latest run's
-// mark and start (∅ without a run), the mark in tui.RunColor's colour for
-// the run on a terminal. A broken registry file leaves the other
+// glyph and start (∅ without a run), the glyph in tui.RunColor's colour
+// for the run on a terminal. A broken registry file leaves the other
 // automations listed and is named on stderr, exit 1; an unreadable registry
 // or state prints no table.
 func list(stdout, stderr io.Writer) int {
@@ -94,25 +94,25 @@ func nextSlot(sd state.Dir, slug string, loc *time.Location) (string, error) {
 }
 
 // lastRun renders the slug's latest run as "✓ 03/12 09:00" in loc, or ∅
-// without a run: the mark of the run (tui.RunMark — the sign of its
-// verdict when it completed with one, else the glyph of its status) and
-// when it started; with color, the mark takes tui.RunColor's colour for
-// the run, as the interface does at the end of the same run's row.
+// without a run: the status glyph of the run and when it started; with
+// color, the glyph takes tui.RunColor's colour for the run — that of its
+// verdict when it completed with a signed one, else of its status — as the
+// interface does at the end of the same run's row.
 func lastRun(sd state.Dir, slug string, loc *time.Location, color bool) (string, error) {
 	m, ok, err := sd.LatestRun(slug)
 	if err != nil {
 		return "", err
 	}
-	mark, facts, verdict := "∅", "", ""
+	glyph, facts, verdict := "∅", "", ""
 	if ok {
 		verdict = runVerdict(sd, slug, m)
-		mark = tui.RunMark(m.Status, verdict)
+		glyph = state.Glyph(m.Status)
 		facts = " " + m.StartedAt.In(loc).Format(clockLayout)
 	}
 	if color {
-		mark = lipgloss.NewStyle().Foreground(tui.RunColor(m.Status, verdict)).Render(mark)
+		glyph = lipgloss.NewStyle().Foreground(tui.RunColor(m.Status, verdict)).Render(glyph)
 	}
-	return mark + facts, nil
+	return glyph + facts, nil
 }
 
 // runVerdict is the verdict of the report of m, a run of slug; "" when the

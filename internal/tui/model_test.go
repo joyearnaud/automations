@@ -177,15 +177,16 @@ func tickMissing() TickInfo { return TickInfo{Err: fs.ErrNotExist} }
 func TestModel_rendersListAndDetail(t *testing.T) {
 	m := newModelWith(twoAutomations(), latest(backupRun()), tickFresh(), false)
 	v := m.View()
-	for _, want := range []string{"Automatisations", "● Inventaire hebdomadaire", "● Sauvegarde de documents", "agent pi · jours ouvrés 09:00 · Europe/Paris", "prochaine :", "✓"} {
+	for _, want := range []string{"Automatisations", "Inventaire hebdomadaire", "Sauvegarde de documents", "agent pi · jours ouvrés 09:00 · Europe/Paris", "prochaine :", "✓"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("view lacks %q:\n%s", want, v)
 		}
 	}
-	// One line per automation: bullet, name, agent, time, mark of the latest
-	// run; the other row's schedule is not spelled out in the list.
-	if !regexp.MustCompile(`● Sauvegarde de documents\s+pi\s+09:00\s+✓`).MatchString(v) {
-		t.Errorf("row is not one line with its agent, time and mark:\n%s", v)
+	// One line per automation: the cursor's column, the name, the agent, the
+	// time, the glyph of the latest run; the other row's schedule is not
+	// spelled out in the list.
+	if row := rowLine(v, "Sauvegarde de documents"); !regexp.MustCompile(`^\s*(▌ )?Sauvegarde de documents\s+pi\s+09:00\s+✓`).MatchString(Strip(row)) {
+		t.Errorf("row is not one line with its agent, time and glyph:\n%s", row)
 	}
 }
 
@@ -205,18 +206,20 @@ func TestModel_rowsAreOneLineWithAScheduleColumn(t *testing.T) {
 		{Slug: "inventory", Name: "Inventaire hebdomadaire", Enabled: true, Agent: "pi", Schedule: "weekdays 09:00"},
 	}, none(), tickFresh(), false)
 	v := m.View()
-	for _, row := range []string{
-		`● Cron job\s+command\s+cron\s+∅`,
-		`● Weekly job\s+pi\s+09:00\s+∅`,
-		`○ Hourly job\s+pi\s+horaire\s+∅`,
-		`● Inventaire hebdomadaire\s+pi\s+09:00 \(j\)\s+∅`,
+	// The cursor's column, the name, the agent, the schedule column, the
+	// glyph; the disabled row is the third one.
+	for _, tc := range []struct{ name, row string }{
+		{"Cron job", `^\s*(▌ )?Cron job\s+command\s+cron\s+∅`},
+		{"Weekly job", `^\s*(▌ )?Weekly job\s+pi\s+09:00\s+∅`},
+		{"Hourly job", `^\s*(▌ )?Hourly job\s+pi\s+horaire\s+∅`},
+		{"Inventaire hebdomadaire", `^\s*(▌ )?Inventaire hebdomadaire\s+pi\s+09:00 \(j\)\s+∅`},
 	} {
-		if !regexp.MustCompile(row).MatchString(v) {
-			t.Errorf("no row matching %q in:\n%s", row, v)
+		if row := rowLine(v, tc.name); !regexp.MustCompile(tc.row).MatchString(Strip(row)) {
+			t.Errorf("no row matching %q:\n%s", tc.row, row)
 		}
 	}
-	if bullets := strings.Count(v, "● ") + strings.Count(v, "○ "); bullets != 4 {
-		t.Errorf("%d bullets for 4 automations: a row wraps or repeats\n%s", bullets, v)
+	if strings.Contains(Strip(v), "●") || strings.Contains(Strip(v), "○") {
+		t.Errorf("a row carries a bullet:\n%s", v)
 	}
 }
 
@@ -798,51 +801,50 @@ func TestModel_runFollowsTheInterfaceContext(t *testing.T) {
 	m.waitRun()
 }
 
-// Two marks for two facts: the bullet says whether the automation is enabled
-// — ● plain, in the row's colour, never coloured by a run — and the mark
-// at the end of the row says how the latest run went: the green ✓ of a
+// The rows carry no bullet: a line is the cursor's column, the name, the
+// agent, the schedule and the glyph of the latest run — the green ✓ of a
 // completed run without a verdict here, the dimmed ∅ of a slug that never
 // ran. lipgloss writes palette entry 10 as the sequence 92.
-func TestModel_bulletSaysEnabledAndMarkSaysTheRun(t *testing.T) {
+func TestModel_rowsCarryNoBulletAndTheGlyphSaysTheRun(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	defer lipgloss.SetColorProfile(prev)
 	lipgloss.SetColorProfile(termenv.ANSI256)
 	m := newModelWith(twoAutomations(), latest(state.RunMeta{Slug: "backup", Status: state.StatusCompleted, ID: "20261203T090005"}), tickFresh(), false)
 	m.Update(key(tea.KeyDown)) // select backup
 	v := m.View()
-	if row := rowLine(v, "Sauvegarde de documents"); !strings.HasPrefix(row, " \x1b[38;5;212m▌\x1b[0m\x1b[38;5;212m●\x1b[0m\x1b[38;5;212m Sauvegarde de documents") || !strings.Contains(row, "\x1b[92m✓\x1b[0m") {
-		t.Errorf("a plain bullet before the name and a green ✓ at the end of the selected row:\n%s", row)
+	if row := rowLine(v, "Sauvegarde de documents"); !strings.HasPrefix(row, " \x1b[38;5;212m▌\x1b[0m\x1b[38;5;212m Sauvegarde de documents") || !strings.Contains(row, "\x1b[92m✓\x1b[0m") {
+		t.Errorf("the cursor, a space, the name, and a green ✓ at the end of the selected row:\n%s", row)
 	}
-	m2 := newModelWith(twoAutomations(), none(), tickFresh(), false)
-	v2 := m2.View()
-	if row := rowLine(v2, "Sauvegarde de documents"); !strings.HasPrefix(row, "  ● ") || !strings.Contains(row, "\x1b[38;5;241m∅\x1b[0m") {
-		t.Errorf("a plain bullet and a dimmed ∅ for a never-run automation:\n%s", row)
+	v2 := newModelWith(twoAutomations(), none(), tickFresh(), false).View()
+	if row := rowLine(v2, "Sauvegarde de documents"); !strings.HasPrefix(row, "   Sauvegarde de documents") || !strings.Contains(row, "\x1b[38;5;241m∅\x1b[0m") {
+		t.Errorf("a space, the name and a dimmed ∅ for a never-run automation:\n%s", row)
 	}
-	// Not the green of a completed run, not the dimmed grey of a never-run one.
-	if strings.Contains(v, "\x1b[92m●") || strings.Contains(v2, "\x1b[38;5;241m●") {
-		t.Errorf("the bullet takes the colour of a run:\n%s%s", v, v2)
+	if strings.Contains(Strip(v)+Strip(v2), "●") || strings.Contains(Strip(v)+Strip(v2), "○") {
+		t.Errorf("a row carries a bullet:\n%s%s", v, v2)
 	}
 }
 
 // rowLine is the line of view, a rendered list view, that carries the row
-// of the automation named name: "" without it.
+// of the automation named name: its cursor's column or a space, the name,
+// then its agent; "" without it.
 func rowLine(view, name string) string {
+	row := regexp.MustCompile(`^\s*(▌ )?` + regexp.QuoteMeta(name) + `\s+(pi|command|ante)\s`)
 	for _, line := range strings.Split(view, "\n") {
-		if strings.Contains(line, name) && (strings.Contains(line, "●") || strings.Contains(line, "○")) {
+		if row.MatchString(Strip(line)) {
 			return line
 		}
 	}
 	return ""
 }
 
-// The mark at the end of the row is the sign of the verdict for a completed
-// run whose report opens with one of the three circles — 🟡, 🔴, 🟢 — and
-// the ✓ of the status otherwise, coloured with the verdict's sign; a run
-// that did not complete keeps its status glyph and colour whatever its
-// report says. The bullet stays plain in every case. The verdict is read
-// for every row, not the selected one alone (inventory stays selected
-// here). lipgloss writes palette entries 9–11 as the sequences 91–93.
-func TestModel_markFollowsTheVerdict(t *testing.T) {
+// The glyph at the end of the row is the status's — one family of signs of
+// one width — coloured with the sign of the verdict for a completed run:
+// yellow for 🟡, red for 🔴, green for 🟢 or no sign; a run that did not
+// complete keeps its status glyph and colour whatever its report says. The
+// verdict is read for every row, not the selected one alone (inventory
+// stays selected here). lipgloss writes palette entries 9–11 as the
+// sequences 91–93.
+func TestModel_glyphFollowsTheVerdict(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	defer lipgloss.SetColorProfile(prev)
 	lipgloss.SetColorProfile(termenv.ANSI256)
@@ -853,11 +855,11 @@ func TestModel_markFollowsTheVerdict(t *testing.T) {
 		run       state.RunMeta
 		report    string
 		reportErr error
-		mark      string
+		glyph     string
 	}{
-		{"🟡 verdict", backupRun(), "🟡 Sauvegarde — réparée\nDossiers : 17/18", nil, "\x1b[93m🟡\x1b[0m"},
-		{"🔴 verdict", backupRun(), "🔴 Sauvegarde — en panne\nDossiers : 0/18", nil, "\x1b[91m🔴\x1b[0m"},
-		{"🟢 verdict", backupRun(), "🟢 Sauvegarde — faite\nDossiers : 18/18", nil, "\x1b[92m🟢\x1b[0m"},
+		{"🟡 verdict", backupRun(), "🟡 Sauvegarde — réparée\nDossiers : 17/18", nil, "\x1b[93m✓\x1b[0m"},
+		{"🔴 verdict", backupRun(), "🔴 Sauvegarde — en panne\nDossiers : 0/18", nil, "\x1b[91m✓\x1b[0m"},
+		{"🟢 verdict", backupRun(), "🟢 Sauvegarde — faite\nDossiers : 18/18", nil, "\x1b[92m✓\x1b[0m"},
 		{"⚠️ verdict", backupRun(), "⚠️ Sauvegarde — partiel\n", nil, "\x1b[93m✓\x1b[0m"},
 		{"no sign", backupRun(), "Sauvegarde — faite\nDossiers : 18/18", nil, "\x1b[92m✓\x1b[0m"},
 		{"unreadable report", backupRun(), "", errors.New("rapport.md : permission refusée"), "\x1b[92m✓\x1b[0m"},
@@ -867,29 +869,33 @@ func TestModel_markFollowsTheVerdict(t *testing.T) {
 		m.act = &fakeActions{runs: map[string][]state.RunMeta{"backup": {tc.run}}, reports: map[string]string{"backup/20261203T090005": tc.report}, reportErr: tc.reportErr}
 		m.reload()
 		row := rowLine(m.View(), "Sauvegarde de documents")
-		if !strings.HasPrefix(row, "  ● ") || !strings.Contains(row, tc.mark) {
-			t.Errorf("%s: the row lacks its plain bullet or its %s mark:\n%s", tc.name, tc.mark, row)
+		if !strings.HasPrefix(row, "   Sauvegarde de documents") || !strings.Contains(row, tc.glyph) {
+			t.Errorf("%s: the row lacks its %s glyph:\n%s", tc.name, tc.glyph, row)
 		}
 	}
 }
 
-// A disabled automation keeps a dimmed hollow bullet whatever its latest
-// run did; the glyph of that run still takes its colour.
-func TestModel_disabledBulletStaysDimmed(t *testing.T) {
+// A disabled automation's row is dimmed, the glyph of its latest run keeps
+// its colour, and its cursor alone says it is selected.
+func TestModel_disabledRowIsDimmed(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	defer lipgloss.SetColorProfile(prev)
 	lipgloss.SetColorProfile(termenv.ANSI256)
 	items := twoAutomations()
 	items[1].Enabled = false
 	m := newModelWith(items, latestOf("backup", backupRun()), tickFresh(), false)
-	if v := m.View(); !strings.Contains(v, "\x1b[38;5;241m○") || !strings.Contains(v, "\x1b[92m✓") {
-		t.Errorf("disabled bullet and the glyph of its run:\n%s", v)
+	if row := rowLine(m.View(), "Sauvegarde de documents"); !strings.HasPrefix(row, " \x1b[38;5;241m \x1b[0m\x1b[38;5;241m Sauvegarde de documents  pi      09:00     \x1b[0m\x1b[92m✓\x1b[0m") {
+		t.Errorf("a dimmed disabled row and the glyph of its run:\n%s", row)
+	}
+	m.Update(key(tea.KeyDown)) // select the disabled row
+	if row := rowLine(m.View(), "Sauvegarde de documents"); !strings.HasPrefix(row, " \x1b[38;5;212m▌\x1b[0m\x1b[38;5;241m Sauvegarde de documents") {
+		t.Errorf("the selected disabled row keeps its cells dimmed, its cursor aside:\n%s", row)
 	}
 }
 
-// A styled mark ends with a reset, and the bullet is part of the highlighted
-// text: the highlight of the selected row runs from the cursor through the
-// bullet, and the mark keeps the colour of its run.
+// A styled glyph ends with a reset, so the highlight of the selected row
+// runs from its cursor through its last cell, and the glyph keeps the
+// colour of its run.
 func TestModel_selectionStaysHighlightedAroundStatusColors(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	defer lipgloss.SetColorProfile(prev)
@@ -897,26 +903,8 @@ func TestModel_selectionStaysHighlightedAroundStatusColors(t *testing.T) {
 	m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false)
 	m.Update(key(tea.KeyDown))
 	row := rowLine(m.View(), "Sauvegarde de documents")
-	if !strings.HasPrefix(row, " \x1b[38;5;212m▌\x1b[0m\x1b[38;5;212m●\x1b[0m\x1b[38;5;212m Sauvegarde de documents") || !strings.Contains(row, "\x1b[92m✓\x1b[0m") {
-		t.Errorf("the selected row is not highlighted from its cursor through its bullet, or loses its green ✓:\n%s", row)
-	}
-}
-
-// In the history, every glyph takes the colour of its own run, and the
-// selected line keeps its highlight after its glyph.
-func TestModel_historyGlyphsFollowStatusColor(t *testing.T) {
-	prev := lipgloss.ColorProfile()
-	defer lipgloss.SetColorProfile(prev)
-	lipgloss.SetColorProfile(termenv.ANSI256)
-	m := newModelWith(twoAutomations(), none(), tickFresh(), false)
-	m.act = &fakeActions{runs: map[string][]state.RunMeta{"backup": backupRuns(3)}}
-	m.Update(key(tea.KeyDown))
-	m.Update(press('h'))
-	v := m.View()
-	for _, want := range []string{"\x1b[92m✓\x1b[0m \x1b[38;5;212mréussie", "\x1b[90m⊘\x1b[0m manquée", "\x1b[91m✗\x1b[0m échec"} {
-		if !strings.Contains(v, want) {
-			t.Errorf("history lacks %q:\n%s", want, v)
-		}
+	if !strings.HasPrefix(row, " \x1b[38;5;212m▌\x1b[0m\x1b[38;5;212m Sauvegarde de documents") || !strings.Contains(row, "\x1b[92m✓\x1b[0m") {
+		t.Errorf("the selected row is not highlighted from its cursor through its cells, or loses its green ✓:\n%s", row)
 	}
 }
 
