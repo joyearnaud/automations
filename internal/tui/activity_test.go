@@ -342,6 +342,36 @@ func wikiAutomation() registry.Automation {
 	return registry.Automation{Slug: "wiki", Name: "Wiki sync", Enabled: true, Agent: registry.AgentCommand, Schedule: "daily 09:00", Timezone: "Europe/Paris", GraceMinutes: 720}
 }
 
+// nasjAutomation is the single row of the agenda detail panel fixtures,
+// with the same daily 09:00 slot as wikiAutomation.
+func nasjAutomation() registry.Automation {
+	return registry.Automation{Slug: "nasj", Name: "Nasj sync", Enabled: true, Agent: registry.AgentCommand, Schedule: "daily 09:00", Timezone: "Europe/Paris", GraceMinutes: 720}
+}
+
+// multiEntryAgendaModel builds the agenda on Monday 7 December, whose cell
+// holds a computed miss at 09:00 and two manual runs at 10:00 and 11:00 —
+// the glyphs ⊘✓✓ — with the clock on Thursday 10 December. It returns the
+// model and the two real runs, oldest first.
+func multiEntryAgendaModel(t *testing.T) (*model, state.RunMeta, state.RunMeta) {
+	t.Helper()
+	a := nasjAutomation()
+	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)
+	first := demoRun(a, time.Date(2026, 12, 7, 10, 0, 0, 0, paris), 5, state.StatusCompleted, 0, "")
+	first.Trigger = state.TriggerManual
+	second := demoRun(a, time.Date(2026, 12, 7, 11, 0, 0, 0, paris), 60, state.StatusCompleted, 0, "")
+	second.Trigger = state.TriggerManual
+	reports := map[string]string{
+		a.Slug + "/" + first.ID:  "🟢 First done\n",
+		a.Slug + "/" + second.ID: "🟡 Second partly done\n",
+	}
+	m := activityFixtureModel(t, a, []state.RunMeta{second, first}, reports, now)
+	m.openAgenda()
+	for i := 0; i < 3; i++ { // Monday 7 December is three columns left of Thursday
+		m.Update(key(tea.KeyLeft))
+	}
+	return m, first, second
+}
+
 // The graph shows the fourteen days ending today: the day numbers on top,
 // one row per automation labelled by its slug, the selected automation's
 // success rate under the grid and the selected cell's entries under it.
@@ -658,6 +688,187 @@ func TestActivity_disabledRowIsDimmed(t *testing.T) {
 	m.Update(press('g'))
 	if line := rawLineContaining(viewGraph(m), " wiki"); !strings.Contains(line, "\x1b[38;5;241m wiki\x1b[0m") {
 		t.Errorf("the graph's disabled row is not dimmed: %q", line)
+	}
+}
+
+// The agenda's detail panel names the selected cell — weekday, day number
+// and slug — then lists its entries in order, with the same lines as the
+// graph's detail panel; a cell without entries says so.
+func TestAgendaDetail_panelRendersSelectedCellEntries(t *testing.T) {
+	m, _, _ := multiEntryAgendaModel(t)
+	s := Strip(viewAgenda(m))
+	for _, want := range []string{
+		"lun. 07 · nasj",
+		"09:00 ⊘ manquée",
+		"10:00 ✓ réussie · 5 s · 🟢 First done",
+		"11:00 ✓ réussie · 1 min · 🟡 Second partly done",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("agenda detail lacks %q:\n%s", want, s)
+		}
+	}
+	if !strings.Contains(s, "lun. 07 · nasj\n09:00 ⊘ manquée") {
+		t.Errorf("the detail panel shows a cursor while the grid has focus:\n%s", s)
+	}
+
+	// An empty cell still names itself and says there is no execution.
+	empty := newAgendaTestModel(t)
+	empty.openAgenda()
+	empty.Update(key(tea.KeyDown)) // inventory ran on Monday only; Thursday is empty
+	s = Strip(viewAgenda(empty))
+	for _, want := range []string{"jeu. 10 · inventory", "aucune exécution ce jour"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("empty agenda detail lacks %q:\n%s", want, s)
+		}
+	}
+}
+
+// tab focuses the detail panel when the selected cell has entries, and
+// leaves the grid focused when it has none; the panel's footer is its own
+// single compact line and the selected entry carries the cursor's mark.
+func TestAgendaDetail_tabFocusesOnlyNonEmptyCell(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(prev)
+	lipgloss.SetColorProfile(termenv.ANSI256)
+
+	m, _, _ := multiEntryAgendaModel(t)
+	if m.agendaPanelFocus || m.agendaSel != 0 {
+		t.Fatalf("default agenda focus: panel %v, entry %d", m.agendaPanelFocus, m.agendaSel)
+	}
+	m.Update(key(tea.KeyTab))
+	if !m.agendaPanelFocus {
+		t.Fatal("tab does not focus a non-empty cell's detail panel")
+	}
+	if !strings.Contains(viewAgenda(m), "\x1b[38;5;212m▌") {
+		t.Errorf("the focused panel lacks the cursor's highlight: %q", viewAgenda(m))
+	}
+	s := Strip(viewAgenda(m))
+	if !strings.Contains(s, "▌ 09:00 ⊘ manquée") {
+		t.Errorf("the first entry is not marked as selected:\n%s", s)
+	}
+	footer := Strip(m.footer())
+	if !strings.Contains(footer, "↑↓ entrée · entrée rapport · tab grille · échap grille · q quitter") {
+		t.Errorf("panel footer = %q", footer)
+	}
+	for i, line := range strings.Split(footer, "\n") {
+		if w := lipgloss.Width(line); w > 80 {
+			t.Errorf("panel footer line %d is %d columns wide", i, w)
+		}
+	}
+
+	empty := newAgendaTestModel(t)
+	empty.openAgenda()
+	empty.Update(key(tea.KeyDown)) // inventory's Thursday cell holds no entry
+	empty.Update(key(tea.KeyTab))
+	if empty.agendaPanelFocus || !strings.Contains(empty.status, "aucune exécution ce jour") {
+		t.Errorf("tab on an empty cell: focus %v, status %q", empty.agendaPanelFocus, empty.status)
+	}
+}
+
+// With the panel focused the arrows move through the selected cell's entries
+// (clamped), enter opens the selected real run's report — not only the
+// latest — and esc returns to the agenda with the panel focus and entry
+// selection preserved; a derived mark says it has no report.
+func TestAgendaDetail_panelKeysSelectAndOpenEntry(t *testing.T) {
+	m, first, second := multiEntryAgendaModel(t)
+	m.Update(key(tea.KeyTab))
+	if !m.agendaPanelFocus || m.agendaSel != 0 {
+		t.Fatalf("after tab: focus %v, entry %d", m.agendaPanelFocus, m.agendaSel)
+	}
+	m.Update(key(tea.KeyDown))
+	if m.agendaSel != 1 {
+		t.Fatalf("after down: entry %d, want 1", m.agendaSel)
+	}
+	s := Strip(viewAgenda(m))
+	if !strings.Contains(s, "▌ 10:00 ✓ réussie") || strings.Contains(s, "▌ 09:00 ⊘") {
+		t.Errorf("the selection marker did not move to the second entry:\n%s", s)
+	}
+	m.Update(key(tea.KeyDown))
+	m.Update(key(tea.KeyDown)) // clamped at the last entry
+	if m.agendaSel != 2 {
+		t.Errorf("after down past the end: entry %d, want 2", m.agendaSel)
+	}
+	m.Update(key(tea.KeyUp))
+	if m.agendaSel != 1 {
+		t.Fatalf("after up: entry %d, want 1", m.agendaSel)
+	}
+	m.Update(key(tea.KeyEnter))
+	if m.mode != modeReport || m.reportFrom != modeAgenda {
+		t.Fatalf("enter on the second entry: mode %v, from %v", m.mode, m.reportFrom)
+	}
+	if !strings.Contains(m.reportHead, first.ID) || strings.Contains(m.reportHead, second.ID) {
+		t.Errorf("the report head %q is not the second entry's run %s", m.reportHead, first.ID)
+	}
+	if !strings.Contains(m.reportText, "🟢 First done") {
+		t.Errorf("report text = %q, want the first run's report", m.reportText)
+	}
+	m.Update(key(tea.KeyEsc))
+	if m.mode != modeAgenda || !m.agendaPanelFocus || m.agendaSel != 1 {
+		t.Errorf("report return: mode %v, panel focus %v, entry %d", m.mode, m.agendaPanelFocus, m.agendaSel)
+	}
+	if m.dayCursor != 0 || m.cursor != 0 {
+		t.Errorf("report return moved the cursor: day %d, row %d", m.dayCursor, m.cursor)
+	}
+	if !strings.Contains(Strip(viewAgenda(m)), "▌ 10:00 ✓ réussie") {
+		t.Errorf("the selected entry is lost after the report returns:\n%s", Strip(viewAgenda(m)))
+	}
+
+	// The computed miss at 09:00 carries no run record and no report.
+	m.Update(key(tea.KeyUp))
+	if m.agendaSel != 0 {
+		t.Fatalf("up to the computed miss: entry %d", m.agendaSel)
+	}
+	m.Update(key(tea.KeyEnter))
+	if m.mode != modeAgenda || m.status != "cette entrée n'a pas de rapport" {
+		t.Errorf("enter on a computed miss: mode %v, status %q", m.mode, m.status)
+	}
+}
+
+// esc and tab return the panel's focus to the grid; on the grid a second esc
+// returns to the list as before.
+func TestAgendaDetail_escAndTabReturnToGrid(t *testing.T) {
+	m, _, _ := multiEntryAgendaModel(t)
+	m.Update(key(tea.KeyTab))
+	if !m.agendaPanelFocus {
+		t.Fatal("tab did not focus the panel")
+	}
+	m.Update(key(tea.KeyEsc))
+	if m.mode != modeAgenda || m.agendaPanelFocus {
+		t.Errorf("esc from the panel: mode %v, focus %v", m.mode, m.agendaPanelFocus)
+	}
+	if !strings.Contains(Strip(m.footer()), "tab détail") {
+		t.Errorf("the grid footer lacks the tab détail hint: %q", Strip(m.footer()))
+	}
+	m.Update(key(tea.KeyTab))
+	m.Update(key(tea.KeyTab))
+	if m.mode != modeAgenda || m.agendaPanelFocus {
+		t.Errorf("tab from the panel: mode %v, focus %v", m.mode, m.agendaPanelFocus)
+	}
+	m.Update(key(tea.KeyEsc))
+	if m.mode != modeList {
+		t.Errorf("second esc: mode %v, want list", m.mode)
+	}
+}
+
+// A day with more entries than the panel's lines ends with the count of the
+// entries left out.
+func TestAgendaDetail_truncatesWithOthersLine(t *testing.T) {
+	a := wikiAutomation()
+	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)
+	var runs []state.RunMeta
+	for _, minute := range []int{0, 5, 10, 15, 20} {
+		runs = append(runs, demoRun(a, time.Date(2026, 12, 7, 9, minute, 0, 0, paris), 1, state.StatusCompleted, 0, ""))
+	}
+	m := activityFixtureModel(t, a, runs, nil, now)
+	m.openAgenda()
+	m.width, m.height = 80, 24
+	m.resize()
+	for i := 0; i < 3; i++ { // Monday 7 December is three columns left of Thursday
+		m.Update(key(tea.KeyLeft))
+	}
+	s := Strip(viewAgenda(m))
+	if !strings.Contains(s, "lun. 07 · wiki") || !strings.Contains(s, "… 2 autres") {
+		t.Errorf("the detail panel does not truncate with the others count:\n%s", s)
 	}
 }
 

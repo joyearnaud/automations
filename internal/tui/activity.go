@@ -529,9 +529,21 @@ func viewAgenda(m *model) string {
 	if banner != "" {
 		top++
 	}
-	// The lines left to the rows: the title, the day header and the summary
-	// take three of them.
-	rows := max(m.height-top-3-renderedLines(footer), 0)
+	// The lines left to the grid and the detail panel: the title, the day
+	// header and the summary take three of them. The grid rows keep
+	// precedence; the panel takes up to a third of what the rows leave, one
+	// line at least when there is room.
+	left := max(m.height-top-3-renderedLines(footer), 0)
+	rows := len(m.items)
+	if rows == 0 && left > 0 {
+		rows = 1
+	}
+	rows = min(rows, left)
+	rest := left - rows
+	panel := 0
+	if rest > 0 && m.selected().Slug != "" {
+		panel = min(max(rest/3, 1), rest)
+	}
 	if len(m.items) == 0 && rows > 0 {
 		b.WriteString(subtleStyle.Render(truncate("  aucune automatisation", m.width)) + "\n")
 	}
@@ -542,9 +554,22 @@ func viewAgenda(m *model) string {
 	for i := first; i < len(m.items) && i < first+rows; i++ {
 		b.WriteString(m.agendaRow(i, m.items[i], timelines[i], label, dayW, from) + "\n")
 	}
+	if panel > 0 {
+		for _, line := range m.agendaDetail(m.selectedCellEntries(), m.verdictsFor(m.selected().Slug), panel) {
+			b.WriteString(line + "\n")
+		}
+	}
 	b.WriteString(truncate(counts.String(), m.width) + "\n")
 	b.WriteString(footer)
-	return b.String()
+	// A terminal too short for the fixed lines clips at its last row rather
+	// than drawing past it.
+	out := b.String()
+	if m.height > 0 {
+		if lines := strings.Split(out, "\n"); len(lines) > m.height {
+			out = strings.Join(lines[:m.height], "\n")
+		}
+	}
+	return out
 }
 
 // selectedCellEntries is the selected automation's timeline on the selected
@@ -624,25 +649,83 @@ func (m *model) graphSparkline(slug string) string {
 // miss, en attente for a slot still pending or catching up, and the omitted
 // slots of a capped day.
 func cellEntryLine(e activityEntry, verdicts map[string]string, loc *time.Location) string {
-	head := e.at.In(loc).Format("15:04") + " " + entryGlyphStyle(e, verdicts).Render(entryGlyph(e)) + " "
+	return cellEntryLineStyled(e, verdicts, loc, unstyled)
+}
+
+// cellEntryLineStyled is cellEntryLine with plain styling the text around the
+// glyph and the verdict: the agenda's detail panel highlights the selected
+// entry while its glyph and verdict keep their own colours. plain is unstyled
+// for the graph's detail panel.
+func cellEntryLineStyled(e activityEntry, verdicts map[string]string, loc *time.Location, plain func(string) string) string {
+	head := plain(e.at.In(loc).Format("15:04")+" ") + entryGlyphStyle(e, verdicts).Render(entryGlyph(e)) + plain(" ")
 	switch e.kind {
 	case entryRun:
-		label := statusLabel(e.run.Status)
+		label := plain(statusLabel(e.run.Status))
 		if d := runDelay(e.run); d != "—" {
-			label += " · " + d
+			label += plain(" · " + d)
 		}
 		if v := verdicts[e.run.ID]; v != "" {
-			label += " · " + verdictStyle(v).Render(renderMarkdown(v, 0))
+			label += plain(" · ") + verdictStyle(v).Render(renderMarkdown(v, 0))
 		}
 		return head + label
 	case entryMissed:
-		return head + statusLabel(state.StatusMissed)
+		return head + plain(statusLabel(state.StatusMissed))
 	case entryPending, entryCatchUp:
-		return head + "en attente"
+		return head + plain("en attente")
 	case entryCap:
-		return head + "créneaux omis"
+		return head + plain("créneaux omis")
 	}
 	return head
+}
+
+// agendaDetail is the detail panel of the agenda's selected cell: a title
+// line naming the selected day and automation, then the day's entries, one
+// line each — the same lines as the graph's detail panel — at most budget
+// lines in all, the last one counting the entries left out, or the line that
+// says the day has none. With the panel focused the selected entry carries
+// the cursor's mark and the highlight.
+func (m *model) agendaDetail(entries []activityEntry, verdicts map[string]string, budget int) []string {
+	if budget <= 0 {
+		return nil
+	}
+	a := m.selected()
+	if a.Slug == "" {
+		return nil
+	}
+	day := m.selectedDay()
+	title := state.WeekdayAbbr(day.Weekday()) + " " + day.Format("02") + " · " + a.Slug
+	style := subtleStyle
+	if m.agendaPanelFocus {
+		style = selectedStyle
+	}
+	lines := []string{style.Render(truncate(title, m.width))}
+	if budget == 1 {
+		return lines
+	}
+	if len(entries) == 0 {
+		return append(lines, subtleStyle.Render(truncate("aucune exécution ce jour", m.width)))
+	}
+	// The entries take the lines left after the title, the truncation line
+	// counting as one of them.
+	shown := min(len(entries), budget-1)
+	if len(entries) > shown {
+		shown--
+	}
+	for i, e := range entries[:shown] {
+		plain, prefix := unstyled, ""
+		if m.agendaPanelFocus {
+			if i == m.agendaSel {
+				plain, prefix = highlight, highlight("▌")+highlight(" ")
+			} else {
+				prefix = "  "
+			}
+		}
+		lines = append(lines, truncate(prefix+cellEntryLineStyled(e, verdicts, m.loc, plain), m.width))
+	}
+	if rest := len(entries) - shown; rest > 0 {
+		lines = append(lines, subtleStyle.Render(truncate(fmt.Sprintf("… %d autres", rest), m.width)))
+	}
+	return lines
 }
 
 // graphDetail is the detail panel of the selected cell: the day's entries,

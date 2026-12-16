@@ -124,11 +124,13 @@ type model struct {
 	// Range state of the two activity views: the selected day of the week
 	// shown by the agenda, the Monday the week starts on, the last day of
 	// the graph's fourteen, and the runs and verdicts read for that range.
-	dayCursor     int                        // the selected day of weekStart's week, 0 = Monday
-	weekStart     time.Time                  // the agenda's Monday, at midnight in loc
-	graphEnd      time.Time                  // the graph's last day, at midnight in loc
-	rangeRuns     map[string][]state.RunMeta // by slug; the runs of the range, newest first
-	rangeVerdicts map[string]string          // by slug/run ID; the verdict of each run of the range
+	dayCursor        int                        // the selected day of weekStart's week, 0 = Monday
+	weekStart        time.Time                  // the agenda's Monday, at midnight in loc
+	graphEnd         time.Time                  // the graph's last day, at midnight in loc
+	agendaPanelFocus bool                       // the agenda's entry list has focus instead of the grid
+	agendaSel        int                        // the selected entry of the agenda's detail panel
+	rangeRuns        map[string][]state.RunMeta // by slug; the runs of the range, newest first
+	rangeVerdicts    map[string]string          // by slug/run ID; the verdict of each run of the range
 
 	status  string // the line under the screen: the outcome of the last action
 	running string // the slug of the run in flight; "" when none
@@ -218,6 +220,9 @@ func (m *model) reload() {
 	m.tick = TickInfo{LastTickAt: ts.LastTickAt, Err: err}
 	m.latest, m.next, m.warnings = latest, next, warnings
 	m.verdicts = verdicts
+	if m.mode == modeAgenda {
+		m.clampAgendaSel()
+	}
 	m.loadDetail()
 	// The layout follows the items as well as the size: the list is as wide
 	// as the longest name, so the detail's edge may have moved.
@@ -415,11 +420,13 @@ func weekStartOf(t time.Time, loc *time.Location) time.Time {
 }
 
 // resetAgenda puts the agenda on the week of now, with today's column
-// selected.
+// selected, the grid focused and the first entry selected.
 func (m *model) resetAgenda() {
 	now := m.now().In(m.loc)
 	m.weekStart = weekStartOf(now, m.loc)
 	m.dayCursor = (int(now.Weekday()) + 6) % agendaWeekDays
+	m.agendaPanelFocus = false
+	m.agendaSel = 0
 }
 
 // resetGraph puts the graph on the fourteen days ending today, with today's
@@ -454,6 +461,9 @@ func (m *model) openGraph() (tea.Model, tea.Cmd) {
 // and enter act on the selected automation. esc or the view's own key
 // returns to the list; the other activity view's key opens it.
 func (m *model) activityKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.mode == modeAgenda && m.agendaPanelFocus {
+		return m.agendaPanelKey(msg)
+	}
 	switch {
 	case bkey.Matches(msg, keys.Quit):
 		return m.quit()
@@ -467,18 +477,31 @@ func (m *model) activityKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.openAgenda()
 	case bkey.Matches(msg, keys.Graph):
 		return m.openGraph()
+	case bkey.Matches(msg, keys.Focus) && m.mode == modeAgenda:
+		if len(m.selectedCellEntries()) == 0 {
+			m.status = "aucune exécution ce jour"
+			return m, nil
+		}
+		m.agendaPanelFocus = true
+		m.clampAgendaSel()
 	case bkey.Matches(msg, keys.Up):
 		m.move(-1)
+		m.agendaSel = 0
 	case bkey.Matches(msg, keys.Down):
 		m.move(1)
+		m.agendaSel = 0
 	case bkey.Matches(msg, keys.Left):
 		m.dayCursor = max(m.dayCursor-1, 0)
+		m.agendaSel = 0
 	case bkey.Matches(msg, keys.Right):
 		m.dayCursor = min(m.dayCursor+1, m.spanDays()-1)
+		m.agendaSel = 0
 	case bkey.Matches(msg, keys.PrevWeek), bkey.Matches(msg, keys.PrevWindow):
 		m.shiftRange(-m.spanDays())
+		m.agendaSel = 0
 	case bkey.Matches(msg, keys.NextWeek), bkey.Matches(msg, keys.NextWindow):
 		m.shiftRange(m.spanDays())
+		m.agendaSel = 0
 	case bkey.Matches(msg, keys.Today):
 		if m.mode == modeGraph {
 			m.resetGraph()
@@ -506,6 +529,73 @@ func (m *model) activityKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.openHistory()
 	}
 	return m, nil
+}
+
+// agendaPanelKey handles the keys of the agenda's detail panel: the arrows
+// move through the selected cell's entries (clamped), enter opens the
+// selected entry's report when it is a real run and says there is none for a
+// derived mark, esc and tab return to the grid, and the selected
+// automation's actions stay available.
+func (m *model) agendaPanelKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case bkey.Matches(msg, keys.Quit):
+		return m.quit()
+	case bkey.Matches(msg, keys.Back), bkey.Matches(msg, keys.Focus):
+		m.agendaPanelFocus = false
+	case bkey.Matches(msg, keys.Agenda):
+		m.agendaPanelFocus = false
+		m.mode = modeList
+		m.rangeWarnings = nil
+		m.loadDetail()
+	case bkey.Matches(msg, keys.Graph):
+		m.agendaPanelFocus = false
+		return m.openGraph()
+	case bkey.Matches(msg, keys.Up):
+		m.clampAgendaSel()
+		if m.agendaSel > 0 {
+			m.agendaSel--
+		}
+	case bkey.Matches(msg, keys.Down):
+		m.clampAgendaSel()
+		if m.agendaSel < len(m.selectedCellEntries())-1 {
+			m.agendaSel++
+		}
+	case bkey.Matches(msg, keys.Open):
+		m.clampAgendaSel()
+		entries := m.selectedCellEntries()
+		if m.agendaSel >= len(entries) {
+			return m, nil
+		}
+		if e := entries[m.agendaSel]; e.kind == entryRun {
+			m.openReport(e.run, modeAgenda)
+		} else {
+			m.status = "cette entrée n'a pas de rapport"
+		}
+	case bkey.Matches(msg, keys.Run):
+		return m.runNow()
+	case bkey.Matches(msg, keys.Toggle):
+		return m.toggle()
+	case bkey.Matches(msg, keys.Edit):
+		if a := m.selected(); a.Slug != "" {
+			m.openForm(a, false)
+		}
+	case bkey.Matches(msg, keys.Delete):
+		m.confirmDelete()
+	case bkey.Matches(msg, keys.History):
+		return m.openHistory()
+	}
+	return m, nil
+}
+
+// clampAgendaSel keeps the selected entry of the agenda's detail panel within
+// the selected cell's entries.
+func (m *model) clampAgendaSel() {
+	n := len(m.selectedCellEntries())
+	if n == 0 {
+		m.agendaSel = 0
+		return
+	}
+	m.agendaSel = min(max(m.agendaSel, 0), n-1)
 }
 
 // shiftRange moves the displayed range by days days — the agenda's week,

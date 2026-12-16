@@ -22,6 +22,7 @@ type keyMap struct {
 	Edit       bkey.Binding
 	Delete     bkey.Binding
 	Focus      bkey.Binding
+	Panel      bkey.Binding
 	PageUp     bkey.Binding
 	PageDown   bkey.Binding
 	PrevWeek   bkey.Binding
@@ -53,6 +54,7 @@ var keys = keyMap{
 	Edit:       bkey.NewBinding(bkey.WithKeys("m", "M"), bkey.WithHelp("m", "modifier")),
 	Delete:     bkey.NewBinding(bkey.WithKeys("d", "D"), bkey.WithHelp("d", "supprimer")),
 	Focus:      bkey.NewBinding(bkey.WithKeys("tab", "shift+tab"), bkey.WithHelp("tab", "défiler")),
+	Panel:      bkey.NewBinding(bkey.WithKeys("tab", "shift+tab"), bkey.WithHelp("tab", "détail")),
 	PageUp:     bkey.NewBinding(bkey.WithKeys("pgup")),
 	PageDown:   bkey.NewBinding(bkey.WithKeys("pgdown")),
 	PrevWeek:   bkey.NewBinding(bkey.WithKeys("pgup"), bkey.WithHelp("pgup", "semaine préc.")),
@@ -76,6 +78,17 @@ var formHelpLine = []bkey.Binding{
 	bkey.NewBinding(bkey.WithKeys("ctrl+h", "esc"), bkey.WithHelp("ctrl+h ou échap", "retour au formulaire")),
 }
 
+// agendaPanelHelpLine is the line of hints while the agenda's detail panel
+// has focus: the arrows choose an entry, enter opens its report, tab and esc
+// return to the grid.
+var agendaPanelHelpLine = []bkey.Binding{
+	bkey.NewBinding(bkey.WithKeys("up", "down"), bkey.WithHelp("↑↓", "entrée")),
+	keys.Open,
+	bkey.NewBinding(bkey.WithKeys("tab", "shift+tab"), bkey.WithHelp("tab", "grille")),
+	bkey.NewBinding(bkey.WithKeys("esc"), bkey.WithHelp("échap", "grille")),
+	keys.Quit,
+}
+
 // helpLines are the lines of key hints under each view, in order. The list
 // splits them in three: what is consulted (browse, scroll, report, history),
 // the two activity views with the actions they carry, then what is done
@@ -91,9 +104,9 @@ var helpLines = map[viewMode][][]bkey.Binding{
 		{keys.New, keys.Edit, keys.Delete, keys.Quit},
 	},
 	modeAgenda: {
-		{keys.Up, keys.Down, keys.Left, keys.Right, keys.Today},
+		{keys.Up, keys.Down, keys.Left, keys.Right, keys.Today, keys.Quit},
 		{keys.PrevWeek, keys.NextWeek, keys.Open, keys.History},
-		{keys.Run, keys.Toggle, keys.Edit, keys.Delete, keys.Back, keys.Quit},
+		{keys.Run, keys.Toggle, keys.Edit, keys.Delete, keys.Back, keys.Panel},
 	},
 	modeGraph: {
 		{keys.Up, keys.Down, keys.Left, keys.Right, keys.Today},

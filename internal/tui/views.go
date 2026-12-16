@@ -125,6 +125,9 @@ func (m *model) footer() string {
 	}
 	b.WriteString("\n")
 	hints := helpLines[m.mode]
+	if m.mode == modeAgenda && m.agendaPanelFocus {
+		hints = [][]bkey.Binding{agendaPanelHelpLine}
+	}
 	if m.form != nil && m.form.helpOpen() { // only a form's
 		hints = [][]bkey.Binding{formHelpLine}
 	}

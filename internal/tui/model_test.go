@@ -808,7 +808,7 @@ func TestModel_helpShowsEveryKeyAt80Columns(t *testing.T) {
 		hints []string
 	}{
 		{modeList, 3, []string{"↑ monter", "↓ descendre", "tab défiler", "entrée rapport", "h historique", "a agenda", "g graphe", "r lancer", "e (dés)activer", "n nouveau", "m modifier", "d supprimer", "q quitter"}},
-		{modeAgenda, 3, []string{"↑ monter", "↓ descendre", "← jour préc.", "→ jour suiv.", "t aujourd'hui", "pgup semaine préc.", "pgdown semaine suiv.", "entrée rapport", "h historique", "r lancer", "e (dés)activer", "m modifier", "d supprimer", "échap retour", "q quitter"}},
+		{modeAgenda, 3, []string{"↑ monter", "↓ descendre", "← jour préc.", "→ jour suiv.", "t aujourd'hui", "pgup semaine préc.", "pgdown semaine suiv.", "entrée rapport", "h historique", "r lancer", "e (dés)activer", "m modifier", "d supprimer", "échap retour", "q quitter", "tab détail"}},
 		{modeGraph, 3, []string{"↑ monter", "↓ descendre", "← jour préc.", "→ jour suiv.", "t aujourd'hui", "pgup fenêtre préc.", "pgdown fenêtre suiv.", "entrée rapport", "h historique", "r lancer", "e (dés)activer", "m modifier", "d supprimer", "échap retour", "q quitter"}},
 		{modeHistory, 1, []string{"↑ monter", "↓ descendre", "entrée rapport", "échap retour"}},
 		{modeReport, 1, []string{"↑ monter", "↓ descendre", "échap retour"}},
