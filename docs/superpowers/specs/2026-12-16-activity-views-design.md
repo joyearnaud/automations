@@ -68,12 +68,13 @@ of scope and tracked as separate GitHub issues for their own worktrees.
   - Show a window of 14 days ending today (rightmost column = today), with
     the date of each column in the header (day number, weekday initial or
     two letters).
-  - One row per automation (same order and dimming as the agenda); each cell
-    shows one glyph for that day: the latest scheduled run of the day (or
-    the latest manual run when the day has only manual runs), computed
-    missed `⊘` when a slot passed with no run, blank when nothing happened.
-    When a day has several runs, the cell shows the latest and appends `+N`
-    for the others (compact). Glyphs use the same colour rules as the list.
+  - One row per automation (same order and dimming as the agenda); for a
+    day, the cell timeline is the day's runs plus the computed missed slots
+    of enabled automations, all sorted by instant. The cell shows the glyph
+    of the latest entry (so a recorded miss and a computed miss at the same
+    time render the same), and appends `+N` for the other entries (compact).
+    Blank when the timeline is empty. Glyphs use the same colour rules as the
+    list.
   - Navigation: `↑`/`↓` select an automation row; `←`/`→` select a day;
     `pgup`/`pgdown` shift the window by 14 days back/forward; `t` returns
     to the window ending today.
@@ -85,9 +86,11 @@ of scope and tracked as separate GitHub issues for their own worktrees.
       that day, each with time, glyph, French status label, duration and
       verdict (when a report exists); computed missed slots are named
       `manquée`; nothing shows `aucune exécution ce jour`.
-  - `enter` opens the report of the selected cell's run (the latest run of
-    the day, matching the grid glyph; when several runs exist the panel
-    lists them and history `h` gives all).
+  - `enter` opens the report of the latest real run of the day (the latest
+    run entry in the timeline; if the latest entry is a computed miss with
+    no recorded run, the selection falls back to the latest real run, and a
+    French status line says there is none). When several runs exist the
+    panel lists them and history `h` gives all.
 - **Shared actions in both views**: `r` launch now, `e` toggle enabled,
   `m` edit, `d` delete (confirmation), `h` history, `enter` report, `q` quit
   with the same in-flight guard, `esc` back to the list. Actions operate on
@@ -96,14 +99,18 @@ of scope and tracked as separate GitHub issues for their own worktrees.
   the view it was opened from (`confirmFrom`), not always to the list.
 - **Data access**: add a range-filtered run listing so the views do not read
   every historical run on each reload:
-  - `state.Dir.ListRunsBetween(slug, from, to)` (or equivalent) filtering on
-    the run directory name (`YYYYMMDDTHHMMSS` in local time) before reading
-    `meta.json`;
+  - `state.Dir.ListRunsBetween(slug, from, to)` (or equivalent) filters over
+    *instants*: run directory names (`YYYYMMDDTHHMMSS`, optionally with a
+    `-2`/`-3` collision suffix) are written in the automation's timezone, not
+    the viewer's, so the name pre-filter is widened by a day on each side,
+    the suffix stripped, and the result filtered on `meta.StartedAt` in
+    `[from, to]`;
   - expose it through `Actions` (`RunsBetween`) with the production
     implementation and the fake/demo implementations.
   - Slot enumeration uses `schedule.Schedule`: add a bounded `Between(from,
-  to)` (or iterate `Next`) with a safety cap on the number of slots per day
-  (e.g. 96) so an every-minute cron cannot hang the rendering.
+    to)` (or iterate `Next`) with a safety cap on the number of slots per day
+    (e.g. 96) so an every-minute cron cannot hang the rendering; a capped day
+    shows a cap marker (`+`) rather than silently dropping the rest.
 - **Run-to-slot matching**: a scheduled run fills the latest slot of its
   slug in `[slot, slot + grace + 1 min]` at or before `run.StartedAt`
   (recorded missed runs already carry `StartedAt = slot`); each run is
@@ -210,9 +217,16 @@ of scope and tracked as separate GitHub issues for their own worktrees.
   local time. A slot belongs to the column of the local date of its instant.
 - Grace: `time.Duration(a.GraceMinutes) * time.Minute`; the tick tolerance
   adds one minute (`late > grace + 1 min`), mirrored by the views.
-- Disabled automations: their row shows the schedule label dimmed and every
-  cell is blank (`—` in the summary not counted); they still accept `e`
-  (to re-enable), `m`, `d`, `h`.
+- Disabled automations: their row is dimmed and no slot is enumerated for
+  them (no future, pending or computed-missed cell), but recorded runs of the
+  range are still shown on their days, as the list view still shows their
+  latest run glyph; they still accept `e` (to re-enable), `m`, `d`, `h`.
+  Summary counts ignore disabled rows' non-enumerated slots.
+- Viewer timezone: the model holds `m.loc` (default `time.Local`) used for
+  week boundaries, day columns and the header timezone label; the demo and
+  snapshot models pin `demoParis()` so captures are identical on every
+  machine. Slot instants are converted from the automation's own timezone
+  into `m.loc` for day placement.
 
 ### 5.3 Rendering
 
@@ -255,7 +269,8 @@ of scope and tracked as separate GitHub issues for their own worktrees.
   `modeAgenda`/`modeGraph`, `q` quits (refused while a run is in flight, same
   message).
 - `reportFrom` returns to the agenda or graph; the report's `esc` key already
-  addresses `m.reportFrom`.
+  addresses `m.reportFrom`. `historyFrom` mirrors `confirmFrom` so `h`
+  opened from the agenda or graph returns there on `esc`.
 
 ### 5.5 Snapshots and demo data
 
@@ -276,8 +291,9 @@ of scope and tracked as separate GitHub issues for their own worktrees.
 
 - `internal/schedule`: tests for `Between`/cap semantics (daily, weekday,
   weekly, hourly, cron, empty range, cap).
-- `internal/state`: tests for `ListRunsBetween` (inclusive bounds in local
-  time, missing slug, corrupt meta skipped).
+- `internal/state`: tests for `ListRunsBetween` (instant bounds across
+  automation timezones, `-N` suffix directories, missing slug, corrupt meta
+  skipped).
 - `internal/tui`: fake actions gain `RunsBetween`; tests for slot matching
   (slot filled, late catch-up, missed computed, future pending, multiple
   slots per day capped), agenda rendering at 100×30 and 80×24 (glyph, colour,
