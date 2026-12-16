@@ -44,7 +44,7 @@ This lets you run and test an automation on demand even when its scheduled guard
 When a run ends as `skipped_precheck` (`– pré-vérification négative`, grey glyph in the TUI and `automation list`):
 
 - Neither a Start nor an End macOS notification is sent (`notifiable(StatusSkippedPrecheck)` is `false`).
-- `rapport.md` stays empty (the TUI shows `Aucun rapport pour cette exécution.`).
+- `rapport.md` stays empty. In the TUI, the detail pane and the report view show `– pré-vérification négative : pré-vérification: code de sortie <code>` (or the cap/exec error), then the tail of `journal.log` under `journal :`.
 - Any diagnostic output printed by the precheck is preserved in `<runDir>/journal.log`.
 
 ## Setting `precheck_timeout_seconds` (TOML only)

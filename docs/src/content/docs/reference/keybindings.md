@@ -20,7 +20,7 @@ Running `automation` with no arguments opens the terminal interface (`internal/t
 | `↑` / `↓` | `↑ monter` · `↓ descendre` | Move the list selection (wraps around) and update the detail pane, or scroll the detail report viewport when the detail pane is focused. |
 | `tab` / `shift+tab` | `tab défiler` | Toggle focus between the automation list and the detail report pane (`rapport · ↑↓ défiler · tab liste`). |
 | `pgup` / `pgdown` | *(unlisted)* | Scroll the detail report viewport up or down a page directly (no-op when the detail report has no height). |
-| `enter` | `entrée rapport` | Open the latest run's report full-width (when the selected automation has at least one run). |
+| `enter` | `entrée rapport` | Open the latest run's report full-width (when the selected automation has at least one run); a run without a report opens the explanation of why: status and recorded error, then the tail of its `journal.log`. |
 | `h` | `h historique` | Open the selected automation's run history. |
 | `r` | `r lancer` | Launch a manual run now (ignored while another TUI run is already in flight; skips `precheck` and posts no macOS notification). |
 | `e` | `e (dés)activer` | Toggle `enabled` for the selected automation and save (`AfterSave` recalculates `next_at` when re-enabling). |
@@ -35,7 +35,7 @@ Running `automation` with no arguments opens the terminal interface (`internal/t
 | Key | French footer hint | Action |
 |---|---|---|
 | `↑` / `↓` | `↑ monter` · `↓ descendre` | Move through the selected automation's runs, newest first (clamped at the first and last row). |
-| `enter` | `entrée rapport` | Open the selected run's report full-width. |
+| `enter` | `entrée rapport` | Open the selected run's report full-width, or the explanation of why it has none (status, error, tail of `journal.log`). |
 | `esc` / `h` | `échap retour` | Return to the list view. |
 
 ## Report view (`modeReport`)

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"regexp"
 	"strings"
@@ -36,6 +37,8 @@ type fakeActions struct {
 	setEnabledErr error
 	reports       map[string]string
 	reportErr     error // what Report returns instead, to stand for an unreadable report
+	journals      map[string]string
+	journalErr    error // what Journal returns instead, to stand for an unreadable journal
 	runs          map[string][]state.RunMeta
 	warning       string
 	items         []registry.Automation
@@ -94,6 +97,17 @@ func (f *fakeActions) Report(slug, id string) (string, error) {
 		return "", f.reportErr
 	}
 	r, ok := f.reports[slug+"/"+id]
+	if !ok {
+		return "", fs.ErrNotExist
+	}
+	return r, nil
+}
+
+func (f *fakeActions) Journal(slug, id string) (string, error) {
+	if f.journalErr != nil {
+		return "", f.journalErr
+	}
+	r, ok := f.journals[slug+"/"+id]
 	if !ok {
 		return "", fs.ErrNotExist
 	}
@@ -1011,5 +1025,95 @@ func TestModel_detailShowsCaffeinateState(t *testing.T) {
 	m.Update(key(tea.KeyDown))
 	if v := Strip(m.View()); !strings.Contains(v, "caffeinate : non") {
 		t.Errorf("detail for Caffeinate=false lacks caffeinate : non:\n%s", v)
+	}
+}
+
+// A run that wrote no report still says why it failed: the status and the
+// error recorded in meta.json, then the end of its journal.log (the agent's
+// stderr); the detail pane and the full report view show it, and none of it
+// is taken for a verdict. An interrupted run is detailed the same way
+// instead of a fixed sentence.
+func TestModel_failedRunShowsWhyItHasNoReport(t *testing.T) {
+	failed := backupRuns(3)[2] // ✗ échec, code de sortie 3
+	failed.Error = "code de sortie 1"
+	act := &fakeActions{
+		runs:     map[string][]state.RunMeta{"backup": {failed}},
+		journals: map[string]string{"backup/20261201T090005": "avertissement : x\nterminated: read ECONNRESET\n"},
+	}
+	m := newModelWith(twoAutomations(), latestOf("backup", failed), tickFresh(), false)
+	m.act = act
+	m.Update(key(tea.KeyDown))
+	v := Strip(m.View())
+	for _, want := range []string{"✗ échec : code de sortie 1", "journal :", "terminated: read ECONNRESET"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("detail pane lacks %q:\n%s", want, v)
+		}
+	}
+	if strings.Contains(v, "verdict :") {
+		t.Errorf("a failure explanation is shown as a verdict:\n%s", v)
+	}
+	m.Update(key(tea.KeyEnter))
+	v = Strip(m.View())
+	for _, want := range []string{"✗ échec : code de sortie 1", "journal :", "terminated: read ECONNRESET"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("report view lacks %q:\n%s", want, v)
+		}
+	}
+}
+
+// A timed-out run names the cap it hit, a precheck skip its exit code, an
+// interrupted run its cancellation; a journal with many lines keeps only
+// its end, led by "…", and a missing or blank journal leaves the status
+// line alone.
+func TestModel_noReportBodyDetailsEachOutcome(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		run        state.RunMeta
+		journal    string
+		journalErr error
+		want       []string
+		absent     []string
+	}{
+		{"timeout", state.RunMeta{Status: state.StatusTimeout, Error: "plafond de 5 min atteint", ID: "r"}, "", nil, []string{"⏱ délai dépassé : plafond de 5 min atteint"}, []string{"journal :"}},
+		{"precheck", state.RunMeta{Status: state.StatusSkippedPrecheck, Error: "pré-vérification: code de sortie 1", ID: "r"}, "", nil, []string{"– pré-vérification négative : pré-vérification: code de sortie 1"}, nil},
+		{"interrupted", state.RunMeta{Status: state.StatusInterrupted, Error: "interrompue (pid mort)", ID: "r"}, "", nil, []string{"⚠ interrompue : interrompue (pid mort)"}, nil},
+		{"blank journal", state.RunMeta{Status: state.StatusFailed, Error: "rapport vide", ID: "r"}, "\n \n", nil, []string{"✗ échec : rapport vide"}, []string{"journal :"}},
+		{"unreadable journal", state.RunMeta{Status: state.StatusFailed, Error: "code de sortie 1", ID: "r"}, "", errors.New("refusé"), []string{"✗ échec : code de sortie 1"}, []string{"journal :"}},
+	} {
+		act := &fakeActions{journals: map[string]string{"backup/" + tc.run.ID: tc.journal}, journalErr: tc.journalErr}
+		m := newModelWith(twoAutomations(), latestOf("backup", tc.run), tickFresh(), false)
+		m.act = act
+		m.Update(key(tea.KeyDown))
+		v := Strip(m.View())
+		for _, w := range tc.want {
+			if !strings.Contains(v, w) {
+				t.Errorf("%s: lacks %q:\n%s", tc.name, w, v)
+			}
+		}
+		for _, a := range tc.absent {
+			if strings.Contains(v, a) {
+				t.Errorf("%s: shows %q:\n%s", tc.name, a, v)
+			}
+		}
+	}
+	// The tail keeps the last ten lines only, led by "…".
+	long := ""
+	for i := 1; i <= 15; i++ {
+		long += fmt.Sprintf("ligne %d\n", i)
+	}
+	act := &fakeActions{journals: map[string]string{"backup/r": long}}
+	m := newModelWith(twoAutomations(), latestOf("backup", state.RunMeta{Status: state.StatusFailed, Error: "code de sortie 1", ID: "r"}), tickFresh(), false)
+	m.act = act
+	m.Update(key(tea.KeyDown))
+	v := Strip(m.View())
+	for _, want := range []string{"…", "ligne 6", "ligne 15"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("tail lacks %q:\n%s", want, v)
+		}
+	}
+	for _, gone := range []string{"ligne 1\n", "ligne 5\n"} {
+		if strings.Contains(v, gone) {
+			t.Errorf("tail keeps %q beyond ten lines:\n%s", gone, v)
+		}
 	}
 }

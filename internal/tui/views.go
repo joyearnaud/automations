@@ -330,8 +330,8 @@ func (m *model) detailLines(w int) string {
 // the sentence that stands in for a missing or unreadable one is not a
 // verdict.
 func (m *model) verdict() string {
-	run, hasRun := m.latest[m.selected().Slug]
-	if !hasRun || m.detailText == noReportLine(run.Status) || strings.HasPrefix(m.detailText, unreadableReport) {
+	_, hasRun := m.latest[m.selected().Slug]
+	if !hasRun || !m.detailIsReport || strings.HasPrefix(m.detailText, unreadableReport) {
 		return ""
 	}
 	return state.Verdict([]byte(m.detailText))

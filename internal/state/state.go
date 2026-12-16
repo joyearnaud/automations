@@ -241,6 +241,16 @@ func (d Dir) ReadReport(slug, id string) ([]byte, error) {
 	return b, nil
 }
 
+// ReadJournal reads the journal.log written by a run, the precheck's output
+// and the agent's stderr; a missed run has none, which wraps fs.ErrNotExist.
+func (d Dir) ReadJournal(slug, id string) ([]byte, error) {
+	b, err := os.ReadFile(filepath.Join(d.RunDir(slug, id), "journal.log"))
+	if err != nil {
+		return nil, fmt.Errorf("lecture du journal du run « %s » impossible (%w)", id, err)
+	}
+	return b, nil
+}
+
 // LatestRun returns the slug's most recent run (same order as ListRuns);
 // ok is false when the slug has no run yet.
 func (d Dir) LatestRun(slug string) (RunMeta, bool, error) {
@@ -434,6 +444,14 @@ func writeJSON(path string, v any) error {
 	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp)
 		return fmt.Errorf("mise en place de « %s » impossible (%w)", filepath.Base(path), err)
+	}
+	return nil
+}
+
+// DeleteRun removes one run's directory with its files.
+func (d Dir) DeleteRun(slug, id string) error {
+	if err := os.RemoveAll(d.RunDir(slug, id)); err != nil {
+		return fmt.Errorf("suppression du run « %s » de « %s » impossible (%w)", id, slug, err)
 	}
 	return nil
 }

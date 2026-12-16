@@ -30,6 +30,9 @@ type Actions interface {
 	// Report returns the rapport.md of one run; a missing report wraps
 	// fs.ErrNotExist.
 	Report(slug, id string) (string, error)
+	// Journal returns the journal.log of one run; a missing journal wraps
+	// fs.ErrNotExist.
+	Journal(slug, id string) (string, error)
 	// NextAt returns the slug's next slot: zero, and no error, without a
 	// state file.
 	NextAt(slug string) (time.Time, error)
@@ -100,6 +103,11 @@ func (a *actions) Runs(slug string) ([]state.RunMeta, error) {
 
 func (a *actions) Report(slug, id string) (string, error) {
 	data, err := a.sd.ReadReport(slug, id)
+	return string(data), err
+}
+
+func (a *actions) Journal(slug, id string) (string, error) {
+	data, err := a.sd.ReadJournal(slug, id)
 	return string(data), err
 }
 

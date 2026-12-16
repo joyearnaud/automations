@@ -284,3 +284,51 @@ func TestVerdict(t *testing.T) {
 		}
 	}
 }
+
+// ReadJournal returns the run's journal.log and wraps fs.ErrNotExist when
+// the run has none, as a missed run.
+func TestDir_ReadJournal(t *testing.T) {
+	d := state.Dir{Root: t.TempDir()}
+	start := time.Date(2026, 12, 3, 9, 0, 5, 0, time.UTC)
+	id, err := d.StartRun(state.RunMeta{Slug: "backup", StartedAt: start})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.ReadJournal("backup", id); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("missing journal error = %v, want fs.ErrNotExist", err)
+	}
+	if err := os.WriteFile(filepath.Join(d.RunDir("backup", id), "journal.log"), []byte("terminated: read ECONNRESET"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := d.ReadJournal("backup", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "terminated: read ECONNRESET" {
+		t.Errorf("ReadJournal = %q", got)
+	}
+}
+
+// DeleteRun removes one run's directory and leaves the other runs alone.
+func TestDir_DeleteRun(t *testing.T) {
+	d := state.Dir{Root: t.TempDir()}
+	start := time.Date(2026, 12, 3, 9, 0, 5, 0, time.UTC)
+	id, err := d.StartRun(state.RunMeta{Slug: "backup", StartedAt: start})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id2, err := d.StartRun(state.RunMeta{Slug: "backup", StartedAt: start.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.DeleteRun("backup", id); err != nil {
+		t.Fatal(err)
+	}
+	runs, err := d.ListRuns("backup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 1 || runs[0].ID != id2 {
+		t.Errorf("runs after delete = %+v, want only %s", runs, id2)
+	}
+}

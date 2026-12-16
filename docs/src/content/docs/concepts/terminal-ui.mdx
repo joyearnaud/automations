@@ -76,7 +76,7 @@ Press `h` (`historique`) on any selected automation to inspect all of its record
   caption="The history view for Nightly backup showing completed (✓), failed (✗), timed out (⏱), and skipped-by-precheck (–) runs. Press enter on any row to open its full-width report, or esc / h to return to the list."
 />
 
-Pressing `enter` (`entrée`) from either the list view (for the latest run) or the history view opens the full-width scrollable `Rapport — <name> · <id> · …` screen (`esc` returns to the screen you came from).
+Pressing `enter` (`entrée`) from either the list view (for the latest run) or the history view opens the full-width scrollable `Rapport — <name> · <id> · …` screen (`esc` returns to the screen you came from). When the run wrote no report, that screen — and the report block of the detail pane — explains why: the status and its recorded `error` (for example `✗ échec : code de sortie 1` or `⏱ délai dépassé : plafond de 5 min atteint`), then the last ten lines of the run's `journal.log` under `journal :` when it has any, so an agent failure such as `terminated: read ECONNRESET` is read without opening the state directory.
 
 Manual runs started with `r` (`lancer`) execute asynchronously in the background without blocking navigation; the footer shows `exécution en cours…` *(run in progress…)* while active. Pressing `q` while a run is in flight is refused with:
 

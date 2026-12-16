@@ -106,9 +106,10 @@ type model struct {
 	reportText string   // the report as read, unwrapped
 	reportFrom viewMode // the view escape returns to from the report
 
-	detail      viewport.Model // the latest run's report, under the detail lines; the list view measures its height
-	detailText  string         // that report as read, unwrapped; "" without a run
-	focusDetail bool           // ↑↓ scroll the detail report instead of moving in the list
+	detail         viewport.Model // the latest run's report, under the detail lines; the list view measures its height
+	detailText     string         // that report as read, unwrapped, or why there is none; "" without a run
+	detailIsReport bool           // detailText is the run's report, not the reason it has none
+	focusDetail    bool           // ↑↓ scroll the detail report instead of moving in the list
 
 	form        *form  // the create or edit screen; nil outside modeForm
 	confirmSlug string // the automation modeConfirm asks to delete; " outside it
@@ -230,10 +231,10 @@ func (m *model) reportVerdict(slug string, run state.RunMeta) string {
 // loadDetail puts the latest run's report of the selected automation in the
 // detail pane, from the top; a slug without a run shows no report.
 func (m *model) loadDetail() {
-	m.detailText = ""
+	m.detailText, m.detailIsReport = "", false
 	if m.act != nil {
 		if run, ok := m.latest[m.selected().Slug]; ok {
-			m.detailText = m.reportBody(m.selected().Slug, run)
+			m.detailText, m.detailIsReport = m.reportBody(m.selected().Slug, run)
 		}
 	}
 	m.setDetail()
@@ -607,7 +608,7 @@ func (m *model) openHistory() (tea.Model, tea.Cmd) {
 func (m *model) openReport(run state.RunMeta, from viewMode) {
 	a := m.selected()
 	m.reportHead = "Rapport — " + a.Name + " · " + run.ID + " · " + runFacts(run, locationOf(a))
-	m.reportText = m.reportBody(a.Slug, run)
+	m.reportText, _ = m.reportBody(a.Slug, run)
 	m.setReport()
 	m.report.GotoTop()
 	m.reportFrom, m.mode = from, modeReport
@@ -620,31 +621,72 @@ func (m *model) setReport() {
 	m.report.SetContent(lipgloss.NewStyle().Width(m.report.Width).Render(renderMarkdown(m.reportText, m.report.Width)))
 }
 
-// reportBody is what the report view shows for run: the report itself, or
-// one line saying why there is none (a missed run never launched the agent,
-// an interrupted one died before writing it).
-func (m *model) reportBody(slug string, run state.RunMeta) string {
+// reportBody is what the report view and the detail pane show for run: the
+// report itself, or why it has none — a missed or running run has a
+// sentence of its own, a run that failed, timed out, was interrupted or
+// skipped by its precheck shows its status, the error recorded in
+// meta.json and the end of its journal.log. isReport tells the report
+// from the explanation shown in its place.
+func (m *model) reportBody(slug string, run state.RunMeta) (text string, isReport bool) {
 	text, err := m.act.Report(slug, run.ID)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return unreadableReport + err.Error()
+		return unreadableReport + err.Error(), false
 	}
-	if err != nil || strings.TrimSpace(text) == "" {
-		return noReportLine(run.Status)
+	if err == nil && strings.TrimSpace(text) != "" {
+		return text, true
 	}
-	return text
+	return m.noReportBody(slug, run), false
 }
 
-// noReportLine explains, in one line, why a run has no report to show.
+// noReportBody explains why run wrote no report: the sentence of a missed
+// or running run, otherwise its status and error, followed by the tail of
+// its journal.log (the agent's stderr, the precheck's output) when it has
+// one — what the tabs of a failed run are read in.
+func (m *model) noReportBody(slug string, run state.RunMeta) string {
+	if line := noReportLine(run.Status); line != "" {
+		return line
+	}
+	line := state.Glyph(run.Status) + " " + statusLabel(run.Status)
+	if run.Error != "" {
+		line += " : " + run.Error
+	}
+	journal, err := m.act.Journal(slug, run.ID)
+	if err != nil || strings.TrimSpace(journal) == "" {
+		return line
+	}
+	return line + "\n\njournal :\n" + journalTail(journal)
+}
+
+// noReportLine explains, in one line, why a run that never reached the
+// agent has no report; "" for the runs noReportBody details.
 func noReportLine(status string) string {
 	switch status {
 	case state.StatusMissed:
 		return "Exécution manquée : l'agent n'a pas été lancé, il n'y a pas de rapport."
-	case state.StatusInterrupted:
-		return "Exécution interrompue : le processus est mort avant d'écrire un rapport."
 	case state.StatusRunning:
 		return "Exécution en cours : le rapport n'est pas encore écrit."
 	}
-	return "Aucun rapport pour cette exécution."
+	return ""
+}
+
+// journalTailLines is how many of the last lines of journal.log the
+// explanation keeps: the error that ended the run is there, the rest of a
+// long log is not worth the screen.
+const journalTailLines = 10
+
+// journalTail is the end of a journal: its last journalTailLines lines,
+// without trailing blanks, led by "…" when earlier lines were dropped.
+func journalTail(journal string) string {
+	lines := strings.Split(strings.TrimRight(journal, "\n"), "\n")
+	truncated := len(lines) > journalTailLines
+	if truncated {
+		lines = lines[len(lines)-journalTailLines:]
+	}
+	out := strings.Join(lines, "\n")
+	if truncated {
+		out = "…\n" + out
+	}
+	return out
 }
 
 // runStatus is the status line for a finished run: how long a completed one

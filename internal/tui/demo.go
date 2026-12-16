@@ -150,6 +150,10 @@ Documents/
 	return "", fs.ErrNotExist
 }
 
+func (demoActions) Journal(string, string) (string, error) {
+	return "", fs.ErrNotExist
+}
+
 func (demoActions) NextAt(slug string) (time.Time, error) {
 	paris := demoParis()
 	switch slug {

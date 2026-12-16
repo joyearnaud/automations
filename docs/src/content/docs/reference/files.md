@@ -43,7 +43,7 @@ Run IDs use Go layout `20060102T150405` (`YYYYMMDDTHHMMSS`) in the automation's 
 | `meta.json` | Every run (including `missed`) | Written with `status = "running"` when claimed, then atomically rewritten on completion or PID reconciliation (`Reconcile`). |
 | `prompt.txt` | Claimed non-`missed` runs | Exact `prompt` text (`0o644`) written before `precheck` and agent launch. Passed as `AUTOMATION_PROMPT_FILE` for `agent = "command"`. |
 | `rapport.md` | Claimed non-`missed` runs | Created empty at run start; receives stdout for `pi` and `command`, or the last `AgentMessage` extracted from `sortie.json` for `ante` (falling back to raw `sortie.json` bytes if none is found). A 0-byte `rapport.md` after exit `0` fails as `rapport vide`. Absent for `missed` runs. |
-| `journal.log` | Claimed non-`missed` runs | Append-only log (`0o644`) receiving `precheck` stdout + stderr and the agent/command's stderr. Absent for `missed` runs. |
+| `journal.log` | Claimed non-`missed` runs | Append-only log (`0o644`) receiving `precheck` stdout + stderr and the agent/command's stderr. Absent for `missed` runs. The TUI shows its last ten lines in place of an empty report. |
 | `sortie.json` | `agent = "ante"` runs only | Raw NDJSON stdout stream from `ante --output-format json`, kept alongside `rapport.md` for debugging. |
 
 ## JSON schemas
@@ -79,7 +79,7 @@ Tracks the next due slot for `<slug>`. If `schedule` or `timezone` no longer mat
 | `trigger` | `string` | `schedule` or `manual`. |
 | `started_at` | `time.Time` (RFC 3339) | Run start timestamp in the automation's timezone (or the overdue slot time for `missed`). |
 | `finished_at` | `time.Time` (RFC 3339) | Run end timestamp (equals `started_at` for `missed` and PID-reconciled `interrupted` runs). |
-| `duration_seconds` | `int` | Elapsed wall-clock seconds (`int(finished.Sub(started).Seconds())`; `0` for `missed`). |
+| `duration_seconds` | `int` | Seconds the runner was actually running, from the monotonic clock reading (`int(finishedMono.Sub(startedMono).Seconds())`; `0` for `missed`): time the Mac spent asleep is not counted, so a run frozen by sleep for hours reports seconds. Runs written before this change counted wall-clock time. |
 | `status` | `string` | One of the status codes in [Statuses and triggers](/automations/reference/statuses/). |
 | `error` | `string` | French error, skip, or miss detail (`""` on `completed`). |
 | `exit_code` | `int` | Child process exit code (`0` on `completed`, `rapport vide`, or `missed`; `-1` on timeout, interruption, missing agent, or I/O failure). |

@@ -34,15 +34,19 @@ Every JSON file (`tick.state`, `state.json`, and `meta.json`) is written atomica
 
 `Dir.ListRuns` sorts runs newest `started_at` first, breaking ties by ID ascending. Unreadable run directories are skipped so a single corrupted run cannot hide the rest of the history.
 
+### Retention
+
+Run directories are never deleted automatically: a new run leaves the old ones in place, and only `automation prune <slug> --keep N` or `--older-than JOURS` (or deleting the automation, which removes its whole state directory) removes them. `prune` always keeps the latest run.
+
 ### Runs without a report
 
 - A `missed` run writes only `meta.json` — no agent started, so `prompt.txt`, `rapport.md`, and `journal.log` are not created.
 - In the CLI, `automation report <slug> <id>` exits `1` when `rapport.md` does not exist.
-- In the TUI, missing or empty reports show a single explanatory line:
+- In the TUI (detail pane and full report view), missing or empty reports show why the run ended without one:
   - `missed`: `Exécution manquée : l'agent n'a pas été lancé, il n'y a pas de rapport.` *(Missed run: the agent was not launched, there is no report.)*
-  - `interrupted`: `Exécution interrompue : le processus est mort avant d'écrire un rapport.` *(Interrupted run: the process died before writing a report.)*
   - `running`: `Exécution en cours : le rapport n'est pas encore écrit.` *(Run in progress: the report is not written yet.)*
-  - Other empty reports: `Aucun rapport pour cette exécution.` *(No report for this run.)*
+  - Every other status (`failed`, `timeout`, `interrupted`, `skipped_precheck`): the status glyph and label, then `meta.json`'s `error` when set — for example `✗ échec : code de sortie 1` or `⏱ délai dépassé : plafond de 5 min atteint` — followed, when `journal.log` is not blank, by a `journal :` block holding its last ten lines (the agent's stderr, the precheck's output), led by `…` when earlier lines were dropped. A missing or unreadable journal leaves the status line alone.
+  - This explanation is not a verdict: the detail pane shows no `verdict :` line above it.
 
 ## The verdict line convention
 
