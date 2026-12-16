@@ -68,15 +68,15 @@ The rule stops at `completed`: a run that failed, timed out, or was interrupted 
 
 ## History, full report, and in-flight runs
 
-Press `h` (`historique`) on any selected automation to inspect all of its recorded runs, newest first, with columns `identifiant` *(run ID)*, `statut` *(glyph and French status)*, `déclencheur` *(`planifiée` = scheduled, `manuelle` = manual)*, and `durée` *(duration, or `—` when zero)*:
+Press `h` (`historique`) on any selected automation to inspect all of its recorded runs, newest first, with columns `identifiant` *(run ID)*, `statut` *(glyph and French status)*, `déclencheur` *(`planifiée` = scheduled, `manuelle` = manual)*, and `durée` *(duration, or `—` when zero)*. The identifier keeps its raw `YYYYMMDDTHHMMSS` text (plus any `-2` collision suffix) and styles its parts: the date `YYYYMMDD` in bold, the `T` separator dimmed, and the time `HHMMSS` (with any suffix) in bright blue. On the selected row the date takes the highlight's magenta while the `T` stays dimmed and the time keeps its blue:
 
 <TuiFrame
   capture="history"
   title="automation — Historique (100×24)"
-  caption="The history view for Nightly backup showing completed (✓), failed (✗), timed out (⏱), and skipped-by-precheck (–) runs. Press enter on any row to open its full-width report, or esc / h to return to the view that opened the history (list, agenda, or graph)."
+  caption="The history view for Nightly backup showing completed (✓), failed (✗), timed out (⏱), and skipped-by-precheck (–) runs, with the run identifiers styled (bold date, dimmed T, bright blue time). Press enter on any row to open its full-width report, or esc / h to return to the view that opened the history (list, agenda, or graph)."
 />
 
-Pressing `enter` (`entrée`) from the list view (for the latest run), the history view or the agenda and graph views (for the latest real run of the selected day) opens the full-width scrollable `Rapport — <name> · <id> · …` screen (`esc` returns to the screen you came from). When the run wrote no report, that screen — and the report block of the detail pane — explains why: the status and its recorded `error` (for example `✗ échec : code de sortie 1` or `⏱ délai dépassé : plafond de 5 min atteint`), then the last ten lines of the run's `journal.log` under `journal :` when it has any, so an agent failure such as `terminated: read ECONNRESET` is read without opening the state directory.
+Pressing `enter` (`entrée`) from the list view (for the latest run), the history view or the agenda and graph views (for the latest real run of the selected day) opens the full-width scrollable `Rapport — <name> · <id> · …` screen (`esc` returns to the screen you came from), its header styling the identifier the same way as the history. When the run wrote no report, that screen — and the report block of the detail pane — explains why: the status and its recorded `error` (for example `✗ échec : code de sortie 1` or `⏱ délai dépassé : plafond de 5 min atteint`), then the last ten lines of the run's `journal.log` under `journal :` when it has any, so an agent failure such as `terminated: read ECONNRESET` is read without opening the state directory.
 
 Manual runs started with `r` (`lancer`) execute asynchronously in the background without blocking navigation; the footer shows `exécution en cours…` *(run in progress…)* while active. Pressing `q` while a run is in flight is refused with:
 
