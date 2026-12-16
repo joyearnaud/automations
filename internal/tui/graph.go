@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -22,6 +23,14 @@ var chartBorderStyle = lipgloss.NewStyle().Foreground(dividerColor)
 // the fraction it fills.
 const chartBlocks = "▁▂▃▄▅▆▇█"
 
+// runDuration is one recorded run with a positive duration, kept apart so
+// the duration chart draws one segment per execution, oldest first.
+type runDuration struct {
+	at       time.Time
+	duration time.Duration
+	status   string
+}
+
 // dayTally is one day's due-slot outcomes and recorded run durations: the
 // facts the graph's two charts and their stats lines are drawn from.
 type dayTally struct {
@@ -35,16 +44,9 @@ type dayTally struct {
 	Running     int
 	CatchUp     int
 
-	DurCompleted   time.Duration
-	DurFailed      time.Duration
-	DurTimeout     time.Duration
-	DurInterrupted time.Duration
-	DurSkipped     time.Duration
-	DurMissed      time.Duration
-	DurRunning     time.Duration
-	DurOther       time.Duration
-	Total          time.Duration
-	Runs           int // recorded runs with a positive duration
+	Durations []runDuration
+	Total     time.Duration
+	Runs      int // recorded runs with a positive duration
 }
 
 // tallyDays tallies timeline's days oldest first, one dayTally per day of
@@ -64,24 +66,7 @@ func tallyDays(timeline map[time.Time][]activityEntry, from time.Time, days int,
 				t.Total += d
 				if d > 0 {
 					t.Runs++
-					switch e.run.Status {
-					case state.StatusCompleted:
-						t.DurCompleted += d
-					case state.StatusFailed:
-						t.DurFailed += d
-					case state.StatusTimeout:
-						t.DurTimeout += d
-					case state.StatusInterrupted:
-						t.DurInterrupted += d
-					case state.StatusSkippedPrecheck:
-						t.DurSkipped += d
-					case state.StatusMissed:
-						t.DurMissed += d
-					case state.StatusRunning:
-						t.DurRunning += d
-					default:
-						t.DurOther += d
-					}
+					t.Durations = append(t.Durations, runDuration{at: e.at, duration: d, status: e.run.Status})
 				}
 			}
 			if !e.slot || e.kind == entryPending || e.at.After(now) {
@@ -112,6 +97,9 @@ func tallyDays(timeline map[time.Time][]activityEntry, from time.Time, days int,
 				t.CatchUp++
 			}
 		}
+		sort.SliceStable(t.Durations, func(a, b int) bool {
+			return t.Durations[a].at.Before(t.Durations[b].at)
+		})
 		tallies[i] = t
 	}
 	return tallies
@@ -123,9 +111,11 @@ type chartSegment struct {
 	color  lipgloss.Color
 }
 
-// successSegments is the day's bar in the success-rate chart, bottom to top:
-// completed, failed, timeout, interrupted, missed, skipped, catch-up and
-// running. A day without a due slot has none and draws blank.
+// successSegments is the day's bar in the execution chart, bottom to top:
+// failed, timeout, interrupted, missed, skipped, catch-up, running and
+// completed — failures at the bottom, successes at the top. Each due entry
+// weighs one unit, so the bar's total is the day's due-slot count. A day
+// without a due slot has none and draws blank.
 func (t dayTally) successSegments() []chartSegment {
 	var segs []chartSegment
 	add := func(n int, c string) {
@@ -133,7 +123,6 @@ func (t dayTally) successSegments() []chartSegment {
 			segs = append(segs, chartSegment{float64(n), lipgloss.Color(c)})
 		}
 	}
-	add(t.Completed, colorGreen)
 	add(t.Failed, colorRed)
 	add(t.Timeout, colorOrange)
 	add(t.Interrupted, colorYellow)
@@ -141,27 +130,20 @@ func (t dayTally) successSegments() []chartSegment {
 	add(t.Skipped, colorDimmed)
 	add(t.CatchUp, colorBlue)
 	add(t.Running, colorBlue)
+	add(t.Completed, colorGreen)
 	return segs
 }
 
-// durationSegments is the day's bar in the duration chart, bottom to top by
-// status: completed, failed, timeout, interrupted, skipped, missed, running
-// and any other. A missed run usually weighs nothing.
+// durationSegments is the day's bar in the duration chart: one segment per
+// recorded run with a positive duration, oldest at the bottom, coloured by
+// the run's status. Zero-duration runs contribute no visible segment.
 func (t dayTally) durationSegments() []chartSegment {
-	var segs []chartSegment
-	add := func(d time.Duration, c string) {
-		if d > 0 {
-			segs = append(segs, chartSegment{float64(d) / float64(time.Second), lipgloss.Color(c)})
+	segs := make([]chartSegment, 0, len(t.Durations))
+	for _, r := range t.Durations {
+		if r.duration > 0 {
+			segs = append(segs, chartSegment{float64(r.duration) / float64(time.Second), StatusColor(r.status)})
 		}
 	}
-	add(t.DurCompleted, colorGreen)
-	add(t.DurFailed, colorRed)
-	add(t.DurTimeout, colorOrange)
-	add(t.DurInterrupted, colorYellow)
-	add(t.DurSkipped, colorGrey)
-	add(t.DurMissed, colorGrey)
-	add(t.DurRunning, colorBlue)
-	add(t.DurOther, colorDimmed)
 	return segs
 }
 
@@ -274,6 +256,69 @@ func (s durationStats) String() string {
 	return fmt.Sprintf("durée max %s · moyenne %s · %s", runner.Delay(s.Max), runner.Delay(s.Average), runs)
 }
 
+// axisDuration formats d compactly for a chart's y-axis in French units:
+// 30s, 12min, 1h, 5h24, 1j or 1j6h. Sub-second durations read "<1s".
+func axisDuration(d time.Duration) string {
+	switch {
+	case d <= 0:
+		return "0"
+	case d < time.Second:
+		return "<1s"
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d/time.Second))
+	case d < time.Hour:
+		return fmt.Sprintf("%dmin", int(d/time.Minute))
+	case d < 24*time.Hour:
+		h, m := int(d/time.Hour), int(d%time.Hour/time.Minute)
+		if m == 0 {
+			return fmt.Sprintf("%dh", h)
+		}
+		return fmt.Sprintf("%dh%02d", h, m)
+	default:
+		days, h := int(d/(24*time.Hour)), int(d%(24*time.Hour)/time.Hour)
+		if h == 0 {
+			return fmt.Sprintf("%dj", days)
+		}
+		return fmt.Sprintf("%dj%dh", days, h)
+	}
+}
+
+// chartAxis holds a chart's three y-axis labels: the window's largest day
+// on the top row, about half of it in the middle and 0 at the bottom; an
+// empty middle leaves that row with just the tick.
+type chartAxis struct {
+	top, mid, bottom string
+}
+
+// width is the axis column: the widest label plus the ┤ tick.
+func (a chartAxis) width() int {
+	w := max(len(a.top), len(a.mid), len(a.bottom))
+	return w + 1
+}
+
+// countAxis labels the execution chart with real day counts: the busiest
+// day's due count at the top, its rounded half in the middle when it is
+// distinct, and 0 at the bottom.
+func countAxis(maxCount int) chartAxis {
+	a := chartAxis{top: fmt.Sprintf("%d", maxCount), bottom: "0"}
+	if mid := int(math.Round(float64(maxCount) / 2)); mid > 0 && mid < maxCount {
+		a.mid = fmt.Sprintf("%d", mid)
+	}
+	return a
+}
+
+// durationAxis labels the duration chart in real durations: the busiest
+// day's total, half of it and 0.
+func durationAxis(max time.Duration) chartAxis {
+	a := chartAxis{top: axisDuration(max), bottom: "0"}
+	if mid := max / 2; mid > 0 {
+		if label := axisDuration(mid); label != a.top && label != a.bottom {
+			a.mid = label
+		}
+	}
+	return a
+}
+
 // chartGeometry is the horizontal layout of one chart box: the y-axis label
 // column, the bar columns, and the gap before each day after the first.
 type chartGeometry struct {
@@ -292,14 +337,14 @@ func (g chartGeometry) gapBefore(i int) int {
 }
 
 // chartGeometry lays one box of width columns out: the box keeps a column of
-// right padding, the percentage axis is five columns ("100%┤") and falls back
-// to "┤" when the box is too narrow for it and all fourteen days; the days
-// share what is left in columns of two-bar space when they fit, then two
-// contiguous columns, then one. Two-column bars spend any slack on the gaps
-// between days so the fourteen days fill the plot evenly.
-func newChartGeometry(width int) chartGeometry {
+// right padding, the y-axis takes axisWidth columns (label plus tick) and
+// falls back to "┤" alone when the box is too narrow for it and all fourteen
+// days; the days share what is left in columns of two-bar space when they
+// fit, then two contiguous columns, then one. Two-column bars spend any
+// slack on the gaps between days so the fourteen days fill the plot evenly.
+func newChartGeometry(width, axisWidth int) chartGeometry {
 	content := max(width-4, 0)
-	axis := 5
+	axis := max(axisWidth, 1)
 	if content-axis < graphDays {
 		axis = 1
 	}
@@ -329,33 +374,33 @@ func fillChartGeometry(axis, bar, plot int) chartGeometry {
 	return chartGeometry{axis: axis, bar: bar, gaps: gaps}
 }
 
-// axisLabel is the y-axis label of row r of a plot plotH rows high: 100 %
-// on the top row, 0 % on the bottom and 50 % halfway when there are at least
-// three rows; the rows between keep just the tick, and a narrow box keeps
-// only the tick everywhere.
-func (g chartGeometry) axisLabel(r, plotH int) string {
-	if g.axis < 5 {
+// axisLabel is the y-axis label of row r of a plot plotH rows high: the
+// axis's top label on the first row, 0 on the bottom row and the middle
+// label halfway when there are at least three rows; the rows between keep
+// just the tick, and a narrow box keeps only the tick everywhere.
+func (g chartGeometry) axisLabel(r, plotH int, axis chartAxis) string {
+	if g.axis < 2 {
 		return subtleStyle.Render("┤")
 	}
-	label := "    "
+	label := ""
 	switch {
 	case r == 0:
-		label = "100%"
+		label = axis.top
 	case r == plotH-1:
-		label = "  0%"
+		label = axis.bottom
 	case plotH >= 3 && r == max(plotH/2, 1) && r < plotH-1:
-		label = " 50%"
+		label = axis.mid
 	}
-	return subtleStyle.Render(label + "┤")
+	pad := strings.Repeat(" ", max(g.axis-1-lipgloss.Width(label), 0))
+	return subtleStyle.Render(pad + label + "┤")
 }
 
 // barCell is one day's cell on row r (0 at the top) of plotH: the bar's
 // blocks fill the colour of the segment covering the cell, and the row
 // where the bar's top edge falls takes the lower block of the fraction it
-// fills. scale is the value a full-height bar stands for — the window's
-// largest day for the duration chart, 0 for the success chart, where every
-// day with a due slot fills its own height. A bar shorter than the row's
-// bottom edge is blank.
+// fills. scale is the value a full-height bar stands for — the busiest
+// day's due count or total duration for the two charts; 0 means the bar's
+// own total. A bar shorter than the row's bottom edge is blank.
 func barCell(segs []chartSegment, plotH, r, bar int, scale float64) string {
 	total := 0.0
 	for _, s := range segs {
@@ -482,19 +527,21 @@ func boxLine(content string, width int) string {
 
 // chartBox draws one chart box of width columns: the title in the top
 // border, plotH rows of stacked bars for days oldest first, the day labels
-// on a baseline under them and the bottom border. The stats line is drawn
-// under the box by viewGraph, across the full terminal width, so it never
-// fights the two side-by-side boxes for room.
-func chartBox(title string, days [][]chartSegment, labels []string, selected, plotH, width int, scale float64) string {
+// on a baseline under them and the bottom border. scale is the value a
+// full-height bar stands for and axis labels the y-axis in real counts or
+// durations. The stats line is drawn under the box by viewGraph, across the
+// full terminal width, so it never fights the two side-by-side boxes for
+// room.
+func chartBox(title string, days [][]chartSegment, labels []string, selected, plotH, width int, scale float64, axis chartAxis) string {
 	if width < 2 {
 		return truncate(title, max(width, 0))
 	}
-	g := newChartGeometry(width)
+	g := newChartGeometry(width, axis.width())
 	rows := barPlot(days, plotH, g, scale)
 	lines := make([]string, 0, plotH+3)
 	lines = append(lines, chartTop(title, width))
 	for r := 0; r < plotH; r++ {
-		lines = append(lines, boxLine(g.axisLabel(r, plotH)+rows[r], width))
+		lines = append(lines, boxLine(g.axisLabel(r, plotH, axis)+rows[r], width))
 	}
 	lines = append(lines, boxLine(g.baseline(labels, selected), width))
 	lines = append(lines, chartBottom(width))
@@ -594,9 +641,11 @@ func (m *model) graphDetailPanel(entries []activityEntry, verdicts map[string]st
 }
 
 // viewGraph is the graph: the fourteen days ending graphEnd, the selected
-// automation's two stacked-bar charts — daily success rate by outcome, and
-// daily total duration by status — over a compact list of every automation
-// with its success sparkline, then the selected day's detail panel;
+// automation's two stacked-bar charts — daily executions by outcome scaled
+// to the busiest day with failures at the bottom and successes on top, and
+// daily durations with one segment per execution — over a compact list of
+// every automation with its success sparkline, then the selected day's
+// detail panel;
 // warnings on top, the status and keys under. The charts sit side by side
 // from 100 columns and stack under it; the height budget shrinks the plots
 // first, then the compact list, then the detail panel, and clips the whole
@@ -644,39 +693,46 @@ func viewGraph(m *model) string {
 	labels := make([]string, graphDays)
 	successDays := make([][]chartSegment, graphDays)
 	durationDays := make([][]chartSegment, graphDays)
-	var maxDuration float64
+	maxDue := 0
 	for i := 0; i < graphDays; i++ {
 		labels[i] = from.AddDate(0, 0, i).Format("02")
 		successDays[i] = tallies[i].successSegments()
 		durationDays[i] = tallies[i].durationSegments()
-		for _, seg := range durationDays[i] {
-			maxDuration = max(maxDuration, seg.weight)
-		}
+		maxDue = max(maxDue, tallies[i].Due)
 	}
 	succStats, durStats := successSummary(tallies), durationSummary(tallies)
+	maxDuration := float64(durStats.Max) / float64(time.Second)
+	successAxis, durationChartAxis := countAxis(maxDue), durationAxis(durStats.Max)
 	successTitle := fmt.Sprintf("réussite / échec · %d j", graphDays)
 	durationTitle := fmt.Sprintf("durée · %d j", graphDays)
 	if side {
-		// Both boxes need room for their borders, inner padding and the
-		// full fourteen-day plot; the gap between them is only kept when
-		// that fits, so at 100 columns the two boxes meet and each keeps
-		// its inner padding.
-		const minBoxWidth = 4 + 5 + graphDays*3 - 1
+		// Both boxes need room for their borders, inner padding, their own
+		// y-axis and the full fourteen-day plot; the gap between them is
+		// only kept when that fits, and spare columns go to the narrower
+		// axis first so both plots keep their even gaps.
+		minLeft := 4 + successAxis.width() + graphDays*3 - 1
+		minRight := 4 + durationChartAxis.width() + graphDays*3 - 1
 		gap := 0
-		if m.width >= 2*minBoxWidth+1 {
+		if m.width >= minLeft+minRight+1 {
 			gap = 1
 		}
-		leftW := (m.width - gap) / 2
-		rightW := m.width - gap - leftW
-		left := chartBox(successTitle, successDays, labels, m.dayCursor, plot, leftW, 0)
-		right := chartBox(durationTitle, durationDays, labels, m.dayCursor, plot, rightW, maxDuration)
+		var leftW, rightW int
+		if extra := m.width - gap - minLeft - minRight; extra >= 0 {
+			leftW = minLeft + extra/2
+			rightW = m.width - gap - leftW
+		} else {
+			leftW = (m.width - gap) / 2
+			rightW = m.width - gap - leftW
+		}
+		left := chartBox(successTitle, successDays, labels, m.dayCursor, plot, leftW, float64(maxDue), successAxis)
+		right := chartBox(durationTitle, durationDays, labels, m.dayCursor, plot, rightW, maxDuration, durationChartAxis)
 		b.WriteString(joinBoxes(left, right, gap) + "\n")
 		b.WriteString(truncate(succStats.String(), m.width) + "\n")
 		b.WriteString(truncate(durStats.String(), m.width) + "\n")
 	} else {
-		b.WriteString(chartBox(successTitle, successDays, labels, m.dayCursor, plot, m.width, 0) + "\n")
+		b.WriteString(chartBox(successTitle, successDays, labels, m.dayCursor, plot, m.width, float64(maxDue), successAxis) + "\n")
 		b.WriteString(truncate(succStats.String(), m.width) + "\n")
-		b.WriteString(chartBox(durationTitle, durationDays, labels, m.dayCursor, plot, m.width, maxDuration) + "\n")
+		b.WriteString(chartBox(durationTitle, durationDays, labels, m.dayCursor, plot, m.width, maxDuration, durationChartAxis) + "\n")
 		b.WriteString(truncate(durStats.String(), m.width) + "\n")
 	}
 

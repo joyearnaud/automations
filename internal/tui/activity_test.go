@@ -373,9 +373,10 @@ func multiEntryAgendaModel(t *testing.T) (*model, state.RunMeta, state.RunMeta) 
 }
 
 // The graph shows the fourteen days ending today as two charts for the
-// selected automation — daily success rate by outcome and daily duration by
-// status — then a compact list of every automation with its success
-// sparkline and the selected day's detail panel.
+// selected automation — daily executions by outcome, failures at the bottom
+// and successes on top, and daily durations with one segment per execution
+// — then a compact list of every automation with its success sparkline and
+// the selected day's detail panel.
 func TestGraphView_chartsListAndDetail(t *testing.T) {
 	m := newAgendaTestModel(t)
 	m.Update(press('g'))
@@ -386,7 +387,7 @@ func TestGraphView_chartsListAndDetail(t *testing.T) {
 	for _, want := range []string{
 		"Graphe — 27/11 → 10/12 · Europe/Paris",
 		"réussite / échec · 14 j", "durée · 14 j",
-		"100%┤", "50%┤", "0%┤",
+		"1┤", "1min┤", "30s┤", "0┤",
 		// backup, daily 23:00: thirteen due days, two completed runs, one
 		// failure and ten computed misses; the three runs fill the duration
 		// chart.

@@ -57,10 +57,26 @@ func TestTallyDays_countsOutcomesAndDurations(t *testing.T) {
 	if first.Total != 222*time.Second || first.Runs != 6 {
 		t.Errorf("first day total = %v, runs %d; want 222 s over 6 positive runs", first.Total, first.Runs)
 	}
-	if first.DurCompleted != 67*time.Second || first.DurFailed != 20*time.Second ||
-		first.DurTimeout != 120*time.Second || first.DurInterrupted != 5*time.Second ||
-		first.DurRunning != 10*time.Second || first.DurSkipped != 0 || first.DurMissed != 0 {
-		t.Errorf("first day durations = %+v", first)
+	// One duration segment per recorded run, oldest first, zero-duration
+	// runs left out.
+	wantRuns := []struct {
+		d      time.Duration
+		status string
+	}{
+		{60 * time.Second, state.StatusCompleted},
+		{20 * time.Second, state.StatusFailed},
+		{120 * time.Second, state.StatusTimeout},
+		{5 * time.Second, state.StatusInterrupted},
+		{10 * time.Second, state.StatusRunning},
+		{7 * time.Second, state.StatusCompleted},
+	}
+	if len(first.Durations) != len(wantRuns) {
+		t.Fatalf("first day durations = %+v, want %d runs", first.Durations, len(wantRuns))
+	}
+	for i, want := range wantRuns {
+		if got := first.Durations[i]; got.duration != want.d || got.status != want.status {
+			t.Errorf("run %d = %+v, want %v %s", i, got, want.d, want.status)
+		}
 	}
 	second := tallies[1]
 	if second.Due != 2 || second.Missed != 1 || second.CatchUp != 1 || second.Skipped != 0 {
@@ -69,13 +85,75 @@ func TestTallyDays_countsOutcomesAndDurations(t *testing.T) {
 	if third := tallies[2]; third.Due != 0 {
 		t.Errorf("empty day = %+v", third)
 	}
-	// The segments of the first day stack completed first and running last.
+	// The execution bar stacks failures at the bottom and successes at the
+	// top, each due entry weighing one unit.
 	segs := first.successSegments()
-	if len(segs) != 7 || segs[0].color != lipgloss.Color(colorGreen) || segs[len(segs)-1].color != lipgloss.Color(colorBlue) {
-		t.Errorf("success segments = %+v", segs)
+	wantSegColors := []lipgloss.Color{
+		lipgloss.Color(colorRed), lipgloss.Color(colorOrange), lipgloss.Color(colorYellow),
+		lipgloss.Color(colorGrey), lipgloss.Color(colorDimmed), lipgloss.Color(colorBlue),
+		lipgloss.Color(colorGreen),
 	}
-	if durs := first.durationSegments(); len(durs) != 5 || durs[0].weight != 67 || durs[1].weight != 20 {
-		t.Errorf("duration segments = %+v", durs)
+	if len(segs) != len(wantSegColors) {
+		t.Fatalf("success segments = %+v, want %d", segs, len(wantSegColors))
+	}
+	for i, want := range wantSegColors {
+		if segs[i].color != want || segs[i].weight != 1 {
+			t.Errorf("success segment %d = %+v, want weight 1 in %s", i, segs[i], want)
+		}
+	}
+	// The duration bar keeps a segment per run, chronological bottom to top.
+	durs := first.durationSegments()
+	wantDurWeights := []float64{60, 20, 120, 5, 10, 7}
+	wantDurColors := []lipgloss.Color{
+		lipgloss.Color(colorGreen), lipgloss.Color(colorRed), lipgloss.Color(colorOrange),
+		lipgloss.Color(colorYellow), lipgloss.Color(colorBlue), lipgloss.Color(colorGreen),
+	}
+	if len(durs) != len(wantDurWeights) {
+		t.Fatalf("duration segments = %+v, want %d", durs, len(wantDurWeights))
+	}
+	for i, want := range wantDurWeights {
+		if durs[i].weight != want || durs[i].color != wantDurColors[i] {
+			t.Errorf("duration segment %d = %+v, want %v %s", i, durs[i], want, wantDurColors[i])
+		}
+	}
+}
+
+// axisDuration formats a compact French duration for the duration chart's
+// y-axis; countAxis and durationAxis carry the busiest day's value at the
+// top, about half in the middle and 0 at the bottom.
+func TestAxisDuration_compactLabels(t *testing.T) {
+	cases := []struct {
+		d    time.Duration
+		want string
+	}{
+		{0, "0"},
+		{500 * time.Millisecond, "<1s"},
+		{30 * time.Second, "30s"},
+		{12 * time.Minute, "12min"},
+		{time.Hour, "1h"},
+		{5*time.Hour + 24*time.Minute, "5h24"},
+		{24 * time.Hour, "1j"},
+		{30 * time.Hour, "1j6h"},
+	}
+	for _, tc := range cases {
+		if got := axisDuration(tc.d); got != tc.want {
+			t.Errorf("axisDuration(%v) = %q, want %q", tc.d, got, tc.want)
+		}
+	}
+	if a := countAxis(5); a.top != "5" || a.mid != "3" || a.bottom != "0" || a.width() != 2 {
+		t.Errorf("countAxis(5) = %+v width %d, want 5/3/0 in two columns", a, a.width())
+	}
+	if a := countAxis(1); a.top != "1" || a.mid != "" || a.bottom != "0" {
+		t.Errorf("countAxis(1) = %+v, want no repeated middle label", a)
+	}
+	if a := countAxis(0); a.top != "0" || a.mid != "" || a.bottom != "0" {
+		t.Errorf("countAxis(0) = %+v, want 0 at top and bottom", a)
+	}
+	if a := durationAxis(5*time.Hour + 24*time.Minute); a.top != "5h24" || a.mid != "2h42" || a.bottom != "0" || a.width() != 5 {
+		t.Errorf("durationAxis(5h24) = %+v width %d, want 5h24/2h42/0 in five columns", a, a.width())
+	}
+	if a := durationAxis(time.Hour); a.top != "1h" || a.mid != "30min" || a.bottom != "0" || a.width() != 6 {
+		t.Errorf("durationAxis(1h) = %+v width %d, want 1h/30min/0 in six columns", a, a.width())
 	}
 }
 
@@ -181,6 +259,40 @@ func TestBarCell_stacksAndScales(t *testing.T) {
 	}
 }
 
+// The execution chart's bars are as tall as the day's due count relative to
+// the busiest day, with failures at the bottom and successes on top: one
+// block per execution when the plot gives each execution a row.
+func TestSuccessSegments_scaleByExecutionCountWithFailuresAtBottom(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(prev)
+	lipgloss.SetColorProfile(termenv.ANSI256)
+
+	// Two failed runs and one completed on the busiest day's scale of five,
+	// on a five-row plot: the bottom two rows are red, the third green and
+	// the top two blank.
+	day := dayTally{Failed: 2, Completed: 1}.successSegments()
+	const plotH = 5
+	for _, r := range []int{4, 3} {
+		if got := barCell(day, plotH, r, 1, 5); got != "\x1b[91m█\x1b[0m" {
+			t.Errorf("row %d = %q, want a red failed block", r, got)
+		}
+	}
+	if got := barCell(day, plotH, 2, 1, 5); got != "\x1b[92m█\x1b[0m" {
+		t.Errorf("row 2 = %q, want a green completed block", got)
+	}
+	if got := Strip(barCell(day, plotH, 1, 1, 5)); got != " " {
+		t.Errorf("row 1 = %q, want blank above the bar", got)
+	}
+	// A day with five due entries fills the own scale completely.
+	full := dayTally{Failed: 1, Completed: 4}.successSegments()
+	if got := Strip(barCell(full, plotH, 0, 1, 5)); got != "█" {
+		t.Errorf("full day top = %q, want █", got)
+	}
+	if got := barCell(full, plotH, 4, 1, 5); got != "\x1b[91m█\x1b[0m" {
+		t.Errorf("full day bottom = %q, want the failed block at the bottom", got)
+	}
+}
+
 // The graph draws two rounded boxes with their titles in the top border:
 // side by side from 100 columns, stacked under it, with the success rate
 // and duration stats under the boxes, the compact list and the selected
@@ -197,7 +309,7 @@ func TestViewGraph_boxesStatsListAndDetail(t *testing.T) {
 	s := Strip(viewGraph(m))
 	for _, want := range []string{
 		"╭─ réussite / échec · 14 j ", "╭─ durée · 14 j ",
-		"│ 100%┤", "│  50%┤", "│   0%┤", "└27 28 29 30 01 02 03 04 05 06 07 08 09 10",
+		"│ 1┤", "1min┤", "30s┤", "0┤", "└27 28 29 30 01 02 03 04 05 06 07 08 09",
 		"réussite 15 % · 13 j · 2 ✓ · 1 ✗ · 10 manqués",
 		"durée max 1 min · moyenne 1 min · 3 exécutions",
 		"▌ backup     ▁▁▁▁▁▁▁▁▁▁█▁█ 15 % · 13 j",
@@ -291,7 +403,7 @@ func TestViewGraph_disabledAndEmptyRegistry(t *testing.T) {
 // keeping every gap at least one column wide.
 func TestNewChartGeometry_fillsThePlotWithGaps(t *testing.T) {
 	for _, width := range []int{50, 58, 60, 80} {
-		g := newChartGeometry(width)
+		g := newChartGeometry(width, 5)
 		content := width - 4
 		used := g.axis + graphDays*g.bar
 		minGap, maxGap := graphDays, 0
@@ -307,9 +419,17 @@ func TestNewChartGeometry_fillsThePlotWithGaps(t *testing.T) {
 			t.Errorf("width %d: gaps range %d..%d, want even gaps of at least one column", width, minGap, maxGap)
 		}
 	}
-	g := newChartGeometry(60)
+	g := newChartGeometry(60, 5)
 	if g.gapBefore(1) != 1 && g.gapBefore(1) != 2 {
 		t.Errorf("width 60: gap = %d, want the slack spent on gaps", g.gapBefore(1))
+	}
+	// A wider duration axis shifts the threshold: 52 columns still fit
+	// two-column bars with one-column gaps, 50 fall back to contiguous bars.
+	if g := newChartGeometry(52, 6); g.axis != 6 || g.bar != 2 || g.gapBefore(1) == 0 {
+		t.Errorf("width 52 axis 6: geometry %+v, want two-column bars with gaps", g)
+	}
+	if g := newChartGeometry(50, 6); g.axis != 6 || g.bar != 2 || g.gapBefore(1) != 0 {
+		t.Errorf("width 50 axis 6: geometry %+v, want two contiguous columns", g)
 	}
 }
 
@@ -358,6 +478,72 @@ func TestViewGraph_detailCountsOthersAt80x24(t *testing.T) {
 	for _, want := range []string{"lun. 07 · wiki", "09:00 ✓ réussie", "… 4 autres"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("80x24 graph detail lacks %q:\n%s", want, s)
+		}
+	}
+}
+
+// The execution chart's y-axis shows real daily counts scaled to the
+// busiest day: an hourly schedule fills twenty-four due entries on past
+// days, so the axis reads 24, 12 and 0.
+func TestViewGraph_executionAxisCounts(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(prev)
+	lipgloss.SetColorProfile(termenv.ANSI256)
+
+	a := wikiAutomation()
+	a.Schedule = "hourly"
+	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)
+	m := activityFixtureModel(t, a, nil, nil, now)
+	m.openGraph()
+	m.width, m.height = 120, 40
+	m.resize()
+	s := Strip(viewGraph(m))
+	for _, want := range []string{"24┤", "12┤", "0┤"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("execution axis lacks %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "100%") || strings.Contains(s, "50%") {
+		t.Errorf("the charts kept the percentage axis:\n%s", s)
+	}
+}
+
+// The duration chart labels its y-axis in real durations and stacks one
+// segment per execution: three runs of 10, 5 and 20 minutes on the same day
+// draw green, red and orange segments against a 35min axis.
+func TestViewGraph_durationSegmentsPerRunAndDurationAxis(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(prev)
+	lipgloss.SetColorProfile(termenv.ANSI256)
+
+	a := wikiAutomation()
+	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)
+	day := time.Date(2026, 12, 7, 0, 0, 0, 0, paris)
+	manual := func(start time.Time, seconds int, status string) state.RunMeta {
+		r := demoRun(a, start, seconds, status, 0, "")
+		r.Trigger = state.TriggerManual
+		return r
+	}
+	runs := []state.RunMeta{
+		manual(day.Add(10*time.Hour), 600, state.StatusCompleted),
+		manual(day.Add(11*time.Hour), 300, state.StatusFailed),
+		manual(day.Add(12*time.Hour), 1200, state.StatusTimeout),
+	}
+	m := activityFixtureModel(t, a, runs, nil, now)
+	m.openGraph()
+	m.width, m.height = 120, 40
+	m.resize()
+	raw, s := viewGraph(m), Strip(viewGraph(m))
+	for _, want := range []string{"35min┤", "17min┤"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("duration axis lacks %q:\n%s", want, s)
+		}
+	}
+	// Only the duration chart has completed/failed/timed-out bars here: the
+	// day's three runs draw one segment each in their status colour.
+	for _, color := range []string{"\x1b[92m", "\x1b[91m", "\x1b[38;5;214m"} {
+		if !strings.Contains(raw, color) {
+			t.Errorf("duration chart lacks a %q segment:\n%s", color, s)
 		}
 	}
 }
