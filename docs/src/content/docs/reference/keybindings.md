@@ -59,15 +59,15 @@ A cell shows the day's derived marks in order: a scheduled run's glyph in `tui.R
 
 ## Graph view (`modeGraph`)
 
-The graph shows the fourteen days ending today — one row per automation, one column per day — with the same derived timelines as the agenda. Its header reads `Graphe — <from> → <to>` (`Graphe — 27/11 → 10/12`), its columns show the day numbers with today's in the accent colour, and each row is labelled with the slug alone. The footer lists its hints on three lines at 80 columns, the same arrangement as the agenda.
+The graph shows the fourteen days ending today with the same derived timelines as the agenda: the selected automation in two stacked-bar chart boxes — daily success rate by outcome and daily total duration by status, side by side from 100 columns and stacked under it — then a compact list of every automation with its success sparkline and the selected day's detail panel. Its header reads `Graphe — <from> → <to> · <timezone>` (`Graphe — 27/11 → 10/12 · Europe/Paris`), the chart baseline shows the day numbers with the selected day's label in the accent colour, and the compact list is labelled with the slug. The footer lists its hints on three lines at 80 columns, the same arrangement as the agenda.
 
 | Key | French footer hint | Action |
 |---|---|---|
-| `↑` / `↓` | `↑ monter` · `↓ descendre` | Move the automation selection (wraps around); the success-rate line and the detail panel follow. |
-| `←` / `→` (Bubble Tea `left` / `right`) | `← jour préc.` · `→ jour suiv.` | Move the day cursor across the fourteen displayed days, clamped at the first and last column. |
+| `↑` / `↓` | `↑ monter` · `↓ descendre` | Move the automation selection (wraps around); the two charts, the highlighted compact-list row and the detail panel follow. |
+| `←` / `→` (Bubble Tea `left` / `right`) | `← jour préc.` · `→ jour suiv.` | Move the day cursor across the fourteen displayed days, clamped at the first and last column; the accent day label and the detail panel follow. |
 | `pgup` / `pgdown` | `pgup fenêtre préc.` · `pgdown fenêtre suiv.` | Shift the displayed window by fourteen days and reload its runs; the day cursor keeps its column index. |
 | `t` | `t aujourd'hui` | Go back to the fourteen days ending today, with today's column (the last) selected, and reload its runs. |
-| `enter` | `entrée rapport` | Open the full-width report of the latest real run of the selected automation on the selected day — the cell the day cursor points at. A cell without a run sets the status line to `aucune exécution ce jour` *(no run that day)*. `esc` on the report returns to the graph. |
+| `enter` | `entrée rapport` | Open the full-width report of the latest real run of the selected automation on the selected day. A day without a run sets the status line to `aucune exécution ce jour` *(no run that day)*. `esc` on the report returns to the graph. |
 | `h` | `h historique` | Open the selected automation's run history; `esc` or `h` there returns to the graph. |
 | `r` | `r lancer` | Launch a manual run now (same in-flight guard as the list view). |
 | `e` | `e (dés)activer` | Toggle `enabled` for the selected automation and save. |
@@ -77,7 +77,7 @@ The graph shows the fourteen days ending today — one row per automation, one c
 | `a` | `a agenda` | Switch to the weekly agenda view (see [Agenda view](#agenda-view-modeagenda)). |
 | `q` | `q quitter` | Quit cleanly. Refused while a run is in flight with the same `exécution en cours… — attendez la fin (ctrl-c pour abandonner)` status as the list view. |
 
-A cell shows the glyph of the day's last timeline entry in its colour (a run's `tui.RunColor`, or a derived mark `·`, `…`, `⊘`, `+`), followed by `+N` for the other entries of that day, and stays blank when the day has none. Under the grid, `réussite 14 j : <sparkline> <pct> % · <n> j` gives the selected automation's success rate over the window — or `réussite 14 j : —` when no day had a due slot — and the detail panel lists the selected cell's entries (`HH:MM <glyph> <label>`), `manquée` for a computed miss, `en attente` for a pending or catch-up slot, `créneaux omis` for the cap marker, or `aucune exécution ce jour` for an empty cell.
+The success-rate box draws one stacked bar per day over a 0–100 % axis, each day's due slots split by outcome (completed green, failed red, timeout orange, interrupted yellow, missed grey, skipped very dim, catch-up or running blue; a day with no due slot stays blank), with its stats line `réussite <pct> % · <n> j · <c> ✓ · <f> ✗ · <t> ⏱ · <m> manqués` (non-zero categories only, plus `–` for skipped runs and `en cours` for runs in flight; `réussite — · 0 j` when nothing was due). The duration box scales each day's total run duration against the busiest day, stacked by status colour, with `durée max <delay> · moyenne <delay> · <n> exécutions` — or `aucune durée`. The compact list shows one line per automation: the cursor's mark, the slug (dimmed when disabled), its success sparkline, percentage and days counted (`—` without a due slot). The detail panel lists the selected day's entries (`HH:MM <glyph> <label>`), `manquée` for a computed miss, `en attente` for a pending or catch-up slot, `créneaux omis` for the cap marker, `… N autres` for the entries left out, or `aucune exécution ce jour` for an empty day.
 
 ## History view (`modeHistory`)
 
