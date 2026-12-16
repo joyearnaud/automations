@@ -372,10 +372,11 @@ func multiEntryAgendaModel(t *testing.T) (*model, state.RunMeta, state.RunMeta) 
 	return m, first, second
 }
 
-// The graph shows the fourteen days ending today: the day numbers on top,
-// one row per automation labelled by its slug, the selected automation's
-// success rate under the grid and the selected cell's entries under it.
-func TestGraphView_gridSparklineAndDetail(t *testing.T) {
+// The graph shows the fourteen days ending today as two charts for the
+// selected automation — daily success rate by outcome and daily duration by
+// status — then a compact list of every automation with its success
+// sparkline and the selected day's detail panel.
+func TestGraphView_chartsListAndDetail(t *testing.T) {
 	m := newAgendaTestModel(t)
 	m.Update(press('g'))
 	if m.mode != modeGraph {
@@ -383,12 +384,21 @@ func TestGraphView_gridSparklineAndDetail(t *testing.T) {
 	}
 	s := Strip(viewGraph(m))
 	for _, want := range []string{
-		"Graphe — 27/11 → 10/12",
-		"backup", "inventory", "status",
-		// backup, daily 23:00: thirteen due days, two completed runs and one
-		// failure out of the last three.
-		"réussite 14 j : ▁▁▁▁▁▁▁▁▁▁█▁█ 15 % · 13 j",
-		// today's selected cell is backup's 23:00 slot, still to come.
+		"Graphe — 27/11 → 10/12 · Europe/Paris",
+		"réussite / échec · 14 j", "durée · 14 j",
+		"100%┤", "50%┤", "0%┤", "└27 28 29 30 01 02 03 04 05 06 07 08 09 10",
+		// backup, daily 23:00: thirteen due days, two completed runs, one
+		// failure and ten computed misses; the three runs fill the duration
+		// chart.
+		"réussite 15 % · 13 j · 2 ✓ · 1 ✗ · 10 manqués",
+		"durée max 1 min · moyenne 1 min · 3 exécutions",
+		// the compact list: every automation in registry order, with its
+		// success sparkline, percentage and days counted.
+		"▌ backup     ▁▁▁▁▁▁▁▁▁▁█▁█ 15 % · 13 j",
+		"  inventory  ▁▁ 0 % · 2 j",
+		"  status     ▁▁▁▁▁▁████ 40 % · 10 j",
+		// the selected day's detail panel names it and lists its entry.
+		"jeu. 10 · backup",
 		"23:00 · en attente",
 	} {
 		if !strings.Contains(s, want) {
@@ -396,12 +406,13 @@ func TestGraphView_gridSparklineAndDetail(t *testing.T) {
 		}
 	}
 	lines := strings.Split(s, "\n")
-	if !strings.Contains(lines[0], "Graphe — 27/11 → 10/12") || !strings.Contains(lines[1], "27") || !strings.Contains(lines[1], "10") {
-		t.Errorf("the title or the day numbers are misplaced:\n%s", s)
+	if !strings.Contains(lines[0], "Graphe — 27/11 → 10/12 · Europe/Paris") ||
+		!strings.Contains(lines[1], "réussite / échec · 14 j") || !strings.Contains(lines[1], "durée · 14 j") {
+		t.Errorf("the title or the side-by-side charts are misplaced:\n%s", s)
 	}
 	// inventory runs on Mondays only: today's cell holds nothing.
 	m.Update(key(tea.KeyDown))
-	if s := Strip(viewGraph(m)); !strings.Contains(s, "aucune exécution ce jour") {
+	if s := Strip(viewGraph(m)); !strings.Contains(s, "jeu. 10 · inventory") || !strings.Contains(s, "aucune exécution ce jour") {
 		t.Errorf("empty cell detail missing:\n%s", s)
 	}
 	// status ran at 09:00 today with a 🟢 report: the detail names the run,
@@ -426,9 +437,9 @@ func TestGraphKeys_windowShiftAndWindowBounds(t *testing.T) {
 	if !m.graphEnd.Equal(time.Date(2026, 12, 24, 0, 0, 0, 0, paris)) {
 		t.Errorf("graphEnd = %v", m.graphEnd)
 	}
-	// A window past today has no due slot: the success line says so.
-	if s := Strip(viewGraph(m)); !strings.Contains(s, "réussite 14 j : —") {
-		t.Errorf("a future window shows a sparkline:\n%s", s)
+	// A window past today has no due slot: the success stats say so.
+	if s := Strip(viewGraph(m)); !strings.Contains(s, "réussite — · 0 j") || !strings.Contains(s, "aucune durée") {
+		t.Errorf("a future window shows outcomes or durations:\n%s", s)
 	}
 	m.Update(press('t'))
 	if !m.graphEnd.Equal(time.Date(2026, 12, 10, 0, 0, 0, 0, paris)) || m.dayCursor != 13 {
@@ -484,8 +495,8 @@ func TestGraph_successRates(t *testing.T) {
 	if ratios, pct, days = off.successRates("wiki"); days != 0 || pct != 0 || len(ratios) != 0 {
 		t.Errorf("disabled: days %d pct %d ratios %v; want none", days, pct, ratios)
 	}
-	if s := Strip(viewGraph(off)); !strings.Contains(s, "réussite 14 j : —") {
-		t.Errorf("no due slot does not show the empty sparkline:\n%s", s)
+	if s := Strip(viewGraph(off)); !strings.Contains(s, "réussite — · 0 j") {
+		t.Errorf("no due slot does not show the empty success stats:\n%s", s)
 	}
 }
 
@@ -540,14 +551,14 @@ func TestActivity_verdictColorInCells(t *testing.T) {
 	}
 	m.Update(key(tea.KeyEsc)) // back to the list
 	m.Update(press('g'))
+	m.Update(key(tea.KeyLeft)) // Wednesday 9 December, the day of the run
 	if got := viewGraph(m); !strings.Contains(got, "\x1b[93m✓\x1b[0m") {
-		t.Errorf("the graph cell lacks the yellow ✓ of the verdict: %q", got)
+		t.Errorf("the graph detail lacks the yellow ✓ of the verdict: %q", got)
 	}
 }
 
 // A day's extra entries are capped: the agenda shows four glyphs then "+N",
-// the graph the last entry's glyph then "+N", and the detail panel lists
-// every entry of the day.
+// while the graph's detail panel lists every entry of the day.
 func TestActivity_cellsCapExtraEntries(t *testing.T) {
 	a := wikiAutomation()
 	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)
@@ -566,11 +577,12 @@ func TestActivity_cellsCapExtraEntries(t *testing.T) {
 		m.Update(key(tea.KeyLeft))
 	}
 	s := Strip(viewGraph(m))
-	if !strings.Contains(s, "✓+4") {
-		t.Errorf("the graph cell lacks ✓+4:\n%s", s)
-	}
 	if got := strings.Count(s, "✓ réussie"); got != 5 {
 		t.Errorf("the detail lists %d runs, want the five of the day:\n%s", got, s)
+	}
+	// a day of five runs sums five seconds in the duration chart.
+	if !strings.Contains(s, "durée max 5 s · moyenne 5 s · 5 exécutions") {
+		t.Errorf("the duration chart lacks the day's five runs:\n%s", s)
 	}
 }
 

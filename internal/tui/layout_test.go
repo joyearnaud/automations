@@ -199,7 +199,7 @@ func TestViewAgenda_fitsTheTerminal(t *testing.T) {
 // The graph stays inside the terminal at each size the captures use: no
 // line is wider than it and nothing is drawn under its last line.
 func TestViewGraph_fitsTheTerminal(t *testing.T) {
-	for _, size := range [][2]int{{80, 24}, {100, 30}, {120, 40}} {
+	for _, size := range [][2]int{{80, 24}, {100, 24}, {100, 30}, {120, 40}, {62, 20}, {20, 5}} {
 		m := newAgendaTestModel(t)
 		m.Update(press('g'))
 		m.width, m.height = size[0], size[1]

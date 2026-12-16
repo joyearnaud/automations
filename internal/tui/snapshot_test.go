@@ -88,11 +88,19 @@ func TestSnapshot_agendaShowsWeek50OnEveryMachine(t *testing.T) {
 }
 
 // The graph of the fourteen days ending on the demonstration's clock: the
-// title spans 27/11 to 10/12, the rows are the three slugs and the success
-// line counts the window's due slots.
+// title spans 27/11 to 10/12, the selected automation's two charts count the
+// window's outcomes and durations, the compact list names every slug and
+// the detail panel names the selected day.
 func TestSnapshot_graphShowsFourteenDays(t *testing.T) {
 	s := Strip(Snapshot(ViewGraph, 100, 30))
-	for _, want := range []string{"Graphe — 27/11 → 10/12", "backup", "status", "réussite 14 j :"} {
+	for _, want := range []string{
+		"Graphe — 27/11 → 10/12 · Europe/Paris",
+		"réussite / échec · 14 j", "durée · 14 j",
+		"réussite 69 % · 13 j · 9 ✓ · 1 ✗ · 1 ⏱ · 1 manqué · 1 –",
+		"durée max 1 h · moyenne 9 min · 11 exécutions",
+		"backup", "inventory", "status",
+		"jeu. 10 · backup",
+	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("graph snapshot lacks %q:\n%s", want, s)
 		}
