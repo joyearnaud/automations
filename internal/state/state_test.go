@@ -309,6 +309,61 @@ func TestDir_ReadJournal(t *testing.T) {
 	}
 }
 
+// ListRunsBetween filters on the stored StartedAt instant, not on the
+// directory name read in the local zone: a run id written in the
+// automation's timezone stays inside a viewer-zone window around midnight,
+// a -2 collision suffix is not dropped, a missing runs/ directory yields
+// nil and a corrupted meta.json is skipped.
+func TestListRunsBetween_filtersByInstantAcrossTimezones(t *testing.T) {
+	paris, err := time.LoadLocation("Europe/Paris")
+	if err != nil {
+		t.Skip(err)
+	}
+	d := state.Dir{Root: t.TempDir()}
+	// Run id/dir name written in Paris time (the automation's zone).
+	started := time.Date(2026, 12, 9, 23, 30, 0, 0, paris) // 22:30 UTC
+	meta := state.RunMeta{Slug: "backup", Trigger: state.TriggerSchedule, Status: state.StatusCompleted, StartedAt: started}
+	id, err := d.StartRun(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.FinishRun("backup", id, meta); err != nil {
+		t.Fatal(err)
+	}
+	// Collision suffix directory, same second: same base, later instant.
+	second := started.Add(500 * time.Millisecond)
+	if _, err := d.StartRun(state.RunMeta{Slug: "backup", StartedAt: second, Status: state.StatusRunning}); err != nil {
+		t.Fatal(err)
+	}
+	// Viewer bounds in UTC around the Paris date: a local-name filter would drop it.
+	from := time.Date(2026, 12, 9, 22, 0, 0, 0, time.UTC)
+	to := time.Date(2026, 12, 9, 23, 0, 0, 0, time.UTC)
+	runs, err := d.ListRunsBetween("backup", from, to)
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("got %d runs, err %v", len(runs), err)
+	}
+	if runs[0].ID != id+"-2" || runs[1].ID != id {
+		t.Errorf("ids: %q, %q (want newest first)", runs[0].ID, runs[1].ID)
+	}
+	if got, err := d.ListRunsBetween("backup", from.Add(-time.Hour), from.Add(-time.Minute)); err != nil || len(got) != 0 {
+		t.Errorf("outside range: %v, %v", got, err)
+	}
+	if got, err := d.ListRunsBetween("absent", from, to); err != nil || got != nil {
+		t.Errorf("missing slug: %v, %v", got, err)
+	}
+	// Corrupt meta is skipped: the bad directory changes nothing.
+	if err := os.MkdirAll(d.RunDir("backup", "20261209T200000"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d.RunDir("backup", "20261209T200000"), "meta.json"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runs, err = d.ListRunsBetween("backup", from, to)
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("with corrupt meta: got %d runs, err %v", len(runs), err)
+	}
+}
+
 // DeleteRun removes one run's directory and leaves the other runs alone.
 func TestDir_DeleteRun(t *testing.T) {
 	d := state.Dir{Root: t.TempDir()}

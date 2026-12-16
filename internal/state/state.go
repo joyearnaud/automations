@@ -218,6 +218,54 @@ func (d Dir) ListRuns(slug string) ([]RunMeta, error) {
 	return metas, nil
 }
 
+// ListRunsBetween returns the slug's runs whose StartedAt falls in
+// [from, to] (inclusive, instant comparison), newest StartedAt first, ties
+// broken by id ascending — the same order as ListRuns. Directory names are
+// written in the automation's timezone, not the viewer's, so entries are
+// prefiltered on a ±24h-widened window parsed in the local zone before the
+// exact check on the stored instants; a missing runs/ directory yields
+// nil, nil and a corrupted meta.json is skipped as in ListRuns.
+func (d Dir) ListRunsBetween(slug string, from, to time.Time) ([]RunMeta, error) {
+	entries, err := os.ReadDir(filepath.Join(d.Root, slug, "runs"))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("lecture des runs de « %s » impossible (%w)", slug, err)
+	}
+	// Parse the base before the first "-" suffix: a -2/-3 collision id
+	// carries the same start second as the unsuffixed one.
+	lo := from.Add(-24 * time.Hour)
+	hi := to.Add(24 * time.Hour)
+	var metas []RunMeta
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		base, _, _ := strings.Cut(name, "-")
+		t, err := time.ParseInLocation("20060102T150405", base, time.Local)
+		if err != nil || t.Before(lo) || t.After(hi) {
+			continue
+		}
+		m, err := d.ReadMeta(slug, name)
+		if err != nil {
+			continue
+		}
+		if m.StartedAt.Before(from) || m.StartedAt.After(to) {
+			continue
+		}
+		metas = append(metas, m)
+	}
+	sort.Slice(metas, func(i, j int) bool {
+		if !metas[i].StartedAt.Equal(metas[j].StartedAt) {
+			return metas[i].StartedAt.After(metas[j].StartedAt)
+		}
+		return metas[i].ID < metas[j].ID
+	})
+	return metas, nil
+}
+
 // ReadMeta reads one run's meta.json and fills ID with the run id.
 func (d Dir) ReadMeta(slug, id string) (RunMeta, error) {
 	var m RunMeta
