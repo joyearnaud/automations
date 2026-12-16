@@ -1001,10 +1001,10 @@ func TestModel_historyGlyphsFollowTheVerdict(t *testing.T) {
 	}
 }
 
-// The history styles each run identifier: the date in bold, the T
-// separator dimmed, the time in bright blue; the selected row's date
-// keeps the highlight's colour, and stripping the styling gives back the
-// raw ID.
+// The history styles each run identifier: the year dimmed, the month bold
+// bright yellow, the day in bold, the T separator dimmed, the time in
+// bright blue; the selected row's day keeps the highlight's colour, and
+// stripping the styling gives back the raw ID.
 func TestModel_historyStylesRunIDs(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	defer lipgloss.SetColorProfile(prev)
@@ -1015,9 +1015,9 @@ func TestModel_historyStylesRunIDs(t *testing.T) {
 	m.Update(press('h'))
 	v := m.View()
 	for _, want := range []string{
-		"\x1b[1m\x1b[38;5;212m20261203\x1b[0m\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m090005\x1b[0m",
-		"\x1b[1m20261202\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m090000\x1b[0m",
-		"\x1b[1m20261201\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m090005\x1b[0m",
+		"\x1b[38;5;241m2026\x1b[0m\x1b[1;93m12\x1b[0m\x1b[1m\x1b[38;5;212m03\x1b[0m\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m090005\x1b[0m",
+		"\x1b[38;5;241m2026\x1b[0m\x1b[1;93m12\x1b[0m\x1b[1m02\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m090000\x1b[0m",
+		"\x1b[38;5;241m2026\x1b[0m\x1b[1;93m12\x1b[0m\x1b[1m01\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m090005\x1b[0m",
 	} {
 		if !strings.Contains(v, want) {
 			t.Errorf("history lacks styled ID %q:\n%s", want, v)
@@ -1032,12 +1032,13 @@ func TestModel_historyStylesRunIDs(t *testing.T) {
 }
 
 // A run ID with a collision suffix keeps it in the blue time part; an ID
-// without a T is left to the row's plain styler.
+// without a T, or not laid out as an eight-digit date, a T and a time, is
+// left to the row's plain styler.
 func TestStyledRunID_suffixAndNoSeparator(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	defer lipgloss.SetColorProfile(prev)
 	lipgloss.SetColorProfile(termenv.ANSI256)
-	if got := styledRunID("20261216T091351-2", unstyled); got != "\x1b[1m20261216\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m091351-2\x1b[0m" {
+	if got := styledRunID("20261216T091351-2", unstyled); got != "\x1b[38;5;241m2026\x1b[0m\x1b[1;93m12\x1b[0m\x1b[1m16\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m091351-2\x1b[0m" {
 		t.Errorf("styledRunID with suffix = %q", got)
 	}
 	if got := Strip(styledRunID("20261216T091351-2", unstyled)); got != "20261216T091351-2" {
@@ -1045,6 +1046,11 @@ func TestStyledRunID_suffixAndNoSeparator(t *testing.T) {
 	}
 	if got := styledRunID("identifiant", highlight); got != "\x1b[38;5;212midentifiant\x1b[0m" {
 		t.Errorf("styledRunID without T = %q", got)
+	}
+	for _, id := range []string{"2026121T091351", "202612161T09135", "2026AB16T091351"} {
+		if got := styledRunID(id, unstyled); got != id {
+			t.Errorf("styledRunID(%q) = %q, want the plain ID", id, got)
+		}
 	}
 }
 
@@ -1059,7 +1065,7 @@ func TestModel_reportHeaderStylesRunID(t *testing.T) {
 	m.Update(key(tea.KeyDown))
 	m.Update(key(tea.KeyEnter))
 	v := m.View()
-	want := "\x1b[1m20261203\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m090005\x1b[0m"
+	want := "\x1b[38;5;241m2026\x1b[0m\x1b[1;93m12\x1b[0m\x1b[1m03\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m090005\x1b[0m"
 	if !strings.Contains(v, want) {
 		t.Errorf("report header lacks styled ID %q:\n%s", want, v)
 	}

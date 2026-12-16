@@ -26,6 +26,9 @@ var (
 	warningStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("214"))
 	alertStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("203"))
 	okStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("78"))
+	// runIDMonthStyle is the month part of a run identifier: bold bright
+	// yellow (palette entry 11, which lipgloss writes as the SGR 93 code).
+	runIDMonthStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(colorYellow))
 	// runIDTimeStyle is the time part of a run identifier: bright blue (palette
 	// entry 12, which lipgloss writes as the SGR 94 code).
 	runIDTimeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("12"))
@@ -383,15 +386,27 @@ func historyRow(id, glyph, status, trigger, delay string, plain func(string) str
 	return cell(styledRunID(id, plain), 16) + cell(glyph+plain(status), 26) + plain(cell(trigger, 12)+delay)
 }
 
-// styledRunID styles a run identifier's parts: the date YYYYMMDD in bold
-// over plain, the T separator subtle, and the time HHMMSS (with any -N
-// collision suffix) in blue. An ID without a T is left to plain.
+// styledRunID styles a run identifier's parts: the year YYYY subtle, the
+// month MM in bold bright yellow, the day DD in bold over plain, the T
+// separator subtle, and the time HHMMSS (with any -N collision suffix) in
+// blue. An ID that is not an eight-digit date, a T and a time is left to
+// plain.
 func styledRunID(id string, plain func(string) string) string {
-	date, clock, ok := strings.Cut(id, "T")
-	if !ok {
+	if len(id) < 15 || id[8] != 'T' || !allDigits(id[:8]) {
 		return plain(id)
 	}
-	return titleStyle.Render(plain(date)) + subtleStyle.Render("T") + runIDTimeStyle.Render(clock)
+	return subtleStyle.Render(id[:4]) + runIDMonthStyle.Render(id[4:6]) +
+		titleStyle.Render(plain(id[6:8])) + subtleStyle.Render("T") + runIDTimeStyle.Render(id[9:])
+}
+
+// allDigits reports whether every byte of s is an ASCII digit.
+func allDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // cell is s in a column of w display columns: a wider s is cut to w and

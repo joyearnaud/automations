@@ -72,9 +72,9 @@ func TestSnapshot_historyListsTheRunsOfTheSelectedAutomation(t *testing.T) {
 	if !strings.HasPrefix(lines[0], "Historique — Nightly backup") || !strings.Contains(lines[2], "› 20261209T230004") {
 		t.Errorf("the title is not first or the newest run is not selected:\n%s", s)
 	}
-	// The selected run's identifier is styled: bold magenta date, dimmed
-	// T separator, blue time.
-	if raw := Snapshot(ViewHistory, 100, 24); !strings.Contains(raw, "\x1b[1m\x1b[38;5;212m20261209\x1b[0m\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m230004\x1b[0m") {
+	// The selected run's identifier is styled: dimmed year, bold bright
+	// yellow month, bold magenta day, dimmed T separator, blue time.
+	if raw := Snapshot(ViewHistory, 100, 24); !strings.Contains(raw, "\x1b[38;5;241m2026\x1b[0m\x1b[1;93m12\x1b[0m\x1b[1m\x1b[38;5;212m09\x1b[0m\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m230004\x1b[0m") {
 		t.Errorf("the selected run's ID is not styled:\n%s", raw)
 	}
 }
