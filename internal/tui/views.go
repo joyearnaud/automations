@@ -26,6 +26,9 @@ var (
 	warningStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("214"))
 	alertStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("203"))
 	okStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("78"))
+	// runIDTimeStyle is the time part of a run identifier: bright blue (palette
+	// entry 12, which lipgloss writes as the SGR 94 code).
+	runIDTimeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("12"))
 )
 
 // viewList is the list and the detail, the warnings on top, the status and
@@ -377,7 +380,18 @@ func historyRow(id, glyph, status, trigger, delay string, plain func(string) str
 	if glyph != "" {
 		glyph += " "
 	}
-	return plain(cell(id, 16)) + cell(glyph+plain(status), 26) + plain(cell(trigger, 12)+delay)
+	return cell(styledRunID(id, plain), 16) + cell(glyph+plain(status), 26) + plain(cell(trigger, 12)+delay)
+}
+
+// styledRunID styles a run identifier's parts: the date YYYYMMDD in bold
+// over plain, the T separator subtle, and the time HHMMSS (with any -N
+// collision suffix) in blue. An ID without a T is left to plain.
+func styledRunID(id string, plain func(string) string) string {
+	date, clock, ok := strings.Cut(id, "T")
+	if !ok {
+		return plain(id)
+	}
+	return titleStyle.Render(plain(date)) + subtleStyle.Render("T") + runIDTimeStyle.Render(clock)
 }
 
 // cell is s in a column of w display columns: a wider s is cut to w and

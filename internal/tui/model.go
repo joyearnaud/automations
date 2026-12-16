@@ -880,7 +880,7 @@ func (m *model) openHistory() (tea.Model, tea.Cmd) {
 // escape returns to from.
 func (m *model) openReport(run state.RunMeta, from viewMode) {
 	a := m.selected()
-	m.reportHead = "Rapport — " + a.Name + " · " + run.ID + " · " + runFacts(run, locationOf(a))
+	m.reportHead = "Rapport — " + a.Name + " · " + styledRunID(run.ID, unstyled) + " · " + runFacts(run, locationOf(a))
 	m.reportText, _ = m.reportBody(a.Slug, run)
 	m.setReport()
 	m.report.GotoTop()

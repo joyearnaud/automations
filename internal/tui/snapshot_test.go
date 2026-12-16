@@ -72,6 +72,11 @@ func TestSnapshot_historyListsTheRunsOfTheSelectedAutomation(t *testing.T) {
 	if !strings.HasPrefix(lines[0], "Historique — Nightly backup") || !strings.Contains(lines[2], "› 20261209T230004") {
 		t.Errorf("the title is not first or the newest run is not selected:\n%s", s)
 	}
+	// The selected run's identifier is styled: bold magenta date, dimmed
+	// T separator, blue time.
+	if raw := Snapshot(ViewHistory, 100, 24); !strings.Contains(raw, "\x1b[1m\x1b[38;5;212m20261209\x1b[0m\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m230004\x1b[0m") {
+		t.Errorf("the selected run's ID is not styled:\n%s", raw)
+	}
 }
 
 // The agenda of the week of the demonstration's clock (ISO week 50, Monday
@@ -159,10 +164,11 @@ func TestSnapshot_fitsTheSizeAndKeepsTheProfile(t *testing.T) {
 
 // The views emit SGR sequences only, and among them only the documented
 // set: bold, reverse, reset; the bright colours 90–94 for the status
-// colours 8–12 (lipgloss's form for the palette 0–15), alone or after
-// bold — the verdict emits the bold-plus-bright form (1;92 … 1;94) — or
-// after reverse — the agenda and graph reverse the glyph or "+N" of the
-// selected cell while it keeps the colour of what it stands for
+// colours 8–12 (lipgloss's form for the palette 0–15) and the run ID's
+// time, alone or after bold — the verdict emits the bold-plus-bright form
+// (1;92 … 1;94) — or after reverse — the agenda and graph reverse the
+// glyph or "+N" of the selected cell while it keeps the colour of what it
+// stands for
 // (7;38;5;241, 7;90 … 7;94); 38;5;N for the rest — 78, 203, 212, 214, 238,
 // 241 in the views, 59 for the three greys of the footer's key hints
 // (bubbles' adaptive colours, once converted). The documentation's

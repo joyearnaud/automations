@@ -1001,6 +1001,74 @@ func TestModel_historyGlyphsFollowTheVerdict(t *testing.T) {
 	}
 }
 
+// The history styles each run identifier: the date in bold, the T
+// separator dimmed, the time in bright blue; the selected row's date
+// keeps the highlight's colour, and stripping the styling gives back the
+// raw ID.
+func TestModel_historyStylesRunIDs(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(prev)
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	m := newModelWith(twoAutomations(), none(), tickFresh(), false)
+	m.act = &fakeActions{runs: map[string][]state.RunMeta{"backup": backupRuns(3)}}
+	m.Update(key(tea.KeyDown))
+	m.Update(press('h'))
+	v := m.View()
+	for _, want := range []string{
+		"\x1b[1m\x1b[38;5;212m20261203\x1b[0m\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m090005\x1b[0m",
+		"\x1b[1m20261202\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m090000\x1b[0m",
+		"\x1b[1m20261201\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m090005\x1b[0m",
+	} {
+		if !strings.Contains(v, want) {
+			t.Errorf("history lacks styled ID %q:\n%s", want, v)
+		}
+	}
+	s := Strip(v)
+	for _, id := range []string{"20261203T090005", "20261202T090000", "20261201T090005"} {
+		if !strings.Contains(s, id) {
+			t.Errorf("stripped history lacks raw ID %q:\n%s", id, s)
+		}
+	}
+}
+
+// A run ID with a collision suffix keeps it in the blue time part; an ID
+// without a T is left to the row's plain styler.
+func TestStyledRunID_suffixAndNoSeparator(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(prev)
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	if got := styledRunID("20261216T091351-2", unstyled); got != "\x1b[1m20261216\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m091351-2\x1b[0m" {
+		t.Errorf("styledRunID with suffix = %q", got)
+	}
+	if got := Strip(styledRunID("20261216T091351-2", unstyled)); got != "20261216T091351-2" {
+		t.Errorf("stripped styledRunID = %q, want 20261216T091351-2", got)
+	}
+	if got := styledRunID("identifiant", highlight); got != "\x1b[38;5;212midentifiant\x1b[0m" {
+		t.Errorf("styledRunID without T = %q", got)
+	}
+}
+
+// The full report's header styles its run identifier the same way as the
+// history, while its stripped text stays Rapport — <name> · <id> · ….
+func TestModel_reportHeaderStylesRunID(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(prev)
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false)
+	m.act = &fakeActions{reports: map[string]string{"backup/20261203T090005": "🟢 Sauvegarde — faite\n"}}
+	m.Update(key(tea.KeyDown))
+	m.Update(key(tea.KeyEnter))
+	v := m.View()
+	want := "\x1b[1m20261203\x1b[0m\x1b[38;5;241mT\x1b[0m\x1b[94m090005\x1b[0m"
+	if !strings.Contains(v, want) {
+		t.Errorf("report header lacks styled ID %q:\n%s", want, v)
+	}
+	s := Strip(v)
+	if !strings.Contains(s, "Rapport — Sauvegarde de documents · 20261203T090005 · 03/12 09:00 · 4 min · manuelle") {
+		t.Errorf("stripped report header:\n%s", s)
+	}
+}
+
 // The detail shows the first non-empty line of the latest report, in bold,
 // under "verdict :"; the lines that stand in for a missing or unreadable
 // report are not a verdict.
