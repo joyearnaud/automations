@@ -3,6 +3,17 @@ title: Changelog
 description: Release history for automation.
 ---
 
+## v0.1.7
+
+### Features
+
+- A run that wrote no report now says why in the TUI, in the detail pane and in the full report view: the status glyph and label, the error recorded in `meta.json` (`✗ échec : code de sortie 1`, `⏱ délai dépassé : plafond de 5 min atteint`, …), then the last ten lines of its `journal.log` under `journal :`, led by `…` when earlier lines were dropped — so an agent failure such as `terminated: read ECONNRESET` is read without opening the state directory. This explanation is not shown as a verdict.
+- New `automation prune <slug> --keep N | --older-than JOURS`: deletes old run directories with all their files, prints each deleted run ID, and never deletes the latest run. Nothing is purged automatically; the retention section of the reports and state page describes it.
+
+### Fixes
+
+- A run's `duration_seconds` is measured on the monotonic clock reading: the time the Mac spends asleep is not counted, so a run frozen by sleep for hours reports the seconds it actually ran instead of the wall-clock span. Runs recorded before this change keep their wall-clock value.
+
 ## v0.1.6
 
 ### Fixes
