@@ -3,6 +3,13 @@ title: Changelog
 description: Release history for automation.
 ---
 
+## v0.1.6
+
+### Fixes
+
+- A list row no longer starts with a bullet (`●` / `○`): a disabled automation is shown dimmed, with no other mark, since the row is the only place that says it does not run. The row ends with the status's own sign (`✓`, `✗`, `⏱`, `⊘`, `∅`, …), one family of signs of one width.
+- The glyph of a completed run takes the color of the report's opening sign (`🟢`, `🟡`, `🔴`) instead of the status color: the row glyph, the glyph of `dernière :`, the history glyph and the `DERNIER` glyph of `automation list` all read the same, so a yellow report reads as a yellow run everywhere.
+
 ## v0.1.5
 
 ### Fixes
