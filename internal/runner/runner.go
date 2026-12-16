@@ -146,7 +146,11 @@ func (r *Runner) Execute(ctx context.Context, slug, trigger string) (state.RunMe
 		trigger = state.TriggerManual
 	}
 
-	started := r.clk.Now().In(loc)
+	// Keep the monotonic reading: In strips it, and the duration must count
+	// the time the process was actually running, not the wall time spent
+	// asleep with the Mac (a run frozen by sleep lasted seconds, not hours).
+	startedMono := r.clk.Now()
+	started := startedMono.In(loc)
 	m := state.RunMeta{
 		Slug:      a.Slug,
 		Name:      a.Name,
@@ -162,9 +166,9 @@ func (r *Runner) Execute(ctx context.Context, slug, trigger string) (state.RunMe
 	}
 	m.ID = id
 	m, runErr := r.run(ctx, a, cwd, m)
-	finished := r.clk.Now().In(loc)
-	m.FinishedAt = finished
-	m.DurationSeconds = int(finished.Sub(started).Seconds())
+	finishedMono := r.clk.Now()
+	m.FinishedAt = finishedMono.In(loc)
+	m.DurationSeconds = int(finishedMono.Sub(startedMono).Seconds())
 	if err := r.sd.FinishRun(a.Slug, id, m); err != nil {
 		return m, err
 	}
