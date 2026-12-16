@@ -363,20 +363,38 @@ func TestViewGraph_boxesStatsListAndDetail(t *testing.T) {
 	m.Update(press('g'))
 	m.width, m.height = 100, 24
 	m.resize()
-	s := Strip(viewGraph(m))
+	raw := viewGraph(m)
+	s := Strip(raw)
 	for _, want := range []string{
 		"╭─ réussite / échec · 14 j ", "╭─ durée · 14 j ",
 		"│ 1┤", "1min┤", "30s┤", "0┤", "└27 28 29 30 01 02 03 04 05 06 07 08 09",
 		"réussite 15 % · 13 j · 2 ✓ · 1 ✗ · 10 manqués",
 		"durée max 1 min · moyenne 1 min · 3 exécutions",
-		"▌ backup     ▁▁▁▁▁▁▁▁▁▁█▁█ 15 % · 13 j",
-		"  inventory  ▁▁ 0 % · 2 j",
-		"  status     ▁▁▁▁▁▁████ 40 % · 10 j",
+		"▌ backup    15 % · 13 j",
+		"  inventory  0 % · 2 j",
+		"  status    40 % · 10 j",
 		"jeu. 10 · backup",
 		"23:00 · en attente",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("graph lacks %q:\n%s", want, s)
+		}
+	}
+	// The compact list carries no sparkline blocks, and its percentage column
+	// is right-aligned so every row's % and days label line up.
+	percentAt := -1
+	for _, slug := range []string{"backup", "inventory", "status"} {
+		line := Strip(rawLineContaining(raw, " "+slug))
+		if strings.ContainsAny(line, "▁▂▃▄▅▆▇█") {
+			t.Errorf("compact list row %q still carries block glyphs", line)
+		}
+		at := strings.Index(line, "% · ")
+		if at < 0 {
+			t.Errorf("compact list row %q lacks a percentage and days label", line)
+		} else if col := lipgloss.Width(line[:at]); percentAt < 0 {
+			percentAt = col
+		} else if col != percentAt {
+			t.Errorf("compact list row %q has %% at column %d, want %d:\n%s", line, col, percentAt, s)
 		}
 	}
 	// At 100 columns the two box titles share one line; at 80 they stack.
@@ -411,15 +429,15 @@ func TestViewGraph_boxesStatsListAndDetail(t *testing.T) {
 	m.width, m.height = 100, 24
 	m.resize()
 	m.Update(key(tea.KeyLeft))
-	raw := viewGraph(m)
+	raw = viewGraph(m)
 	if !strings.Contains(raw, "\x1b[38;5;212m09\x1b[0m") || !strings.Contains(Strip(raw), "mer. 09 · backup") {
 		t.Errorf("the selected day's label or detail title did not move with the cursor:\n%s", Strip(raw))
 	}
 }
 
 // A disabled automation's compact list line shows its slug dimmed and an em
-// dash for the window's success sparkline, and an empty registry still
-// draws the two empty boxes and says there is no automation.
+// dash in the percentage column, and an empty registry still draws the two
+// empty boxes and says there is no automation.
 func TestViewGraph_disabledAndEmptyRegistry(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	defer lipgloss.SetColorProfile(prev)
@@ -430,8 +448,8 @@ func TestViewGraph_disabledAndEmptyRegistry(t *testing.T) {
 	m := activityFixtureModel(t, a, nil, nil, time.Date(2026, 12, 10, 10, 7, 0, 0, paris))
 	m.openGraph()
 	raw := viewGraph(m)
-	if line := rawLineContaining(raw, " wiki"); !strings.Contains(line, "\x1b[38;5;241m wiki\x1b[0m") || !strings.Contains(Strip(line), "—") {
-		t.Errorf("disabled row = %q, want a dimmed slug and an em dash", line)
+	if line := rawLineContaining(raw, " wiki"); !strings.Contains(line, "\x1b[38;5;241m wiki\x1b[0m") || Strip(line) != "▌ wiki    —" || strings.ContainsAny(Strip(line), "▁▂▃▄▅▆▇█") {
+		t.Errorf("disabled row = %q, want a dimmed slug and an em dash in the percentage column", line)
 	}
 	if s := Strip(raw); !strings.Contains(s, "réussite — · 0 j") || !strings.Contains(s, "aucune durée") {
 		t.Errorf("a disabled automation's charts are not empty:\n%s", s)

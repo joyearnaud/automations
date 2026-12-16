@@ -375,8 +375,8 @@ func multiEntryAgendaModel(t *testing.T) (*model, state.RunMeta, state.RunMeta) 
 // The graph shows the fourteen days ending today as two charts for the
 // selected automation — daily executions by outcome, failures at the bottom
 // and successes on top, and daily durations with one segment per execution
-// — then a compact list of every automation with its success sparkline and
-// the selected day's detail panel.
+// — then a compact list of every automation with its percentage and days
+// and the selected day's detail panel.
 func TestGraphView_chartsListAndDetail(t *testing.T) {
 	m := newAgendaTestModel(t)
 	m.Update(press('g'))
@@ -394,10 +394,10 @@ func TestGraphView_chartsListAndDetail(t *testing.T) {
 		"réussite 15 % · 13 j · 2 ✓ · 1 ✗ · 10 manqués",
 		"durée max 1 min · moyenne 1 min · 3 exécutions",
 		// the compact list: every automation in registry order, with its
-		// success sparkline, percentage and days counted.
-		"▌ backup     ▁▁▁▁▁▁▁▁▁▁█▁█ 15 % · 13 j",
-		"  inventory  ▁▁ 0 % · 2 j",
-		"  status     ▁▁▁▁▁▁████ 40 % · 10 j",
+		// aligned percentage and days counted.
+		"▌ backup    15 % · 13 j",
+		"  inventory  0 % · 2 j",
+		"  status    40 % · 10 j",
 		// the selected day's detail panel names it and lists its entry.
 		"jeu. 10 · backup",
 		"23:00 · en attente",
@@ -515,7 +515,7 @@ func TestGraph_successRates(t *testing.T) {
 // derived missed slots: a day with one scheduled completed run and two
 // manual completed runs weighs three units and reads 100 %, a manual failed
 // run counts as an échec, the stats line lists every counted execution and
-// the compact list's percentage and sparkline agree with the graph.
+// the compact list's percentage and days agree with the graph.
 func TestGraph_countsEveryRecordedRun(t *testing.T) {
 	a := nasjAutomation()
 	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)

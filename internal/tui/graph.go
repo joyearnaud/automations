@@ -600,8 +600,9 @@ func plotHeight(budget int, side bool, want int) int {
 
 // graphListRow is one automation's line of the graph's compact list: the
 // cursor's mark, the slug — dimmed for a disabled automation — then the
-// window's success sparkline, percentage and days counted; "—" when no day
-// had a due entry. The line is clipped to the terminal.
+// window's percentage right-aligned in a fixed five-column field and the
+// days counted; an em dash in that field when no day had a due entry. The
+// line is clipped to the terminal.
 func (m *model) graphListRow(i int, a registry.Automation, slugW int) string {
 	plain := unstyled
 	if !a.Enabled {
@@ -615,14 +616,11 @@ func (m *model) graphListRow(i int, a registry.Automation, slugW int) string {
 	}
 	text := truncate(marker+plain(" "+a.Slug), slugW+2)
 	text += strings.Repeat(" ", max(slugW+2-lipgloss.Width(text), 0))
-	ratios, pct, days := m.successRates(a.Slug)
-	var tail string
+	_, pct, days := m.successRates(a.Slug)
 	if days == 0 {
-		tail = subtleStyle.Render("—")
-	} else {
-		tail = subtleStyle.Render(sparkline(ratios)) + plain(fmt.Sprintf(" %d %% · %d j", pct, days))
+		return truncate(text+subtleStyle.Render(fmt.Sprintf("%5s", "—")), m.width)
 	}
-	return truncate(text+"  "+tail, m.width)
+	return truncate(text+plain(fmt.Sprintf("%3d %% · %d j", pct, days)), m.width)
 }
 
 // graphDetailPanel is the selected-day detail panel: a title line naming
@@ -649,8 +647,8 @@ func (m *model) graphDetailPanel(entries []activityEntry, verdicts map[string]st
 // automation's two stacked-bar charts — daily executions by outcome scaled
 // to the busiest day with failures at the bottom and successes on top, and
 // daily durations with one segment per execution — over a compact list of
-// every automation with its success sparkline, then the selected day's
-// detail panel;
+// every automation with its aligned percentage and days, then the selected
+// day's detail panel;
 // warnings on top, the status and keys under. The charts sit side by side
 // from 100 columns and stack under it; the height budget shrinks the plots
 // first, then the compact list, then the detail panel, and clips the whole
