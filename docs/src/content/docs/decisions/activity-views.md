@@ -1,0 +1,46 @@
+---
+title: Derived agenda and graph views
+description: Why the terminal interface's weekly agenda and fourteen-day success/failure graph are derived from the existing schedules and runs, how a scheduled run is matched to its slot, and why the range read filters on instants.
+sidebar:
+  order: 8
+---
+
+## Context
+
+Seeing *when* automations run and *how reliably* they ran over time meant opening each automation's own history in turn, and the documentation site's week timetable was only a static figure. No record on disk says which scheduled slot a run served or which slot went unfilled: `meta.json` holds one run's own facts (status, trigger, times, error), `state.json` holds one automation's `next_at` and catch-up window, and the schedule can be re-evaluated for any past date.
+
+## Decision
+
+Add two read-and-act views to the same terminal interface, over the same registry, state tree and runner: the **agenda** (`a`, one ISO week, one row per automation, one column per day) and the **graph** (`g`, the fourteen days ending today, one row per automation, one column per day, with a success-rate sparkline and a detail panel for the selected cell). Both reuse the list view's actions — `r`, `e`, `m`, `d`, `h`, `enter` — and the report, history, form and delete confirmation return to the view they were opened from. Nothing is persisted: no new TOML field, no change to `meta.json` or `state.json`, and nothing is written while the views render.
+
+`internal/tui/activity.go` derives per-day timelines from the automation's parsed schedule and the runs of the displayed range, in the viewer's timezone (`m.loc`, the machine's local zone; the demonstration and snapshot models pin `Europe/Paris` so captures never depend on the machine). Each day enumerates at most 96 slots — `maxSlotsPerDay`, so an every-minute cron cannot hang the rendering — with a `+` cap marker for the slots left out. A disabled automation, or one whose schedule does not parse, enumerates no slot at all: its past recorded runs of the range stay visible, but no pending, catch-up or missed mark is invented.
+
+## Run-to-slot matching
+
+A scheduled run fills the **earliest unfilled slot whose window `[slot, slot + grace_minutes + 2 min]` contains its start**; each run fills at most one slot, and the walk decides every match in one pass. The two-minute tolerance (`slotTolerance`) covers the minute clock tick — a slot can still be launched at the end of its catch-up window — and the fact that a run is recorded with its start second rather than its slot's. A slot with no run:
+
+- still in the future (`slot > now`) is **pending** (`·`, dimmed);
+- past due but not past its window is **catch-up** (`…`, blue, like a run in flight);
+- past its window is **computed missed** (`⊘`, grey, the missed colour).
+
+The computed miss exists because the slot itself is not stored: when the tick recorded no `missed` run for the slot (clock stopped, state pruned, hand-edited), the schedule alone still says the slot was due and went unfilled. Recorded `missed` runs, like every other recorded run, fill their slot by the rule above. Manual runs and scheduled runs that filled no slot stay on their own start day. None of `·`, `…`, `⊘`, `+` is stored anywhere: they are marks of the derived timeline, not run statuses.
+
+## Range reads filter on instants
+
+The views read only the runs of their range through `Actions.RunsBetween`, over `state.Dir.ListRunsBetween` and `schedule.Schedule.Between(from, to, max)`:
+
+- `ListRunsBetween` filters on the stored `meta.StartedAt` instant. Run directory names are written in the automation's timezone and may carry a `-2`/`-3` collision suffix, so it parses them in the local zone with a widened ±24 h prefilter, strips the suffix, and keeps only runs whose recorded start falls in `[from, to]`, newest first. A run written in `Europe/Paris` at 23:30 stays inside a viewer-zone window around midnight.
+- The model widens the fetched range past its last day by the widest enabled `grace_minutes + 2 min`, since the run that fills a slot of the range can start after it; only the displayed span is drawn.
+- `Schedule.Between` is bounded by `max` and stops if `Next` ever stops advancing, so no range read can hang.
+
+## Consequences
+
+- **No schema change, immediate coverage.** Every existing run already shows in both views; there is no migration and no field for a user to maintain. The per-automation history, `automation runs` and the reports stay as they are.
+- **A heuristic, not a ledger.** Matching is a reconstruction from the schedule and start instants, not a record of which slot the tick launched. When grace windows overlap — a grace longer than the interval between two slots — a run can be attributed to the earlier slot where the tick launched it for a later one. The choice (earliest unfilled slot whose window holds the run) is deterministic and favours the slot that was due first.
+- **Counts.** The agenda summary and the graph's success rate count due slots, pending slots excluded and unmatched runs excluded; a `completed` run counts as a success whatever its report's verdict line says, and a past-due slot with no run counts as due and not completed.
+- **Where the views live.** Only in the TUI: the documentation site embeds regenerated captures (`list`, `history`, `form`, `agenda`, `graph`) and its week timetable remains a static figure.
+- **Left out and tracked as issues.** An 8-week reliability heatmap ([#3](https://github.com/joyearnaud/automations/issues/3)), an upcoming-deadlines view ([#4](https://github.com/joyearnaud/automations/issues/4)), average duration and failure rate ([#5](https://github.com/joyearnaud/automations/issues/5)) and a live journal stream ([#6](https://github.com/joyearnaud/automations/issues/6)) stay out of this change for their own worktrees.
+
+---
+
+*Source of truth: `internal/tui/activity.go`, `internal/tui/model.go`, `internal/tui/keys.go`, `internal/schedule/schedule.go`, `internal/state/state.go`.*

@@ -1,6 +1,6 @@
 ---
 title: The terminal UI
-description: Two-pane responsive layout, minute auto-reload, the clock health banner, status colors, embedded captures of the list and history views, and the v0.1.0 list scrolling limit.
+description: Two-pane responsive layout, minute auto-reload, the clock health banner, status colors, the agenda and graph views, embedded captures of the list, history, agenda and graph views, and the v0.1.0 list scrolling limit.
 sidebar:
   order: 7
 ---
@@ -11,7 +11,7 @@ Running `automation` with no arguments opens a full-screen Bubble Tea interface 
 
 ## Layout: side by side vs. stacked
 
-The main screen shows the automation list and the selected automation's detail pane, above a status line and two rows of key hints:
+The main screen shows the automation list and the selected automation's detail pane, above a status line and three rows of key hints (the list's thirteen hints wrap on three lines at 80 columns, as do the agenda's and the graph's; the other views fit on one line, the form's four hints on two):
 
 - **At `≥ 100` columns**: panes sit **side by side** separated by a vertical border (`│`). The list pane takes between 30 and 48 columns (`min(max(max(width * 2/5, longestName + 26), 30), 48)`), and the detail pane takes the remaining width.
 - **Below `100` columns (`stackedFrom = 100`)**: panes are **stacked** without a vertical border, with the list pane on top (capped at `min(max(height / 3, 3), max(left - 2, 0))` lines) and the detail pane beneath a blank line.
@@ -21,7 +21,7 @@ Inside the detail pane, metadata lines (agent, French schedule, timezone, `état
 <TuiFrame
   capture="list"
   title="automation — Main two-pane view (100×24)"
-  caption="Main view at 100×24: the list pane on the left shows each name, agent, compact schedule, and the glyph of its latest run — yellow for Morning status report, whose report opens with 🟡 although its run completed; the detail pane on the right shows Nightly backup metadata, the colored verdict line, and the scrollable report preview."
+  caption="Main view at 100×24: the list pane on the left shows each name, agent, compact schedule, and the glyph of its latest run — yellow for Morning status report, whose report opens with 🟡 although its run completed; the detail pane on the right shows Nightly backup metadata, the colored verdict line, and the scrollable report preview; the three-line footer lists every key, including a agenda and g graphe."
 />
 
 > **Known `v0.1.0` limit — list pane does not scroll:** In `v0.1.0`, the list pane clips to its available height (`firstLines(m.listPane(), left)` beside the detail, or at most `height / 3` lines when stacked) and does not scroll past the visible rows. Pressing `↑` / `↓` still moves the selection through every automation (wrapping around) and updates the detail pane on the right; if your registry has more automations than fit in your terminal height, use a taller window or `automation list` in the shell to inspect all rows at once.
@@ -76,7 +76,7 @@ Press `h` (`historique`) on any selected automation to inspect all of its record
   caption="The history view for Nightly backup showing completed (✓), failed (✗), timed out (⏱), and skipped-by-precheck (–) runs. Press enter on any row to open its full-width report, or esc / h to return to the list."
 />
 
-Pressing `enter` (`entrée`) from either the list view (for the latest run) or the history view opens the full-width scrollable `Rapport — <name> · <id> · …` screen (`esc` returns to the screen you came from). When the run wrote no report, that screen — and the report block of the detail pane — explains why: the status and its recorded `error` (for example `✗ échec : code de sortie 1` or `⏱ délai dépassé : plafond de 5 min atteint`), then the last ten lines of the run's `journal.log` under `journal :` when it has any, so an agent failure such as `terminated: read ECONNRESET` is read without opening the state directory.
+Pressing `enter` (`entrée`) from the list view (for the latest run), the history view or the agenda and graph views (for the latest real run of the selected day) opens the full-width scrollable `Rapport — <name> · <id> · …` screen (`esc` returns to the screen you came from). When the run wrote no report, that screen — and the report block of the detail pane — explains why: the status and its recorded `error` (for example `✗ échec : code de sortie 1` or `⏱ délai dépassé : plafond de 5 min atteint`), then the last ten lines of the run's `journal.log` under `journal :` when it has any, so an agent failure such as `terminated: read ECONNRESET` is read without opening the state directory.
 
 Manual runs started with `r` (`lancer`) execute asynchronously in the background without blocking navigation; the footer shows `exécution en cours…` *(run in progress…)* while active. Pressing `q` while a run is in flight is refused with:
 
@@ -86,6 +86,50 @@ exécution en cours… — attendez la fin (ctrl-c pour abandonner)
 
 *(English: "run in progress… — wait for it to finish (ctrl-c to abort)".)* Pressing `ctrl+c` cancels the run's context, waits for the runner to kill the agent's process group and record the run as `interrupted`, and then exits cleanly.
 
+## Agenda view
+
+Press `a` (`agenda`) on the list view to open the weekly agenda: one ISO week, one row per automation, one column per day. Everything it shows is derived at render time from the registry, the schedules and the recorded runs (`internal/tui/activity.go`); the view writes nothing and invents no slot for a disabled automation, whose row is dimmed (`241`) yet still shows the runs it recorded in the range.
+
+The header reads `Agenda — semaine <ISO week> · <weekday date> · <timezone>` — the week, the selected day and the viewer's timezone (`m.loc`, the machine's local zone by default; the captures pin `Europe/Paris`). The columns are the seven days (`lun. 07` … `dim. 13`) with today's in the accent colour (`212`), and each row is labelled with the automation's compact schedule and slug (`23:00 backup`, `09:00 (j) status`).
+
+<TuiFrame
+  capture="agenda"
+  title="automation — Agenda (100×24)"
+  caption="The agenda for ISO week 50 (7–13 December 2026) in Europe/Paris, with Thursday 10 December selected: the backup row shows its timed-out ⏱ run on Monday, failed ✗ on Tuesday and completed ✓ on Wednesday, then the pending · of the coming 23:00 slots; inventory shows the recorded missed run ⊘ of Monday and stays blank on the other days of its weekly schedule; status shows the three computed misses ⊘ of Monday to Wednesday, Thursday's ✓ (yellow, its report opens with 🟡) and Friday's pending ·. The summary line tallies the week: 8 slots dus · 2 réussis · 2 échecs · 4 manqués."
+/>
+
+Each cell shows the day's timeline as a run of marks:
+
+- the glyph of a scheduled run that filled a slot, in `tui.RunColor`'s colour — the verdict colour when the run `completed`, the status colour otherwise, exactly as in the list;
+- `·` dimmed (`241`) for a slot still in the future;
+- `…` blue (`12`) for a slot past due but still inside its grace window (`grace_minutes`), which the tick may still launch;
+- `⊘` grey (`8`) for a slot past its grace window with no recorded run filling it — a computed miss, since the tick wrote no `missed` record for it;
+- `+` dimmed for the day's cap marker: a day enumerates at most 96 slots, so an every-minute cron cannot hang the grid.
+
+The agenda shows at most four marks per cell and counts the rest with `+N`. A scheduled run fills the earliest unfilled slot whose window `[slot, slot + grace_minutes + 2 min]` contains its start, each run filling at most one slot; a manual run, or a scheduled one that filled none, keeps its own day. The derived marks never reach `meta.json`: [Statuses and triggers](/automations/reference/statuses/) lists them with their colours and the exact matching rule.
+
+The summary line under the grid counts the week's due slots — pending slots excluded, as are unmatched runs and cap markers — then each non-zero category in French: `8 slots dus · 2 réussis · 2 échecs · 4 manqués` for the capture above. `échecs` groups failed, timed out and interrupted runs, `manqués` recorded and computed misses, `ignorés` runs skipped by their precheck, and `en cours` runs still running.
+
+`↑` / `↓` move through the automations (wrapping around) and `←` / `→` move the day cursor inside the week, clamped at Monday and Sunday; `pgup` / `pgdown` shift the displayed week by seven days and `t` (`aujourd'hui`) comes back to the week containing today with today's column selected. `enter` opens the report of the latest real run of the selected automation on the selected day (`esc` returns to the agenda); a day without a run sets the status line to `aucune exécution ce jour` *(no run that day)*. `h`, `r`, `e`, `m` and `d` act on the selected automation exactly as in the list view, and the report, history, form and delete confirmation each return to the agenda on `esc` or once answered. `esc` — or `a` again — returns to the list.
+
+## Graph view
+
+Press `g` (`graphe`) on the list view to open the success/failure graph: the fourteen days ending today, one row per automation, one column per day, over the same derived timelines as the agenda. The header reads `Graphe — <from> → <to>` (`Graphe — 27/11 → 10/12`), the columns show the day numbers with today's in the accent colour (`212`), the selected cell reversed, and each row is labelled with the slug alone — fourteen columns leave no room for the schedule.
+
+<TuiFrame
+  capture="graph"
+  title="automation — Graphe (100×24)"
+  caption="The graph for the fourteen days from 27 November to 10 December 2026, with backup selected and today's cell (the pending · of its 23:00 slot) reversed: backup is a computed miss ⊘ on 27 November, ✓ from 28 November to 5 December, a skipped precheck – on the 6th, timed out ⏱ on the 7th, failed ✗ on the 8th, completed ✓ on the 9th and pending on the 10th; inventory shows its completed run ✓ on 30 November and its recorded missed run ⊘ on 7 December; status shows a ✓ on every weekday up to 4 December, its three computed misses ⊘ of 7–9 December and a yellow ✓ on the 10th. Under the grid, the success-rate sparkline for backup (▁████████▁▁▁█ 69 % · 13 j) and the detail panel of the selected cell (23:00 · en attente)."
+/>
+
+Each cell shows the glyph of the day's last timeline entry — a run's own glyph in its colour, or a derived mark `·`, `…`, `⊘`, `+` — followed by `+N` for the other entries of that day, and stays blank when the day has none.
+
+Under the grid, the success-rate line reads `réussite 14 j : <sparkline> <pct> % · <n> j` for the selected automation: one block per day that had a due slot over the window, from `▁` (none completed) to `█` (all completed), the rounded percentage of completed slots over all the window's due slots, and the number of days counted. A slot counts as a success when a run filled it and its status is `completed`, whatever its report's verdict line says; a slot still in the future is not due, and a slot past due with no run counts as due and not completed. A disabled automation, or a schedule that enumerates no slot, reads `réussite 14 j : —`.
+
+The detail panel below the success-rate line lists the selected cell's entries, one line each: `HH:MM <glyph> <label>`, where the label is the run's French status, its duration when not zero and the first line of its report when it has one — styled by its verdict sign; a computed miss reads `manquée`, a pending or catch-up slot `en attente`, the cap marker `créneaux omis`. The panel takes at most half the height left under the grid and its last line reads `… N autres` when the day holds more entries than it can list; a cell without entries shows `aucune exécution ce jour`.
+
+Navigation mirrors the agenda: `↑` / `↓` move through the automations (wrapping around), `←` / `→` move the day cursor across the fourteen days, `pgup` / `pgdown` shift the window by fourteen days and `t` returns to the fourteen days ending today. `enter` opens the latest real run of the selected cell's day, or `aucune exécution ce jour` when it has none; `h`, `r`, `e`, `m` and `d` act on the selected automation, and the report, history, form and delete confirmation each return to the graph. `esc` — or `g` again — returns to the list. Like the agenda, the graph is derived and read-only while rendering: no new field, no change to `meta.json` or `state.json`. The rationale and the limits are in [Derived agenda and graph views](/automations/decisions/activity-views/).
+
 ---
 
-*Source of truth: `internal/tui/views.go`, `internal/tui/model.go`, `internal/tui/color.go`, `internal/tui/tui.go`, `internal/tui/keys.go`.*
+*Source of truth: `internal/tui/views.go`, `internal/tui/activity.go`, `internal/tui/model.go`, `internal/tui/color.go`, `internal/tui/tui.go`, `internal/tui/keys.go`.*

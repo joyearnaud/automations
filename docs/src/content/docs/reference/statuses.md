@@ -28,6 +28,20 @@ Every run stores a language-neutral `status` code and `trigger` code in `meta.js
 | Never run *(no runs yet)* | `∅` | `jamais exécutée` *(TUI detail)* | never run | `241` (dimmed) | `internal/cli/list.go`, `internal/tui/views.go`, `internal/tui/color.go` |
 | Unknown status *(unrecognized code)* | `?` | *(raw status string as-is)* | unknown | `241` (dimmed) | `state.Glyph`, `state.StatusLabel`, `tui.StatusColor` |
 
+### Derived marks of the agenda and graph views
+
+These marks are computed at render time by `internal/tui/activity.go` from the automation's schedule and the runs of the displayed range. **They are never stored in `meta.json`** (nor in any other file): no run status code stands for them, and they carry no French status label of their own.
+
+| Meaning | Glyph | Display label | English | ANSI 256 | When shown |
+|---|---|---|---|---|---|
+| Pending future slot | `·` | `en attente` *(graph detail)* | pending | `241` (dimmed) | A scheduled slot still in the future (`slot > now`), on an enabled automation whose schedule parses. |
+| Catch-up slot within grace | `…` | `en attente` *(graph detail)* | waiting for its run | `12` (blue, the `running` colour) | A scheduled slot past due but not yet past `grace_minutes + 2 min`: the tick may still launch it. |
+| Computed missed slot | `⊘` | `manquée` *(graph detail)* | computed missed | `8` (grey, the `missed` colour) | A scheduled slot past its grace window (`slot + grace_minutes + 2 min`) with no recorded run filling it — the tick wrote no `missed` record for it. |
+| Capped day | `+` | `créneaux omis` *(graph detail)* | slots left out | `241` (dimmed) | A day whose schedule has more than 96 slots: the first 96 are enumerated, the rest are left out rather than hanging the rendering. |
+| Count in a cell | `+N` | — | N more entries | `241` (dimmed) | The agenda shows at most four marks per cell, the graph the last entry's mark; `+N` counts the entries left out of that cell. |
+
+A scheduled run fills the earliest unfilled slot whose window `[slot, slot + grace_minutes + 2 min]` contains its start; its mark keeps the run's own glyph (`state.Glyph`) in `tui.RunColor`'s color — the verdict color for a `completed` run — and is not one of the marks above. A disabled automation enumerates no slot, so none of `·`, `…`, `⊘` or `+` appears on its row; its recorded runs of the range are still shown.
+
 In the TUI list pane (`internal/tui/views.go`), a row ends with the glyph of the latest run — the status's own sign (`state.Glyph`, `∅` when never run) — in `tui.RunColor`'s color (`internal/tui/color.go`): the color of the run's **verdict** when the run is `completed` and its report opens with a sign (green for `🟢`, yellow for `🟡`/`⚠️`, red for `🔴`), otherwise `StatusColor` (`241` when never run). A run that is not `completed` keeps its status color whatever its report says. The glyph of `dernière :` in the detail pane, the glyphs of the history and the `DERNIER` glyph of `automation list` follow the same rule; `automation runs` prints its glyphs uncolored. There is no bullet: a disabled automation's row is dimmed (`241`), its cursor aside. A disabled automation displays a dimmed hollow bullet `○` (`241`).
 
 ## Triggers
@@ -52,4 +66,4 @@ In the TUI list pane (`internal/tui/views.go`), a row ends with the glyph of the
 
 ---
 
-*Source of truth: `internal/state/state.go`, `internal/tui/color.go`, `internal/tui/views.go`, `internal/cli/list.go`.*
+*Source of truth: `internal/state/state.go`, `internal/tui/color.go`, `internal/tui/views.go`, `internal/tui/activity.go`, `internal/cli/list.go`.*
