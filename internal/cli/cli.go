@@ -29,6 +29,7 @@ Commandes :
   run <slug>                                  lance maintenant et affiche le rapport
   runs <slug>                                 historique des exécutions, la plus récente d'abord
   report <slug> [id]                          affiche le rapport d'une exécution (la dernière sans id)
+  prune <slug> --keep N | --older-than JOURS  supprime les anciens runs, jamais le plus récent
   enable <slug>                               active l'automatisation
   disable <slug>                              désactive l'automatisation
   install                                     charge l'horloge dans launchd
@@ -77,6 +78,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			id = args[2]
 		}
 		return report(args[1], id, stdout, stderr)
+	case "prune":
+		return prune(args[1:], stdout, stderr)
 	case "enable", "disable":
 		if len(args) != 2 {
 			return usage(stderr)

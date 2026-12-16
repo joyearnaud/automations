@@ -485,3 +485,55 @@ func TestRun_wiresPowerInhibitorAndChecker(t *testing.T) {
 		t.Errorf("next_at = %+v, err = %v; want unchanged %s", stt, err, due)
 	}
 }
+
+// prune deletes old runs by count or by age, never the latest one, prints
+// each deleted id, and rejects a missing slug, both flags or neither on
+// usage with exit 2.
+func TestRun_prune(t *testing.T) {
+	_, sd := freshDirs(t)
+	now := time.Now().In(paris)
+	recordRun(t, sd, state.RunMeta{Slug: "backup", StartedAt: now.Add(-70 * time.Hour), Status: state.StatusCompleted})
+	recordRun(t, sd, state.RunMeta{Slug: "backup", StartedAt: now.Add(-48 * time.Hour), Status: state.StatusCompleted})
+	recordRun(t, sd, state.RunMeta{Slug: "backup", StartedAt: now.Add(-24 * time.Hour), Status: state.StatusCompleted})
+
+	var out, errb bytes.Buffer
+	if code := cli.Run([]string{"prune", "backup", "--older-than", "3"}, &out, &errb); code != 0 || strings.TrimSpace(out.String()) != "" {
+		t.Errorf("older-than 3: exit = %d, stdout = %q, stderr = %q", code, out.String(), errb.String())
+	}
+	out.Reset()
+	if code := cli.Run([]string{"prune", "backup", "--keep", "2"}, &out, &errb); code != 0 || strings.Count(strings.TrimSpace(out.String()), "\n") != 0 {
+		t.Errorf("keep 2: exit = %d, stdout = %q, stderr = %q", code, out.String(), errb.String())
+	}
+	runs, err := sd.ListRuns("backup")
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("after keep 2: %d runs, err %v", len(runs), err)
+	}
+	// Keep 1 leaves the newest; --older-than never removes it either.
+	out.Reset()
+	if code := cli.Run([]string{"prune", "backup", "--keep", "1"}, &out, &errb); code != 0 {
+		t.Errorf("keep 1: exit = %d, stderr = %q", code, errb.String())
+	}
+	runs, _ = sd.ListRuns("backup")
+	if len(runs) != 1 {
+		t.Fatalf("after keep 1: %d runs", len(runs))
+	}
+	out.Reset()
+	if code := cli.Run([]string{"prune", "backup", "--older-than", "1"}, &out, &errb); code != 0 || strings.TrimSpace(out.String()) != "" {
+		t.Errorf("older-than 1 on the latest run: exit = %d, stdout = %q", code, out.String())
+	}
+	if runs, _ = sd.ListRuns("backup"); len(runs) != 1 {
+		t.Errorf("the latest run was deleted")
+	}
+	for _, args := range [][]string{
+		{"prune"},
+		{"prune", "backup"},
+		{"prune", "backup", "--keep", "0"},
+		{"prune", "backup", "--keep", "2", "--older-than", "3"},
+		{"prune", "backup", "--inconnu", "2"},
+	} {
+		errb.Reset()
+		if code := cli.Run(args, &out, &errb); code != 2 {
+			t.Errorf("%v: exit = %d, want 2", args, code)
+		}
+	}
+}
