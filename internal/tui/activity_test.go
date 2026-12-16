@@ -850,6 +850,93 @@ func TestAgendaDetail_escAndTabReturnToGrid(t *testing.T) {
 	}
 }
 
+// The panel keeps the selected automation's actions — r launches it, e
+// toggles it, h opens its history — and its view keys: a closes the agenda
+// back to the list, g opens the graph.
+func TestAgendaDetail_panelActionsAndViewKeys(t *testing.T) {
+	m, _, _ := multiEntryAgendaModel(t)
+	m.Update(key(tea.KeyTab))
+	if !m.agendaPanelFocus {
+		t.Fatal("tab did not focus the panel")
+	}
+	slug := m.selected().Slug
+	_, cmd := m.Update(press('r'))
+	if cmd == nil {
+		t.Fatal("r from the panel dispatches no command")
+	}
+	m.Update(cmd())
+	if ran := m.act.(*fakeActions).ran; len(ran) != 1 || ran[0] != slug {
+		t.Errorf("r from the panel ran %v, want %s", ran, slug)
+	}
+	m.Update(press('e'))
+	if _, ok := m.act.(*fakeActions).toggled[slug]; !ok {
+		t.Errorf("e from the panel did not toggle %s", slug)
+	}
+	m.Update(press('h'))
+	if m.mode != modeHistory || m.historyFrom != modeAgenda {
+		t.Fatalf("h from the panel: mode %v, from %v", m.mode, m.historyFrom)
+	}
+	m.Update(key(tea.KeyEsc))
+	if m.mode != modeAgenda {
+		t.Errorf("history return = %v, want agenda", m.mode)
+	}
+	m.Update(press('a'))
+	if m.mode != modeList || m.agendaPanelFocus {
+		t.Errorf("a from the panel: mode %v, focus %v", m.mode, m.agendaPanelFocus)
+	}
+
+	graph, _, _ := multiEntryAgendaModel(t)
+	graph.Update(key(tea.KeyTab))
+	graph.Update(press('g'))
+	if graph.mode != modeGraph || graph.agendaPanelFocus {
+		t.Errorf("g from the panel: mode %v, focus %v", graph.mode, graph.agendaPanelFocus)
+	}
+}
+
+// Moving the grid's cursor to another cell resets the panel's entry
+// selection to the first entry.
+func TestAgendaDetail_gridMoveResetsEntrySelection(t *testing.T) {
+	m, _, _ := multiEntryAgendaModel(t)
+	m.Update(key(tea.KeyTab))
+	m.Update(key(tea.KeyDown))
+	if m.agendaSel != 1 {
+		t.Fatalf("after down in the panel: entry %d, want 1", m.agendaSel)
+	}
+	m.Update(key(tea.KeyEsc))
+	if m.agendaPanelFocus || m.agendaSel != 1 {
+		t.Fatalf("esc back to the grid: focus %v, entry %d", m.agendaPanelFocus, m.agendaSel)
+	}
+	m.Update(key(tea.KeyRight))
+	if m.dayCursor != 1 || m.agendaSel != 0 {
+		t.Errorf("right from the grid: day %d, entry %d; want day 1 and entry 0", m.dayCursor, m.agendaSel)
+	}
+}
+
+// A reload that lands while the report opened from the panel is on screen
+// clamps the entry selection when the selected cell's entries shrank.
+func TestAgendaDetail_agendaSelClampedAfterReloadInReport(t *testing.T) {
+	m, _, _ := multiEntryAgendaModel(t)
+	m.Update(key(tea.KeyTab))
+	m.Update(key(tea.KeyDown))
+	m.Update(key(tea.KeyDown))
+	if m.agendaSel != 2 {
+		t.Fatalf("panel selection = %d, want 2", m.agendaSel)
+	}
+	m.Update(key(tea.KeyEnter))
+	if m.mode != modeReport || !m.agendaPanelFocus {
+		t.Fatalf("enter from the panel: mode %v, focus %v", m.mode, m.agendaPanelFocus)
+	}
+	m.rangeRuns[m.selected().Slug] = nil // the cell now holds only its derived slot marks
+	m.reload()
+	if m.agendaSel != 0 {
+		t.Errorf("agendaSel after a reload in the report = %d, want 0", m.agendaSel)
+	}
+	m.Update(key(tea.KeyEsc))
+	if m.mode != modeAgenda || m.agendaSel != 0 {
+		t.Errorf("report return: mode %v, entry %d", m.mode, m.agendaSel)
+	}
+}
+
 // A day with more entries than the panel's lines ends with the count of the
 // entries left out.
 func TestAgendaDetail_truncatesWithOthersLine(t *testing.T) {
@@ -869,6 +956,60 @@ func TestAgendaDetail_truncatesWithOthersLine(t *testing.T) {
 	s := Strip(viewAgenda(m))
 	if !strings.Contains(s, "lun. 07 · wiki") || !strings.Contains(s, "… 2 autres") {
 		t.Errorf("the detail panel does not truncate with the others count:\n%s", s)
+	}
+}
+
+// A cell with more entries than the panel's lines scrolls its window to keep
+// the selected entry visible while the panel has focus, the others line still
+// counting every entry left out.
+func TestAgendaDetail_scrollsToKeepSelectionVisible(t *testing.T) {
+	a := wikiAutomation()
+	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)
+	var runs []state.RunMeta
+	for _, minute := range []int{0, 5, 10, 15, 20} {
+		runs = append(runs, demoRun(a, time.Date(2026, 12, 7, 9, minute, 0, 0, paris), 1, state.StatusCompleted, 0, ""))
+	}
+	m := activityFixtureModel(t, a, runs, nil, now)
+	m.openAgenda()
+	// At 22 rows with the panel focused, the panel's budget is five lines:
+	// its title, three entries and the others line.
+	m.width, m.height = 80, 22
+	m.resize()
+	for i := 0; i < 3; i++ { // Monday 7 December is three columns left of Thursday
+		m.Update(key(tea.KeyLeft))
+	}
+	m.Update(key(tea.KeyTab))
+	if !m.agendaPanelFocus {
+		t.Fatal("tab did not focus the panel")
+	}
+	s := Strip(viewAgenda(m))
+	if !strings.Contains(s, "▌ 09:00 ✓ réussie") || !strings.Contains(s, "… 2 autres") {
+		t.Fatalf("initial panel window lacks the selected first entry or the others count:\n%s", s)
+	}
+	// The panel shows three entries at this height: moving past them scrolls
+	// the window so the selected entry stays in the list.
+	for i := 0; i < 3; i++ {
+		m.Update(key(tea.KeyDown))
+	}
+	if m.agendaSel != 3 {
+		t.Fatalf("agendaSel = %d, want 3", m.agendaSel)
+	}
+	s = Strip(viewAgenda(m))
+	if !strings.Contains(s, "▌ 09:15 ✓ réussie") || !strings.Contains(s, "  09:05 ✓ réussie") {
+		t.Errorf("the window did not scroll to the selected entry:\n%s", s)
+	}
+	if strings.Contains(s, "09:00 ✓ réussie") || !strings.Contains(s, "… 2 autres") {
+		t.Errorf("the scrolled-out entry still shows or the others count is off:\n%s", s)
+	}
+	// Down to the last entry scrolls once more and clamps there.
+	m.Update(key(tea.KeyDown))
+	m.Update(key(tea.KeyDown))
+	if m.agendaSel != 4 {
+		t.Fatalf("agendaSel = %d, want 4", m.agendaSel)
+	}
+	s = Strip(viewAgenda(m))
+	if !strings.Contains(s, "▌ 09:20 ✓ réussie") || strings.Contains(s, "09:00 ✓ réussie") {
+		t.Errorf("the window did not follow the last entry:\n%s", s)
 	}
 }
 

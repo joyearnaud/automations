@@ -220,7 +220,9 @@ func (m *model) reload() {
 	m.tick = TickInfo{LastTickAt: ts.LastTickAt, Err: err}
 	m.latest, m.next, m.warnings = latest, next, warnings
 	m.verdicts = verdicts
-	if m.mode == modeAgenda {
+	// The panel's entry selection is kept while its report is on screen, so
+	// a reload there clamps it too: the cell's entries may have shrunk.
+	if m.mode == modeAgenda || (m.mode == modeReport && m.reportFrom == modeAgenda) {
 		m.clampAgendaSel()
 	}
 	m.loadDetail()

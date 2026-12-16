@@ -555,14 +555,18 @@ func viewAgenda(m *model) string {
 		b.WriteString(m.agendaRow(i, m.items[i], timelines[i], label, dayW, from) + "\n")
 	}
 	if panel > 0 {
-		for _, line := range m.agendaDetail(m.selectedCellEntries(), m.verdictsFor(m.selected().Slug), panel) {
+		var entries []activityEntry
+		if m.cursor < len(timelines) {
+			entries = timelines[m.cursor][m.selectedDay()]
+		}
+		for _, line := range m.agendaDetail(entries, m.verdictsFor(m.selected().Slug), panel) {
 			b.WriteString(line + "\n")
 		}
 	}
 	b.WriteString(truncate(counts.String(), m.width) + "\n")
 	b.WriteString(footer)
 	// A terminal too short for the fixed lines clips at its last row rather
-	// than drawing past it.
+	// than drawing past it: the footer is the first line cut.
 	out := b.String()
 	if m.height > 0 {
 		if lines := strings.Split(out, "\n"); len(lines) > m.height {
@@ -711,10 +715,19 @@ func (m *model) agendaDetail(entries []activityEntry, verdicts map[string]string
 	if len(entries) > shown {
 		shown--
 	}
-	for i, e := range entries[:shown] {
+	// The window follows the selected entry while the panel has focus, so
+	// the mark never leaves the panel's lines.
+	first := 0
+	if shown > 0 && m.agendaPanelFocus && m.agendaSel >= shown {
+		first = m.agendaSel - shown + 1
+	}
+	if first+shown > len(entries) {
+		first = len(entries) - shown
+	}
+	for i, e := range entries[first : first+shown] {
 		plain, prefix := unstyled, ""
 		if m.agendaPanelFocus {
-			if i == m.agendaSel {
+			if first+i == m.agendaSel {
 				plain, prefix = highlight, highlight("▌")+highlight(" ")
 			} else {
 				prefix = "  "
