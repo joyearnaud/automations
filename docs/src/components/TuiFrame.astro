@@ -2,8 +2,10 @@
 import listCapture from '../assets/captures/list.html?raw';
 import historyCapture from '../assets/captures/history.html?raw';
 import formCapture from '../assets/captures/form.html?raw';
+import agendaCapture from '../assets/captures/agenda.html?raw';
+import graphCapture from '../assets/captures/graph.html?raw';
 
-export type CaptureName = 'list' | 'history' | 'form';
+export type CaptureName = 'list' | 'history' | 'form' | 'agenda' | 'graph';
 
 interface Props {
   capture: CaptureName;
@@ -15,6 +17,8 @@ const CAPTURES: Record<CaptureName, string> = {
   list: listCapture,
   history: historyCapture,
   form: formCapture,
+  agenda: agendaCapture,
+  graph: graphCapture,
 };
 
 const { capture, title, caption } = Astro.props;

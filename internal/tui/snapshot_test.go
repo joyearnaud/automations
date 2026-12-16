@@ -14,7 +14,7 @@ import (
 	"github.com/joyearnaud/automations/internal/registry"
 )
 
-var snapshotViews = []SnapshotView{ViewList, ViewHistory, ViewForm}
+var snapshotViews = []SnapshotView{ViewList, ViewHistory, ViewForm, ViewAgenda, ViewGraph}
 
 // The main view lists the three examples with the first selected: its
 // detail carries the schedule, the precheck, the latest run and its
@@ -74,6 +74,31 @@ func TestSnapshot_historyListsTheRunsOfTheSelectedAutomation(t *testing.T) {
 	}
 }
 
+// The agenda of the week of the demonstration's clock (ISO week 50, Monday
+// 7 December 2026) on every machine: the title names the week, the columns
+// the days, the rows their schedules and slugs, and the summary counts the
+// due slots.
+func TestSnapshot_agendaShowsWeek50OnEveryMachine(t *testing.T) {
+	s := Strip(Snapshot(ViewAgenda, 100, 30))
+	for _, want := range []string{"Agenda — semaine 50", "lun. 07", "09:00 (j) status", "23:00 backup", "11:00 inventory", "slots dus"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("agenda snapshot lacks %q:\n%s", want, s)
+		}
+	}
+}
+
+// The graph of the fourteen days ending on the demonstration's clock: the
+// title spans 27/11 to 10/12, the rows are the three slugs and the success
+// line counts the window's due slots.
+func TestSnapshot_graphShowsFourteenDays(t *testing.T) {
+	s := Strip(Snapshot(ViewGraph, 100, 30))
+	for _, want := range []string{"Graphe — 27/11 → 10/12", "backup", "status", "réussite 14 j :"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("graph snapshot lacks %q:\n%s", want, s)
+		}
+	}
+}
+
 // The creation form, as the n key shows it: empty of a name, the defaults
 // in the other fields, pi chosen, the keys under.
 func TestSnapshot_formIsTheCreationForm(t *testing.T) {
@@ -127,14 +152,16 @@ func TestSnapshot_fitsTheSizeAndKeepsTheProfile(t *testing.T) {
 // The views emit SGR sequences only, and among them only the documented
 // set: bold, reverse, reset; the bright colours 90–94 for the status
 // colours 8–12 (lipgloss's form for the palette 0–15), alone or after
-// bold — the verdict emits the bold-plus-bright form (1;92 … 1;94);
-// 38;5;N for the
-// rest — 78, 203, 212, 214, 238, 241 in the views, 59 for the three greys
-// of the footer's key hints (bubbles' adaptive colours, once converted).
-// The documentation's converter relies on this list.
+// bold — the verdict emits the bold-plus-bright form (1;92 … 1;94) — or
+// after reverse — the agenda and graph reverse the glyph or "+N" of the
+// selected cell while it keeps the colour of what it stands for
+// (7;38;5;241, 7;90 … 7;94); 38;5;N for the rest — 78, 203, 212, 214, 238,
+// 241 in the views, 59 for the three greys of the footer's key hints
+// (bubbles' adaptive colours, once converted). The documentation's
+// converter relies on this list.
 func TestSnapshot_emitsOnlyTheDocumentedSequences(t *testing.T) {
 	palette := map[string]bool{"59": true, "78": true, "203": true, "212": true, "214": true, "238": true, "241": true}
-	bright := regexp.MustCompile(`^(1;)?9[0-4]$`)
+	bright := regexp.MustCompile(`^(1;|7;)?9[0-4]$`)
 	for _, view := range snapshotViews {
 		for _, size := range [][2]int{{100, 24}, {62, 20}} {
 			v := Snapshot(view, size[0], size[1])
@@ -144,6 +171,7 @@ func TestSnapshot_emitsOnlyTheDocumentedSequences(t *testing.T) {
 				case params == "0" || params == "1" || params == "7", bright.MatchString(params):
 				case strings.HasPrefix(params, "38;5;") && palette[strings.TrimPrefix(params, "38;5;")]:
 				case strings.HasPrefix(params, "1;38;5;") && palette[strings.TrimPrefix(params, "1;38;5;")]:
+				case strings.HasPrefix(params, "7;38;5;") && palette[strings.TrimPrefix(params, "7;38;5;")]:
 				default:
 					t.Errorf("%s %dx%d: %q is outside the contract", view, size[0], size[1], seq)
 				}
@@ -153,14 +181,28 @@ func TestSnapshot_emitsOnlyTheDocumentedSequences(t *testing.T) {
 }
 
 // Two snapshots are alike, and neither the machine's clock nor its time
-// zone plays a part: the demonstration has a clock of its own.
+// zone plays a part: the demonstration has a clock of its own, in Paris,
+// and moving the host's zone by fourteen hours leaves every view unchanged.
 func TestSnapshot_isDeterministic(t *testing.T) {
 	loc := time.Local
-	time.Local = time.UTC
 	defer func() { time.Local = loc }()
-	for _, view := range snapshotViews {
-		if a, b := Snapshot(view, 100, 24), Snapshot(view, 100, 24); a != b {
+	time.Local = time.UTC
+	utc := make([]string, len(snapshotViews))
+	for i, view := range snapshotViews {
+		utc[i] = Snapshot(view, 100, 24)
+		if a := Snapshot(view, 100, 24); a != utc[i] {
 			t.Errorf("%s: two snapshots differ", view)
+		}
+	}
+	for _, zone := range []*time.Location{
+		time.FixedZone("UTC+14", 14*3600),
+		time.FixedZone("UTC-11", -11*3600),
+	} {
+		time.Local = zone
+		for i, view := range snapshotViews {
+			if got := Snapshot(view, 100, 24); got != utc[i] {
+				t.Errorf("%s: the snapshot follows the machine's time zone %s", view, zone)
+			}
 		}
 	}
 }

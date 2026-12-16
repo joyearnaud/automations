@@ -1,7 +1,7 @@
 // Command tui-snapshot prints one view of the interface over a demonstration
 // registry, for the documentation's captures.
 //
-// Usage: tui-snapshot [-view list|history|form] [-width 100] [-height 24]
+// Usage: tui-snapshot [-view list|history|form|agenda|graph] [-width 100] [-height 24]
 //
 // Prints one view of the interface over a demonstration registry, in ANSI
 // 256 colours whatever the terminal. The view goes to stdout, ending with
@@ -18,7 +18,7 @@ import (
 	"github.com/joyearnaud/automations/internal/tui"
 )
 
-const usageText = `Usage: tui-snapshot [-view list|history|form] [-width 100] [-height 24]
+const usageText = `Usage: tui-snapshot [-view list|history|form|agenda|graph] [-width 100] [-height 24]
 
 Prints one view of the interface over a demonstration registry, in ANSI
 256 colours whatever the terminal. The view goes to stdout, ending with
@@ -60,8 +60,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		view = tui.ViewHistory
 	case string(tui.ViewForm):
 		view = tui.ViewForm
+	case string(tui.ViewAgenda):
+		view = tui.ViewAgenda
+	case string(tui.ViewGraph):
+		view = tui.ViewGraph
 	default:
-		fmt.Fprintf(stderr, "unknown view %q: list, history or form\n%s", *viewName, usageText)
+		fmt.Fprintf(stderr, "unknown view %q: list, history, form, agenda or graph\n%s", *viewName, usageText)
 		return 2
 	}
 

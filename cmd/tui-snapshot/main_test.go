@@ -20,6 +20,8 @@ func TestRun_printsTheRequestedView(t *testing.T) {
 		{nil, tui.ViewList, 100, 24},
 		{[]string{"-view", "history", "-width", "120", "-height", "30"}, tui.ViewHistory, 120, 30},
 		{[]string{"-view=form", "-width=62", "-height=20"}, tui.ViewForm, 62, 20},
+		{[]string{"-view", "agenda"}, tui.ViewAgenda, 100, 24},
+		{[]string{"-view", "graph", "-width", "120", "-height", "30"}, tui.ViewGraph, 120, 30},
 	} {
 		var out, errb bytes.Buffer
 		if code := run(tc.args, &out, &errb); code != 0 || errb.Len() != 0 {
@@ -27,6 +29,21 @@ func TestRun_printsTheRequestedView(t *testing.T) {
 		}
 		if want := tui.Snapshot(tc.view, tc.w, tc.h) + "\n"; out.String() != want {
 			t.Errorf("%v: the output is not the snapshot and one newline", tc.args)
+		}
+	}
+}
+
+// The agenda and the graph print a view whose first line carries text, not
+// a blank line.
+func TestRun_agendaAndGraphPrintAView(t *testing.T) {
+	for _, view := range []string{"agenda", "graph"} {
+		var out, errb bytes.Buffer
+		if code := run([]string{"-view", view}, &out, &errb); code != 0 || errb.Len() != 0 {
+			t.Errorf("-view %s: exit %d, stderr %q", view, code, errb.String())
+		}
+		first, _, _ := strings.Cut(out.String(), "\n")
+		if strings.TrimSpace(tui.Strip(first)) == "" {
+			t.Errorf("-view %s: the first line is empty: %q", view, out.String())
 		}
 	}
 }
@@ -62,8 +79,8 @@ func TestRun_usageErrors(t *testing.T) {
 		}
 	}
 	var out, errb bytes.Buffer
-	if code := run([]string{"-view", "report"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), `unknown view "report": list, history or form`) {
-		t.Errorf("the unknown view is not named with the three ones: %q", errb.String())
+	if code := run([]string{"-view", "report"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), `unknown view "report": list, history, form, agenda or graph`) {
+		t.Errorf("the unknown view is not named with the five ones: %q", errb.String())
 	}
 }
 

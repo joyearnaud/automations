@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ansiToHtml } from './ansi-to-html.mjs';
 
-const VIEWS = ['list', 'history', 'form'];
+const VIEWS = ['list', 'history', 'form', 'agenda', 'graph'];
 const WIDTH = '100';
 const HEIGHT = '24';
 
