@@ -27,6 +27,9 @@ type Actions interface {
 	SetEnabled(slug string, enabled bool) error
 	// Runs returns the slug's runs, newest first.
 	Runs(slug string) ([]state.RunMeta, error)
+	// RunsBetween returns the slug's runs whose StartedAt falls in [from, to]
+	// (inclusive, instant comparison), newest first.
+	RunsBetween(slug string, from, to time.Time) ([]state.RunMeta, error)
 	// Report returns the rapport.md of one run; a missing report wraps
 	// fs.ErrNotExist.
 	Report(slug, id string) (string, error)
@@ -99,6 +102,13 @@ func (a *actions) SetEnabled(slug string, enabled bool) error {
 
 func (a *actions) Runs(slug string) ([]state.RunMeta, error) {
 	return a.sd.ListRuns(slug)
+}
+
+// RunsBetween delegates to the state tree: it compares the stored instants,
+// so a run whose directory name is written in the automation's timezone
+// still comes back for a viewer-zone window.
+func (a *actions) RunsBetween(slug string, from, to time.Time) ([]state.RunMeta, error) {
+	return a.sd.ListRunsBetween(slug, from, to)
 }
 
 func (a *actions) Report(slug, id string) (string, error) {

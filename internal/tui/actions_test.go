@@ -189,6 +189,39 @@ func TestActions_stateReaders(t *testing.T) {
 	}
 }
 
+// TestActions_runsBetween: the production RunsBetween delegates to the state
+// tree and keeps only the runs whose StartedAt falls in the window.
+func TestActions_runsBetween(t *testing.T) {
+	a, st, sd := newTestActions(t)
+	mustSave(t, st, printfAutomation("demo"))
+	inside := state.RunMeta{Slug: "demo", Trigger: state.TriggerSchedule, Status: state.StatusCompleted, StartedAt: time.Date(2026, 12, 3, 9, 0, 5, 0, paris)}
+	idInside, err := sd.StartRun(inside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sd.FinishRun("demo", idInside, inside); err != nil {
+		t.Fatal(err)
+	}
+	outside := inside
+	outside.StartedAt = time.Date(2026, 12, 1, 9, 0, 5, 0, paris)
+	idOutside, err := sd.StartRun(outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sd.FinishRun("demo", idOutside, outside); err != nil {
+		t.Fatal(err)
+	}
+	from := time.Date(2026, 12, 3, 0, 0, 0, 0, paris)
+	to := time.Date(2026, 12, 4, 0, 0, 0, 0, paris)
+	runs, err := a.RunsBetween("demo", from, to)
+	if err != nil || len(runs) != 1 || runs[0].ID != idInside {
+		t.Errorf("RunsBetween = %v, %v; want only %s", runs, err, idInside)
+	}
+	if got, err := a.RunsBetween("absent", from, to); err != nil || len(got) != 0 {
+		t.Errorf("RunsBetween on an unknown slug = %v, %v; want none", got, err)
+	}
+}
+
 func TestActions_runNowSaveAndDelete(t *testing.T) {
 	a, st, sd := newTestActions(t)
 	mustSave(t, st, printfAutomation("demo"))

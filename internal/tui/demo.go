@@ -154,6 +154,22 @@ func (demoActions) Journal(string, string) (string, error) {
 	return "", fs.ErrNotExist
 }
 
+// RunsBetween filters Runs, kept newest first, on StartedAt in [from, to]
+// (inclusive).
+func (demo demoActions) RunsBetween(slug string, from, to time.Time) ([]state.RunMeta, error) {
+	runs, err := demo.Runs(slug)
+	if err != nil {
+		return nil, err
+	}
+	var got []state.RunMeta
+	for _, r := range runs {
+		if !r.StartedAt.Before(from) && !r.StartedAt.After(to) {
+			got = append(got, r)
+		}
+	}
+	return got, nil
+}
+
 func (demoActions) NextAt(slug string) (time.Time, error) {
 	paris := demoParis()
 	switch slug {
@@ -191,12 +207,14 @@ func demoRun(a registry.Automation, started time.Time, seconds int, status strin
 	}
 }
 
-// newSnapshotModel builds the model over demoActions and demoNow, loads it
-// (reload) and sizes it.
+// newSnapshotModel builds the model over demoActions and demoNow, pins the
+// demonstration's timezone so the captures never follow the machine's, loads
+// it (reload) and sizes it.
 func newSnapshotModel(width, height int) *model {
 	m := newModelWith(nil, state.RunMeta{}, TickInfo{}, true)
 	m.act = demoActions{}
 	m.now = demoNow
+	m.loc = demoParis()
 	m.reload()
 	m.width, m.height = width, height
 	m.resize()

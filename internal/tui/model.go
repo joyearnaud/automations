@@ -40,6 +40,8 @@ const (
 	modeReport                  // one run's report, full width
 	modeForm                    // create or edit an automation
 	modeConfirm                 // ask before deleting one
+	modeAgenda                  // one week of runs and slots, day by day
+	modeGraph                   // the last fourteen days of successes and failures
 )
 
 // tickStaleAfter is the age of tick.state past which the clock looks
@@ -83,6 +85,7 @@ type model struct {
 	act            Actions
 	listModels     ModelsLister
 	now            func() time.Time
+	loc            *time.Location // the timezone the agenda and the graph render in; the machine's unless pinned
 	clockInstalled bool
 	ctx            context.Context // of a RunNow and of the listing of the models; Run cancels it when the program ends
 
@@ -96,8 +99,9 @@ type model struct {
 	cursor int // the selected row of items
 	mode   viewMode
 
-	runs    []state.RunMeta // the history of the selected automation
-	hcursor int             // the selected run of runs
+	runs        []state.RunMeta // the history of the selected automation
+	hcursor     int             // the selected run of runs
+	historyFrom viewMode        // the view escape returns to from the history
 
 	runVerdicts map[string]string // by run ID; the verdict of each run of runs, for the colour of its glyph in the history
 
@@ -111,8 +115,19 @@ type model struct {
 	detailIsReport bool           // detailText is the run's report, not the reason it has none
 	focusDetail    bool           // ↑↓ scroll the detail report instead of moving in the list
 
-	form        *form  // the create or edit screen; nil outside modeForm
-	confirmSlug string // the automation modeConfirm asks to delete; " outside it
+	form        *form    // the create or edit screen; nil outside modeForm
+	formFrom    viewMode // the view escape returns to from the form
+	confirmSlug string   // the automation modeConfirm asks to delete; " outside it
+	confirmFrom viewMode // the view escape and the confirmation return to
+
+	// Range state of the two activity views: the selected day of the week
+	// shown by the agenda, the Monday the week starts on, the last day of
+	// the graph's fourteen, and the runs and verdicts read for that range.
+	dayCursor     int                        // the selected day of weekStart's week, 0 = Monday
+	weekStart     time.Time                  // the agenda's Monday, at midnight in loc
+	graphEnd      time.Time                  // the graph's last day, at midnight in loc
+	rangeRuns     map[string][]state.RunMeta // by slug; the runs of the range, newest first
+	rangeVerdicts map[string]string          // by slug/run ID; the verdict of each run of the range
 
 	status  string // the line under the screen: the outcome of the last action
 	running string // the slug of the run in flight; "" when none
@@ -141,12 +156,15 @@ func newModel(act Actions, ctx context.Context, now func() time.Time, clockInsta
 func newModelWith(items []registry.Automation, latest state.RunMeta, tick TickInfo, clockInstalled bool) *model {
 	m := &model{
 		now:            time.Now,
+		loc:            time.Local,
 		clockInstalled: clockInstalled,
 		ctx:            context.Background(),
 		items:          items,
 		latest:         map[string]state.RunMeta{},
 		verdicts:       map[string]string{},
 		next:           map[string]time.Time{},
+		rangeRuns:      map[string][]state.RunMeta{},
+		rangeVerdicts:  map[string]string{},
 		tick:           tick,
 		width:          defaultWidth,
 		height:         defaultHeight,

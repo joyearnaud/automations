@@ -92,6 +92,18 @@ func (f *fakeActions) SetEnabled(slug string, en bool) error {
 
 func (f *fakeActions) Runs(slug string) ([]state.RunMeta, error) { return f.runs[slug], nil }
 
+// RunsBetween filters runs, kept newest first as Runs stores them, on
+// StartedAt in [from, to] (inclusive).
+func (f *fakeActions) RunsBetween(slug string, from, to time.Time) ([]state.RunMeta, error) {
+	var got []state.RunMeta
+	for _, r := range f.runs[slug] {
+		if !r.StartedAt.Before(from) && !r.StartedAt.After(to) {
+			got = append(got, r)
+		}
+	}
+	return got, nil
+}
+
 func (f *fakeActions) Report(slug, id string) (string, error) {
 	if f.reportErr != nil {
 		return "", f.reportErr
@@ -201,6 +213,45 @@ func TestModel_rendersListAndDetail(t *testing.T) {
 	// spelled out in the list.
 	if row := rowLine(v, "Sauvegarde de documents"); !regexp.MustCompile(`^\s*(▌ )?Sauvegarde de documents\s+pi\s+09:00\s+✓`).MatchString(Strip(row)) {
 		t.Errorf("row is not one line with its agent, time and glyph:\n%s", row)
+	}
+}
+
+// TestModel_locDefaultsToLocal: the model renders in the machine's timezone
+// by default, and a pinned location changes nothing yet: the agenda and the
+// graph will read it, the current views must not.
+func TestModel_locDefaultsToLocal(t *testing.T) {
+	m := newModelWith(twoAutomations(), none(), tickFresh(), false)
+	if m.loc != time.Local {
+		t.Errorf("loc = %v, want time.Local", m.loc)
+	}
+	fixed := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)
+	local := newModelWith(twoAutomations(), none(), TickInfo{LastTickAt: fixed.Add(-time.Minute)}, false)
+	local.now = func() time.Time { return fixed }
+	pinned := newModelWith(twoAutomations(), none(), TickInfo{LastTickAt: fixed.Add(-time.Minute)}, false)
+	pinned.now = local.now
+	pinned.loc = paris
+	if Strip(local.View()) != Strip(pinned.View()) {
+		t.Error("a pinned location changed the rendered views")
+	}
+}
+
+// TestFakeActions_runsBetween: the fake filters its runs on the window and
+// keeps the newest-first order of Runs.
+func TestFakeActions_runsBetween(t *testing.T) {
+	f := &fakeActions{runs: map[string][]state.RunMeta{
+		"demo": {
+			{ID: "20261203T090005", StartedAt: time.Date(2026, 12, 3, 9, 0, 5, 0, paris)},
+			{ID: "20261202T120000", StartedAt: time.Date(2026, 12, 2, 12, 0, 0, 0, paris)},
+			{ID: "20261201T090005", StartedAt: time.Date(2026, 12, 1, 9, 0, 5, 0, paris)},
+		},
+	}}
+	runs, err := f.RunsBetween("demo", time.Date(2026, 12, 2, 0, 0, 0, 0, paris), time.Date(2026, 12, 4, 0, 0, 0, 0, paris))
+	if err != nil || len(runs) != 2 || runs[0].ID != "20261203T090005" || runs[1].ID != "20261202T120000" {
+		t.Errorf("RunsBetween = %v, %v; want the runs inside the window, newest first", runs, err)
+	}
+	bounds := time.Date(2026, 12, 1, 9, 0, 5, 0, paris)
+	if runs, err = f.RunsBetween("demo", bounds, bounds); err != nil || len(runs) != 1 || runs[0].ID != "20261201T090005" {
+		t.Errorf("bounds are inclusive: %v, %v", runs, err)
 	}
 }
 
