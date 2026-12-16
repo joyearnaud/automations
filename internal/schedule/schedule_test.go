@@ -3,6 +3,7 @@ package schedule_test
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,5 +151,61 @@ func TestNext_dailyAcrossTheClockChange(t *testing.T) {
 		if clock := got[0].Format("15:04"); clock != "02:30" && clock != "03:30" {
 			t.Errorf("%s: the run is at %s, want 02:30 or 03:30", night.Format("2006-01-02"), clock)
 		}
+	}
+}
+
+func TestBetween_dailyWeekdaysWeeklyAndHourly(t *testing.T) {
+	loc := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Location()
+	start := time.Date(2026, 12, 7, 0, 0, 0, 0, loc) // Monday
+	end := start.AddDate(0, 0, 7)
+	cases := []struct {
+		spec string
+		want []string
+	}{
+		{"daily 09:00", []string{"2026-12-07 09:00", "2026-12-08 09:00", "2026-12-09 09:00", "2026-12-10 09:00", "2026-12-11 09:00", "2026-12-12 09:00", "2026-12-13 09:00"}},
+		{"weekdays 09:00", []string{"2026-12-07 09:00", "2026-12-08 09:00", "2026-12-09 09:00", "2026-12-10 09:00", "2026-12-11 09:00"}},
+		{"weekly mon 11:00", []string{"2026-12-07 11:00"}},
+	}
+	for _, c := range cases {
+		s, err := schedule.Parse(c.spec, loc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, at := range s.Between(start, end, 100) {
+			got = append(got, at.Format("2006-01-02 15:04"))
+		}
+		if strings.Join(got, ",") != strings.Join(c.want, ",") {
+			t.Errorf("%s: got %v, want %v", c.spec, got, c.want)
+		}
+	}
+	hourly, _ := schedule.Parse("hourly", loc)
+	if got := hourly.Between(start, start.Add(3*time.Hour), 100); len(got) != 3 || !got[0].Equal(start.Add(time.Hour)) {
+		t.Errorf("hourly: %v", got)
+	}
+}
+
+func TestBetween_capAndBounds(t *testing.T) {
+	loc := time.UTC
+	start := time.Date(2026, 12, 7, 0, 0, 0, 0, loc)
+	end := start.AddDate(0, 0, 7)
+	cron, err := schedule.Parse("cron * * * * *", loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cron.Between(start, end, 96); len(got) != 96 {
+		t.Errorf("cap: got %d, want 96", len(got))
+	}
+	if got := cron.Between(start, end, 0); got != nil {
+		t.Errorf("max 0: got %v", got)
+	}
+	daily, _ := schedule.Parse("daily 09:00", loc)
+	if got := daily.Between(end, start, 10); got != nil {
+		t.Errorf("to before from: %v", got)
+	}
+	// from is exclusive: a slot at 09:00 is excluded when from == 09:00.
+	at9 := time.Date(2026, 12, 7, 9, 0, 0, 0, loc)
+	if got := daily.Between(at9, end, 100); len(got) != 6 || !got[0].After(at9) {
+		t.Errorf("from exclusive: %v", got)
 	}
 }

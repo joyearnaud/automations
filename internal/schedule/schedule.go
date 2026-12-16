@@ -177,6 +177,28 @@ func (s *Schedule) Next(after time.Time) time.Time {
 	}
 }
 
+// Between returns the occurrences strictly after from and at most to, in
+// s.Loc, ascending, at most max of them; nil when max <= 0, when to is not
+// after from, or when there is no occurrence. The !next.After(cur) guard
+// stops the loop if Next ever stops advancing, so a caller can never hang
+// the enumeration (an every-minute cron over a week is capped by max).
+func (s *Schedule) Between(from, to time.Time, max int) []time.Time {
+	from, to = from.In(s.Loc), to.In(s.Loc)
+	if max <= 0 || !to.After(from) {
+		return nil
+	}
+	var out []time.Time
+	for cur := from; len(out) < max; {
+		next := s.Next(cur)
+		if next.IsZero() || !next.After(cur) || next.After(to) {
+			break
+		}
+		out = append(out, next)
+		cur = next
+	}
+	return out
+}
+
 // matchesDay reports whether a run may land on weekday w.
 func (s *Schedule) matchesDay(w time.Weekday) bool {
 	switch s.Kind {
