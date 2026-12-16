@@ -50,7 +50,7 @@ The agenda shows one ISO week — one row per automation, one column per day —
 | `e` | `e (dés)activer` | Toggle `enabled` for the selected automation and save. |
 | `m` | `m modifier` | Open the edit form for the selected automation; cancelling or saving returns to the agenda. |
 | `d` | `d supprimer` | Open the delete confirmation for the selected automation; answering returns to the agenda. |
-| `esc` / `a` | `échap retour` | Return to the list view; `a` also closes the agenda, as the back key of its own view. |
+| `esc` / `a` | `échap retour` *(hint not on the agenda footer for `a`)* | Return to the list view; `a` also closes the agenda, as the back key of its own view. |
 | `g` | `g graphe` | Switch to the fourteen-day graph view (see [Graph view](#graph-view-modegraph)). |
 | `q` | `q quitter` | Quit cleanly. Refused while a run is in flight with the same `exécution en cours… — attendez la fin (ctrl-c pour abandonner)` status as the list view. |
 
@@ -72,7 +72,7 @@ The graph shows the fourteen days ending today — one row per automation, one c
 | `e` | `e (dés)activer` | Toggle `enabled` for the selected automation and save. |
 | `m` | `m modifier` | Open the edit form for the selected automation; cancelling or saving returns to the graph. |
 | `d` | `d supprimer` | Open the delete confirmation for the selected automation; answering returns to the graph. |
-| `esc` / `g` | `échap retour` | Return to the list view; `g` also closes the graph, as the back key of its own view. |
+| `esc` / `g` | `échap retour` *(hint not on the graph footer for `g`)* | Return to the list view; `g` also closes the graph, as the back key of its own view. |
 | `a` | `a agenda` | Switch to the weekly agenda view (see [Agenda view](#agenda-view-modeagenda)). |
 | `q` | `q quitter` | Quit cleanly. Refused while a run is in flight with the same `exécution en cours… — attendez la fin (ctrl-c pour abandonner)` status as the list view. |
 

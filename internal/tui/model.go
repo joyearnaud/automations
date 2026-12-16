@@ -461,6 +461,7 @@ func (m *model) activityKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		bkey.Matches(msg, keys.Agenda) && m.mode == modeAgenda,
 		bkey.Matches(msg, keys.Graph) && m.mode == modeGraph:
 		m.mode = modeList
+		m.rangeWarnings = nil
 		m.loadDetail()
 	case bkey.Matches(msg, keys.Agenda):
 		return m.openAgenda()
