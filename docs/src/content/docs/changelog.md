@@ -3,6 +3,19 @@ title: Changelog
 description: Release history for automation.
 ---
 
+## v0.1.8
+
+### Features
+
+- New weekly agenda view (`a`): one ISO week derived from the registry, the schedules and the recorded runs — one row per automation, one column per day, each cell bearing the status glyphs of the day's runs and the `·`, `…`, `⊘` and `+` marks of its pending, catch-up, missed and left-out slots, above a summary line of the week — with the actions of the list view and a return to the view it was opened from, the report, the history, the form and the delete confirmation included. A detail panel under the grid lists the selected day's entries: `tab` focuses it, `↑↓` picks an entry and `enter` opens that entry's report.
+- New success/failure graph view (`g`): the fourteen days ending today for the selected automation in two stacked-bar charts — execution count by outcome, failures at the bottom and successes on top on a real count axis, and total duration by execution on a real duration axis with one segment per execution — beside a compact list of every automation with its aligned success percentage and counted days, and the selected day's detail panel; navigation and actions are those of the list view.
+- Run identifiers are styled in the history view and in the report header: the year dimmed, the month in bold yellow, the day bold, the `T` dimmed and the time in bright blue; the raw text of the ID is unchanged.
+
+### Fixes
+
+- The graph counts every recorded execution — scheduled or manual, matched to a slot or not — plus the missed slots derived from schedules, consistently in the left chart, the stats line, the compact list and the sparkline. Pending slots stay out, and the agenda's summary line stays slot-based.
+- The graph's compact list no longer draws the unreadable block sparkline; its percentage and day columns are aligned instead.
+
 ## v0.1.7
 
 ### Features
