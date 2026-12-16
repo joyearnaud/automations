@@ -51,6 +51,7 @@ The agenda shows one ISO week — one row per automation, one column per day —
 | `m` | `m modifier` | Open the edit form for the selected automation; cancelling or saving returns to the agenda. |
 | `d` | `d supprimer` | Open the delete confirmation for the selected automation; answering returns to the agenda. |
 | `esc` / `a` | `échap retour` | Return to the list view; `a` also closes the agenda, as the back key of its own view. |
+| `g` | `g graphe` | Switch to the fourteen-day graph view (see [Graph view](#graph-view-modegraph)). |
 | `q` | `q quitter` | Quit cleanly. Refused while a run is in flight with the same `exécution en cours… — attendez la fin (ctrl-c pour abandonner)` status as the list view. |
 
 A cell shows the day's derived marks in order: a scheduled run's glyph in `tui.RunColor` (the verdict colour for a `completed` run), `·` for a slot still in the future, `…` for a slot past due but still within its grace window, `⊘` for a computed missed slot (past its grace window with no recorded run), and `+` when the day enumerates more than 96 slots and the rest were left out. At most four glyphs fit a cell; the rest are counted by `+N`. The summary line under the grid counts the week's due slots — pending slots excluded — then each non-zero category: `réussis`, `échecs` (failed, timed out or interrupted), `manqués` (recorded or computed), `ignorés` (skipped by precheck) and `en cours`.
@@ -72,6 +73,7 @@ The graph shows the fourteen days ending today — one row per automation, one c
 | `m` | `m modifier` | Open the edit form for the selected automation; cancelling or saving returns to the graph. |
 | `d` | `d supprimer` | Open the delete confirmation for the selected automation; answering returns to the graph. |
 | `esc` / `g` | `échap retour` | Return to the list view; `g` also closes the graph, as the back key of its own view. |
+| `a` | `a agenda` | Switch to the weekly agenda view (see [Agenda view](#agenda-view-modeagenda)). |
 | `q` | `q quitter` | Quit cleanly. Refused while a run is in flight with the same `exécution en cours… — attendez la fin (ctrl-c pour abandonner)` status as the list view. |
 
 A cell shows the glyph of the day's last timeline entry in its colour (a run's `tui.RunColor`, or a derived mark `·`, `…`, `⊘`, `+`), followed by `+N` for the other entries of that day, and stays blank when the day has none. Under the grid, `réussite 14 j : <sparkline> <pct> % · <n> j` gives the selected automation's success rate over the window — or `réussite 14 j : —` when no day had a due slot — and the detail panel lists the selected cell's entries (`HH:MM <glyph> <label>`), `manquée` for a computed miss, `en attente` for a pending or catch-up slot, `créneaux omis` for the cap marker, or `aucune exécution ce jour` for an empty cell.

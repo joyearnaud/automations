@@ -222,9 +222,11 @@ func (d Dir) ListRuns(slug string) ([]RunMeta, error) {
 // [from, to] (inclusive, instant comparison), newest StartedAt first, ties
 // broken by id ascending — the same order as ListRuns. Directory names are
 // written in the automation's timezone, not the viewer's, so entries are
-// prefiltered on a ±24h-widened window parsed in the local zone before the
-// exact check on the stored instants; a missing runs/ directory yields
-// nil, nil and a corrupted meta.json is skipped as in ListRuns.
+// prefiltered on a ±26h-widened window parsed in the local zone before the
+// exact check on the stored instants: the widest gap between two UTC offsets
+// is 25 h (UTC−11 against UTC+14), so 26 h covers every zone pair. A missing
+// runs/ directory yields nil, nil and a corrupted meta.json is skipped as in
+// ListRuns.
 func (d Dir) ListRunsBetween(slug string, from, to time.Time) ([]RunMeta, error) {
 	entries, err := os.ReadDir(filepath.Join(d.Root, slug, "runs"))
 	if err != nil {
@@ -235,8 +237,8 @@ func (d Dir) ListRunsBetween(slug string, from, to time.Time) ([]RunMeta, error)
 	}
 	// Parse the base before the first "-" suffix: a -2/-3 collision id
 	// carries the same start second as the unsuffixed one.
-	lo := from.Add(-24 * time.Hour)
-	hi := to.Add(24 * time.Hour)
+	lo := from.Add(-26 * time.Hour)
+	hi := to.Add(26 * time.Hour)
 	var metas []RunMeta
 	for _, e := range entries {
 		if !e.IsDir() {

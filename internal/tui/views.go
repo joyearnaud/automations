@@ -74,7 +74,7 @@ func viewList(m *model) string {
 
 // warningLines are the warning lines at the top of the list view: the
 // registry's broken files (Actions.Warning), then the state files the last
-// reload could not read.
+// reload could not read and the range reads that failed.
 func (m *model) warningLines() []string {
 	var lines []string
 	if m.act != nil {
@@ -85,6 +85,9 @@ func (m *model) warningLines() []string {
 		}
 	}
 	for _, err := range m.warnings {
+		lines = append(lines, "⚠ "+err.Error())
+	}
+	for _, err := range m.rangeWarnings {
 		lines = append(lines, "⚠ "+err.Error())
 	}
 	return lines
@@ -110,10 +113,11 @@ func (m *model) clockBanner() string {
 }
 
 // footer is the status line over the key hints, the same in every view. The
-// hints of a view may span two lines (the list has eleven keys): each line
-// is rendered on its own against the full width, so every key stays visible
-// at 80 columns instead of the line ending in an ellipsis; a line the hints
-// still overflow is cut, so the footer never runs past the terminal.
+// hints of a view may span three lines (the list has thirteen hints): each
+// line is rendered on its own against the full width, so every key stays
+// visible at 80 columns instead of the line ending in an ellipsis; a line
+// the hints still overflow is cut, so the footer never runs past the
+// terminal.
 func (m *model) footer() string {
 	var b strings.Builder
 	if m.status != "" {

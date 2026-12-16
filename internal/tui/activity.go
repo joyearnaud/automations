@@ -208,7 +208,7 @@ type agendaCounts struct {
 // String renders the week summary in French: the due slots, then each
 // non-zero category, separated by " · ".
 func (c agendaCounts) String() string {
-	parts := []string{fmt.Sprintf("%d slots dus", c.Due)}
+	var parts []string
 	add := func(n int, one, many string) {
 		if n == 0 {
 			return
@@ -219,12 +219,16 @@ func (c agendaCounts) String() string {
 		}
 		parts = append(parts, fmt.Sprintf("%d %s", n, many))
 	}
+	add(c.Due, "slot dû", "slots dus")
 	add(c.Completed, "réussi", "réussis")
 	add(c.Failed, "échec", "échecs")
 	add(c.Missed, "manqué", "manqués")
 	add(c.Skipped, "ignoré", "ignorés")
 	if c.Running > 0 {
 		parts = append(parts, fmt.Sprintf("%d en cours", c.Running))
+	}
+	if len(parts) == 0 {
+		return "0 slot dû"
 	}
 	return strings.Join(parts, " · ")
 }
@@ -306,10 +310,10 @@ func (m *model) verdictsFor(slug string) map[string]string {
 	return verdicts
 }
 
-// loadRangeWarn reads the runs of the displayed range and appends what
-// could not be read to the warning lines.
+// loadRangeWarn reads the runs of the displayed range; what could not be
+// read replaces the range warnings of the previous read.
 func (m *model) loadRangeWarn() {
-	m.warnings = append(m.warnings, m.loadRange()...)
+	m.rangeWarnings = m.loadRange()
 }
 
 // activityOf is the timeline of a over the range the activity view displays,
@@ -393,18 +397,30 @@ func activityLayout(items []registry.Automation, width, days int, labelOf func(r
 	return max(min(label, width-days*day), 0), day
 }
 
+// locLabel names loc for the agenda's header: a pinned zone by its name,
+// the machine's local zone by the abbreviation of now in it — time.Local
+// prints "Local", which names no zone.
+func locLabel(loc *time.Location, now time.Time) string {
+	if loc != time.Local {
+		return loc.String()
+	}
+	name, _ := now.In(loc).Zone()
+	return name
+}
+
 // agendaHead is the agenda's title: the ISO week shown, the selected day and
 // the timezone the columns are cut in.
 func (m *model) agendaHead(day time.Time) string {
 	_, week := m.weekStart.In(m.loc).ISOWeek()
-	return fmt.Sprintf("Agenda — semaine %d · %s %s · %s", week, state.WeekdayAbbr(day.Weekday()), day.Format("02/01"), m.loc.String())
+	return fmt.Sprintf("Agenda — semaine %d · %s %s · %s", week, state.WeekdayAbbr(day.Weekday()), day.Format("02/01"), locLabel(m.loc, m.now()))
 }
 
 // agendaCell is one cell of the agenda: the glyphs of the day's entries, at
 // most agendaCellGlyphs then "+N" for the rest, each in the colour its entry
 // takes (entryGlyphStyle) and padded to the day column's width. The selected
-// cell's glyphs are reversed — a mark for an empty one — so the cell the
-// cursor points at stands out while its runs keep their colour.
+// cell's glyphs and its "+N" count are reversed — a mark for an empty one —
+// so the cell the cursor points at stands out while its runs keep their
+// colour.
 func agendaCell(entries []activityEntry, verdicts map[string]string, width int, selected bool) string {
 	shown := entries
 	rest := 0
@@ -421,7 +437,11 @@ func agendaCell(entries []activityEntry, verdicts map[string]string, width int, 
 	}
 	switch {
 	case rest > 0:
-		b.WriteString(subtleStyle.Render(fmt.Sprintf("+%d", rest)))
+		more := subtleStyle
+		if selected {
+			more = more.Reverse(true)
+		}
+		b.WriteString(more.Render(fmt.Sprintf("+%d", rest)))
 	case selected && len(shown) == 0:
 		b.WriteString(lipgloss.NewStyle().Reverse(true).Render(" "))
 	}
@@ -592,9 +612,9 @@ func (m *model) successRates(slug string) (ratios []float64, pct int, days int) 
 func (m *model) graphSparkline(slug string) string {
 	ratios, pct, days := m.successRates(slug)
 	if days == 0 {
-		return "réussite 14 j : —"
+		return fmt.Sprintf("réussite %d j : —", graphDays)
 	}
-	return fmt.Sprintf("réussite 14 j : %s %d %% · %d j", sparkline(ratios), pct, days)
+	return fmt.Sprintf("réussite %d j : %s %d %% · %d j", graphDays, sparkline(ratios), pct, days)
 }
 
 // cellEntryLine is one line of the graph's detail panel: the entry's time in
@@ -757,11 +777,11 @@ func viewGraph(m *model) string {
 		top++
 	}
 	// The lines left to the rows and the detail panel: the title, the day
-	// header and the sparkline take three of them. The detail panel keeps
-	// at most half of what is left and never takes the last line a row
-	// needs, so a day of capped slots cannot hide the grid.
+	// header and the sparkline take three of them. The detail panel takes
+	// at most half the lines left — one at least, and never more than are
+	// left — and the rows take the rest.
 	left := max(m.height-top-3-renderedLines(footer), 0)
-	detail := m.graphDetail(m.selectedCellEntries(), m.verdictsFor(m.selected().Slug), min(max(left-1, 1), max(left/2, 1), left))
+	detail := m.graphDetail(m.selectedCellEntries(), m.verdictsFor(m.selected().Slug), min(max(left/2, 1), left))
 	rows := max(left-len(detail), 0)
 	if len(m.items) == 0 && rows > 0 {
 		b.WriteString(subtleStyle.Render(truncate("  aucune automatisation", m.width)) + "\n")

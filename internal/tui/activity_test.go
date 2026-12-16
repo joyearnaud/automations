@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -80,6 +81,12 @@ func TestSummaryAndSparkline(t *testing.T) {
 	c := agendaCounts{Due: 9, Completed: 7, Failed: 1, Missed: 1}
 	if got := c.String(); got != "9 slots dus · 7 réussis · 1 échec · 1 manqué" {
 		t.Errorf("summary: %q", got)
+	}
+	if got := (agendaCounts{Due: 1, Completed: 1}).String(); got != "1 slot dû · 1 réussi" {
+		t.Errorf("one due slot: %q", got)
+	}
+	if got := (agendaCounts{}).String(); got != "0 slot dû" {
+		t.Errorf("no due slot: %q", got)
 	}
 	if got := sparkline([]float64{0, 0.5, 1}); got != "▁▅█" {
 		t.Errorf("sparkline: %q", got)
@@ -183,7 +190,8 @@ func TestAgendaKeys_actionsAndReturn(t *testing.T) {
 	if m.mode != modeAgenda {
 		t.Errorf("history return = %v, want agenda", m.mode)
 	}
-	// m opens the form and esc (formCancelMsg) returns to the agenda.
+	// m opens the form and esc (formCancelMsg) returns to the agenda; saving
+	// the form returns to it as well.
 	m.Update(press('m'))
 	if m.mode != modeForm {
 		t.Fatalf("mode after m = %v", m.mode)
@@ -191,6 +199,14 @@ func TestAgendaKeys_actionsAndReturn(t *testing.T) {
 	m.Update(formCancelMsg{})
 	if m.mode != modeAgenda {
 		t.Errorf("form return = %v, want agenda", m.mode)
+	}
+	m.Update(press('m'))
+	m.Update(formSubmitMsg{a: m.selected()})
+	if m.mode != modeAgenda {
+		t.Errorf("form save return = %v, want agenda", m.mode)
+	}
+	if saved := m.act.(*fakeActions).saved; len(saved) != 1 || saved[0].Slug != m.selected().Slug {
+		t.Errorf("saved from the agenda = %+v", saved)
 	}
 	// t comes back to the week of now, with today selected; the status row
 	// ran on Thursday: enter opens the report of its latest run there and
@@ -459,6 +475,11 @@ func TestActivity_computedMissedSlotRendersAndCounts(t *testing.T) {
 	if !strings.Contains(s, "4 slots dus · 1 réussi · 2 manqués") {
 		t.Errorf("the agenda summary does not count the computed misses:\n%s", s)
 	}
+	// Thursday's 09:00 slot is past due and still inside its grace window:
+	// the catch-up glyph.
+	if !strings.Contains(s, "…") {
+		t.Errorf("the agenda lacks the catch-up glyph:\n%s", s)
+	}
 	// Monday 7 and Tuesday 8 December passed their grace with no run;
 	// Tuesday 8 is the eleventh day of the graph's window.
 	m.Update(key(tea.KeyEsc)) // back to the list
@@ -521,4 +542,132 @@ func TestActivity_cellsCapExtraEntries(t *testing.T) {
 	if got := strings.Count(s, "✓ réussie"); got != 5 {
 		t.Errorf("the detail lists %d runs, want the five of the day:\n%s", got, s)
 	}
+}
+
+// The agenda header names the viewer's zone: a pinned location by its name,
+// the machine's local zone by the abbreviation of the clock's instant in it
+// — never time.Local's unhelpful "Local".
+func TestAgendaHead_labelsTheLocalZone(t *testing.T) {
+	m := newAgendaTestModel(t)
+	m.loc = time.Local
+	zone, _ := m.now().In(time.Local).Zone()
+	if zone == "" {
+		t.Fatal("the machine's local zone has no abbreviation")
+	}
+	m.openAgenda()
+	head := m.agendaHead(m.selectedDay())
+	if strings.Contains(head, "Local") {
+		t.Errorf("the agenda header names time.Local: %q", head)
+	}
+	if !strings.Contains(head, zone) {
+		t.Errorf("the agenda header %q lacks the local zone %q", head, zone)
+	}
+}
+
+// The agenda and the graph are siblings: a opens the agenda from the graph
+// and g opens the graph from the agenda, while the view's own key or esc
+// returns to the list.
+func TestActivityKeys_switchBetweenAgendaAndGraph(t *testing.T) {
+	m := newAgendaTestModel(t)
+	m.Update(press('a'))
+	if m.mode != modeAgenda {
+		t.Fatalf("mode after a = %v, want agenda", m.mode)
+	}
+	m.Update(press('g'))
+	if m.mode != modeGraph {
+		t.Fatalf("g in the agenda = %v, want graph", m.mode)
+	}
+	m.Update(press('a'))
+	if m.mode != modeAgenda {
+		t.Fatalf("a in the graph = %v, want agenda", m.mode)
+	}
+	m.Update(press('a'))
+	if m.mode != modeList {
+		t.Fatalf("a in the agenda = %v, want list", m.mode)
+	}
+	m.Update(press('g'))
+	if m.mode != modeGraph {
+		t.Fatalf("mode after g = %v, want graph", m.mode)
+	}
+	m.Update(press('g'))
+	if m.mode != modeList {
+		t.Fatalf("g in the graph = %v, want list", m.mode)
+	}
+}
+
+// A failed range read is reported once, however many key-driven reloads
+// fail: each read replaces the previous range warnings instead of piling
+// them up.
+func TestActivity_rangeWarningIsNotDuplicated(t *testing.T) {
+	a := wikiAutomation()
+	m := activityFixtureModel(t, a, nil, nil, time.Date(2026, 12, 10, 10, 7, 0, 0, paris))
+	m.act.(*fakeActions).runsBetweenErr = errors.New("lecture des runs impossible")
+	m.Update(press('a'))
+	m.Update(key(tea.KeyPgDown))
+	m.Update(key(tea.KeyPgDown))
+	if got := len(m.warningLines()); got != 1 {
+		t.Errorf("warning lines = %d, want 1: %v", got, m.warningLines())
+	}
+	s := Strip(viewAgenda(m))
+	if got := strings.Count(s, "lecture des runs impossible"); got != 1 {
+		t.Errorf("the failed range read appears %d times in the view, want 1:\n%s", got, s)
+	}
+}
+
+// The agenda's selected cell reverses its "+N" count as it reverses its
+// glyphs; an unselected cell's "+N" stays plain dimmed.
+func TestAgendaCell_selectedCapCountIsReversed(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(prev)
+	lipgloss.SetColorProfile(termenv.ANSI256)
+
+	a := wikiAutomation()
+	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)
+	var runs []state.RunMeta
+	for _, minute := range []int{0, 5, 10, 15, 20} {
+		runs = append(runs, demoRun(a, time.Date(2026, 12, 7, 9, minute, 0, 0, paris), 1, state.StatusCompleted, 0, ""))
+	}
+	m := activityFixtureModel(t, a, runs, nil, now)
+	m.openAgenda()
+	if got := viewAgenda(m); !strings.Contains(got, "\x1b[38;5;241m+1\x1b[0m") {
+		t.Errorf("an unselected cell's +N is not dimmed: %q", got)
+	}
+	for i := 0; i < 3; i++ { // Monday 7 December is three columns left of Thursday
+		m.Update(key(tea.KeyLeft))
+	}
+	if got := viewAgenda(m); !strings.Contains(got, "\x1b[7;38;5;241m+1\x1b[0m") {
+		t.Errorf("the selected cell's +N is not reversed: %q", got)
+	}
+}
+
+// A disabled automation's row is dimmed in both activity views, as in the
+// list: its label keeps the subtle style and the cursor alone marks it.
+func TestActivity_disabledRowIsDimmed(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(prev)
+	lipgloss.SetColorProfile(termenv.ANSI256)
+
+	a := wikiAutomation()
+	a.Enabled = false
+	m := activityFixtureModel(t, a, nil, nil, time.Date(2026, 12, 10, 10, 7, 0, 0, paris))
+	m.openAgenda()
+	if line := rawLineContaining(viewAgenda(m), "09:00 wiki"); !strings.Contains(line, "\x1b[38;5;241m 09:00 wiki\x1b[0m") {
+		t.Errorf("the agenda's disabled row is not dimmed: %q", line)
+	}
+	m.Update(key(tea.KeyEsc))
+	m.Update(press('g'))
+	if line := rawLineContaining(viewGraph(m), " wiki"); !strings.Contains(line, "\x1b[38;5;241m wiki\x1b[0m") {
+		t.Errorf("the graph's disabled row is not dimmed: %q", line)
+	}
+}
+
+// rawLineContaining is the first raw line of view whose stripped text holds
+// sub, "" when none does.
+func rawLineContaining(view, sub string) string {
+	for _, line := range strings.Split(view, "\n") {
+		if strings.Contains(Strip(line), sub) {
+			return line
+		}
+	}
+	return ""
 }

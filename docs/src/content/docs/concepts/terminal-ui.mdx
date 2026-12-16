@@ -73,7 +73,7 @@ Press `h` (`historique`) on any selected automation to inspect all of its record
 <TuiFrame
   capture="history"
   title="automation — Historique (100×24)"
-  caption="The history view for Nightly backup showing completed (✓), failed (✗), timed out (⏱), and skipped-by-precheck (–) runs. Press enter on any row to open its full-width report, or esc / h to return to the list."
+  caption="The history view for Nightly backup showing completed (✓), failed (✗), timed out (⏱), and skipped-by-precheck (–) runs. Press enter on any row to open its full-width report, or esc / h to return to the view that opened the history (list, agenda, or graph)."
 />
 
 Pressing `enter` (`entrée`) from the list view (for the latest run), the history view or the agenda and graph views (for the latest real run of the selected day) opens the full-width scrollable `Rapport — <name> · <id> · …` screen (`esc` returns to the screen you came from). When the run wrote no report, that screen — and the report block of the detail pane — explains why: the status and its recorded `error` (for example `✗ échec : code de sortie 1` or `⏱ délai dépassé : plafond de 5 min atteint`), then the last ten lines of the run's `journal.log` under `journal :` when it has any, so an agent failure such as `terminated: read ECONNRESET` is read without opening the state directory.
@@ -90,7 +90,7 @@ exécution en cours… — attendez la fin (ctrl-c pour abandonner)
 
 Press `a` (`agenda`) on the list view to open the weekly agenda: one ISO week, one row per automation, one column per day. Everything it shows is derived at render time from the registry, the schedules and the recorded runs (`internal/tui/activity.go`); the view writes nothing and invents no slot for a disabled automation, whose row is dimmed (`241`) yet still shows the runs it recorded in the range.
 
-The header reads `Agenda — semaine <ISO week> · <weekday date> · <timezone>` — the week, the selected day and the viewer's timezone (`m.loc`, the machine's local zone by default; the captures pin `Europe/Paris`). The columns are the seven days (`lun. 07` … `dim. 13`) with today's in the accent colour (`212`), and each row is labelled with the automation's compact schedule and slug (`23:00 backup`, `09:00 (j) status`).
+The header reads `Agenda — semaine <ISO week> · <weekday date> · <timezone>` — the week, the selected day and the viewer's timezone (`m.loc`, the machine's local zone by default and named there by its current abbreviation rather than `Local`; the captures pin `Europe/Paris`). The columns are the seven days (`lun. 07` … `dim. 13`) with today's in the accent colour (`212`), and each row is labelled with the automation's compact schedule and slug (`23:00 backup`, `09:00 (j) status`).
 
 <TuiFrame
   capture="agenda"
@@ -110,7 +110,7 @@ The agenda shows at most four marks per cell and counts the rest with `+N`. A sc
 
 The summary line under the grid counts the week's due slots — pending slots excluded, as are unmatched runs and cap markers — then each non-zero category in French: `8 slots dus · 2 réussis · 2 échecs · 4 manqués` for the capture above. `échecs` groups failed, timed out and interrupted runs, `manqués` recorded and computed misses, `ignorés` runs skipped by their precheck, and `en cours` runs still running.
 
-`↑` / `↓` move through the automations (wrapping around) and `←` / `→` move the day cursor inside the week, clamped at Monday and Sunday; `pgup` / `pgdown` shift the displayed week by seven days and `t` (`aujourd'hui`) comes back to the week containing today with today's column selected. `enter` opens the report of the latest real run of the selected automation on the selected day (`esc` returns to the agenda); a day without a run sets the status line to `aucune exécution ce jour` *(no run that day)*. `h`, `r`, `e`, `m` and `d` act on the selected automation exactly as in the list view, and the report, history, form and delete confirmation each return to the agenda on `esc` or once answered. `esc` — or `a` again — returns to the list.
+`↑` / `↓` move through the automations (wrapping around) and `←` / `→` move the day cursor inside the week, clamped at Monday and Sunday; `pgup` / `pgdown` shift the displayed week by seven days and `t` (`aujourd'hui`) comes back to the week containing today with today's column selected. `enter` opens the report of the latest real run of the selected automation on the selected day (`esc` returns to the agenda); a day without a run sets the status line to `aucune exécution ce jour` *(no run that day)*. `h`, `r`, `e`, `m` and `d` act on the selected automation exactly as in the list view, and the report, history, form and delete confirmation each return to the agenda on `esc` or once answered. `esc` — or `a` again — returns to the list, and `g` switches to the graph.
 
 ## Graph view
 
@@ -128,7 +128,7 @@ Under the grid, the success-rate line reads `réussite 14 j : <sparkline> <pct> 
 
 The detail panel below the success-rate line lists the selected cell's entries, one line each: `HH:MM <glyph> <label>`, where the label is the run's French status, its duration when not zero and the first line of its report when it has one — styled by its verdict sign; a computed miss reads `manquée`, a pending or catch-up slot `en attente`, the cap marker `créneaux omis`. The panel takes at most half the height left under the grid and its last line reads `… N autres` when the day holds more entries than it can list; a cell without entries shows `aucune exécution ce jour`.
 
-Navigation mirrors the agenda: `↑` / `↓` move through the automations (wrapping around), `←` / `→` move the day cursor across the fourteen days, `pgup` / `pgdown` shift the window by fourteen days and `t` returns to the fourteen days ending today. `enter` opens the latest real run of the selected cell's day, or `aucune exécution ce jour` when it has none; `h`, `r`, `e`, `m` and `d` act on the selected automation, and the report, history, form and delete confirmation each return to the graph. `esc` — or `g` again — returns to the list. Like the agenda, the graph is derived and read-only while rendering: no new field, no change to `meta.json` or `state.json`. The rationale and the limits are in [Derived agenda and graph views](/automations/decisions/activity-views/).
+Navigation mirrors the agenda: `↑` / `↓` move through the automations (wrapping around), `←` / `→` move the day cursor across the fourteen days, `pgup` / `pgdown` shift the window by fourteen days and `t` returns to the fourteen days ending today. `enter` opens the latest real run of the selected cell's day, or `aucune exécution ce jour` when it has none; `h`, `r`, `e`, `m` and `d` act on the selected automation, and the report, history, form and delete confirmation each return to the graph. `esc` — or `g` again — returns to the list, and `a` switches to the agenda. Like the agenda, the graph is derived and read-only while rendering: no new field, no change to `meta.json` or `state.json`. The rationale and the limits are in [Derived agenda and graph views](/automations/decisions/activity-views/).
 
 ---
 

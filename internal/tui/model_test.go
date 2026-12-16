@@ -29,27 +29,28 @@ func press(r rune) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []r
 
 // fakeActions records what the model asks; tests pre-load what it returns.
 type fakeActions struct {
-	itemsCalls    int // how many times Items was read: one per reload
-	ran           []string
-	runHook       func(ctx context.Context, slug string) (state.RunMeta, error) // replaces RunNow when set
-	runErr        error
-	toggled       map[string]bool
-	setEnabledErr error
-	reports       map[string]string
-	reportErr     error // what Report returns instead, to stand for an unreadable report
-	journals      map[string]string
-	journalErr    error // what Journal returns instead, to stand for an unreadable journal
-	runs          map[string][]state.RunMeta
-	warning       string
-	items         []registry.Automation
-	next          map[string]time.Time
-	tick          state.TickState
-	tickErr       error
-	saved         []registry.Automation
-	saveErr       error
-	deleted       []string
-	deleteErr     error
-	deletedState  []string
+	itemsCalls     int // how many times Items was read: one per reload
+	ran            []string
+	runHook        func(ctx context.Context, slug string) (state.RunMeta, error) // replaces RunNow when set
+	runErr         error
+	toggled        map[string]bool
+	setEnabledErr  error
+	reports        map[string]string
+	reportErr      error // what Report returns instead, to stand for an unreadable report
+	journals       map[string]string
+	journalErr     error // what Journal returns instead, to stand for an unreadable journal
+	runs           map[string][]state.RunMeta
+	runsBetweenErr error // what RunsBetween returns instead, to stand for an unreadable range
+	warning        string
+	items          []registry.Automation
+	next           map[string]time.Time
+	tick           state.TickState
+	tickErr        error
+	saved          []registry.Automation
+	saveErr        error
+	deleted        []string
+	deleteErr      error
+	deletedState   []string
 }
 
 // items is what a reload reads back; nil means twoAutomations(), so that a
@@ -95,6 +96,9 @@ func (f *fakeActions) Runs(slug string) ([]state.RunMeta, error) { return f.runs
 // RunsBetween filters runs, kept newest first as Runs stores them, on
 // StartedAt in [from, to] (inclusive).
 func (f *fakeActions) RunsBetween(slug string, from, to time.Time) ([]state.RunMeta, error) {
+	if f.runsBetweenErr != nil {
+		return nil, f.runsBetweenErr
+	}
 	var got []state.RunMeta
 	for _, r := range f.runs[slug] {
 		if !r.StartedAt.Before(from) && !r.StartedAt.After(to) {

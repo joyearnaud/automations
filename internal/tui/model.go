@@ -89,12 +89,13 @@ type model struct {
 	clockInstalled bool
 	ctx            context.Context // of a RunNow and of the listing of the models; Run cancels it when the program ends
 
-	items    []registry.Automation
-	latest   map[string]state.RunMeta // by slug; absent when the slug never ran
-	verdicts map[string]string        // by slug; the verdict of the latest run's report, for the colour of its row; "" without a readable one
-	next     map[string]time.Time     // by slug; zero without a state file
-	tick     TickInfo
-	warnings []error // state files the last reload could not read
+	items         []registry.Automation
+	latest        map[string]state.RunMeta // by slug; absent when the slug never ran
+	verdicts      map[string]string        // by slug; the verdict of the latest run's report, for the colour of its row; "" without a readable one
+	next          map[string]time.Time     // by slug; zero without a state file
+	tick          TickInfo
+	warnings      []error // state files the last reload could not read
+	rangeWarnings []error // range reads that failed, replaced at each range read
 
 	cursor int // the selected row of items
 	mode   viewMode
@@ -209,7 +210,9 @@ func (m *model) reload() {
 		}
 	}
 	if m.mode == modeAgenda || m.mode == modeGraph {
-		warnings = append(warnings, m.loadRange()...)
+		m.rangeWarnings = m.loadRange()
+	} else {
+		m.rangeWarnings = nil
 	}
 	ts, err := m.act.TickState()
 	m.tick = TickInfo{LastTickAt: ts.LastTickAt, Err: err}
@@ -448,7 +451,8 @@ func (m *model) openGraph() (tea.Model, tea.Cmd) {
 // activityKey handles the keys of the agenda and the graph, which share the
 // rows, the day cursor and the actions: the arrows pick the cell, pgup and
 // pgdown shift the displayed range, t comes back to now, and r, e, m, d, h
-// and enter act on the selected automation.
+// and enter act on the selected automation. esc or the view's own key
+// returns to the list; the other activity view's key opens it.
 func (m *model) activityKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case bkey.Matches(msg, keys.Quit):
@@ -457,6 +461,11 @@ func (m *model) activityKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		bkey.Matches(msg, keys.Agenda) && m.mode == modeAgenda,
 		bkey.Matches(msg, keys.Graph) && m.mode == modeGraph:
 		m.mode = modeList
+		m.loadDetail()
+	case bkey.Matches(msg, keys.Agenda):
+		return m.openAgenda()
+	case bkey.Matches(msg, keys.Graph):
+		return m.openGraph()
 	case bkey.Matches(msg, keys.Up):
 		m.move(-1)
 	case bkey.Matches(msg, keys.Down):
@@ -698,13 +707,16 @@ func (m *model) scrollDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// move moves the selection by d rows, wrapping around; the detail follows.
+// move moves the selection by d rows, wrapping around; the detail follows
+// in the list, the only view that shows it.
 func (m *model) move(d int) {
 	if len(m.items) == 0 {
 		return
 	}
 	m.cursor = ((m.cursor+d)%len(m.items) + len(m.items)) % len(m.items)
-	m.loadDetail()
+	if m.mode == modeList {
+		m.loadDetail()
+	}
 }
 
 // runNow dispatches the manual run of the selected automation as a command,
