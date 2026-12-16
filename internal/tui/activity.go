@@ -365,32 +365,32 @@ const graphDays = 14
 // rest of the day's entries are said by "+N".
 const agendaCellGlyphs = 4
 
-// agendaRowLabel is the label of an automation's row: its schedule and its
-// slug, the same in both activity views.
+// agendaRowLabel is the label of an automation's row in the agenda: its
+// schedule and its slug.
 func agendaRowLabel(a registry.Automation) string {
 	return scheduleColumn(a) + " " + a.Slug
 }
 
-// agendaLabelWidth is the width of the label column: the cursor's two
-// columns, the longest label and the gap before the day cells.
-func agendaLabelWidth(items []registry.Automation) int {
-	w := 0
-	for _, a := range items {
-		w = max(w, lipgloss.Width(agendaRowLabel(a)))
-	}
-	return w + 3
-}
+// graphRowLabel is the label of an automation's row in the graph: its slug
+// alone, the fourteen columns leaving little room for the schedule.
+func graphRowLabel(a registry.Automation) string { return a.Slug }
 
-// agendaLayout is the agenda's column layout: the label column's width and
-// the equal width of each day column, fitting width columns with the label
-// clipped first when the terminal is too narrow for seven columns of three.
-func agendaLayout(items []registry.Automation, width int) (label, day int) {
-	label = agendaLabelWidth(items)
-	day = max((width-label)/agendaWeekDays, 3)
-	if agendaWeekDays*day > width {
-		day = max(width/agendaWeekDays, 1)
+// activityLayout is the column layout the two activity views share: labelOf
+// gives an automation's row label, the label column leaves room for the
+// cursor's two columns, the longest label and the gap before the day cells,
+// and the days day columns share the width left in equal parts, the label
+// clipped first when the terminal is too narrow for days columns of three.
+func activityLayout(items []registry.Automation, width, days int, labelOf func(registry.Automation) string) (label, day int) {
+	longest := 0
+	for _, a := range items {
+		longest = max(longest, lipgloss.Width(labelOf(a)))
 	}
-	return max(min(label, width-agendaWeekDays*day), 0), day
+	label = longest + 3
+	day = max((width-label)/days, 3)
+	if days*day > width {
+		day = max(width/days, 1)
+	}
+	return max(min(label, width-days*day), 0), day
 }
 
 // agendaHead is the agenda's title: the ISO week shown, the selected day and
@@ -488,7 +488,7 @@ func viewAgenda(m *model) string {
 		b.WriteString(alertStyle.Render(truncate(banner, m.width)) + "\n")
 	}
 	from, _ := m.rangeSpan()
-	label, dayW := agendaLayout(m.items, m.width)
+	label, dayW := activityLayout(m.items, m.width, agendaWeekDays, agendaRowLabel)
 	b.WriteString(titleStyle.Render(rule(m.agendaHead(m.selectedDay()), max(m.width-2, 20))) + "\n")
 	b.WriteString(m.agendaDaysHeader(from, label, dayW) + "\n")
 
@@ -523,6 +523,261 @@ func viewAgenda(m *model) string {
 		b.WriteString(m.agendaRow(i, m.items[i], timelines[i], label, dayW, from) + "\n")
 	}
 	b.WriteString(truncate(counts.String(), m.width) + "\n")
+	b.WriteString(footer)
+	return b.String()
+}
+
+// selectedCellEntries is the selected automation's timeline on the selected
+// day of the displayed range: what the graph's detail panel lists.
+func (m *model) selectedCellEntries() []activityEntry {
+	a := m.selected()
+	if a.Slug == "" {
+		return nil
+	}
+	return m.activityOf(a)[m.selectedDay()]
+}
+
+// successRates tallies the due slots of slug over the graph's window: ratios
+// holds one completion ratio per day that had a due slot, oldest first — a
+// day without one is left out — days counts those days, and pct is the
+// rounded percentage of completed slots over all the window's due slots. A
+// slot still to come is not due; a slot past due and unfilled counts as due
+// and not completed. A slug the items do not hold, or that enumerates no
+// slot, has none.
+func (m *model) successRates(slug string) (ratios []float64, pct int, days int) {
+	a, found := registry.Automation{}, false
+	for _, item := range m.items {
+		if item.Slug == slug {
+			a, found = item, true
+			break
+		}
+	}
+	if !found {
+		return nil, 0, 0
+	}
+	end := dayKey(m.graphEnd, m.loc)
+	from, to := end.AddDate(0, 0, -(graphDays-1)), end.AddDate(0, 0, 1)
+	now := m.now()
+	timeline := activityDays(a, m.rangeRuns[slug], from, to, m.loc, now)
+	due, completed := 0, 0
+	for day := from; day.Before(to); day = day.AddDate(0, 0, 1) {
+		dayDue, dayDone := 0, 0
+		for _, e := range timeline[day] {
+			if !e.slot || e.at.After(now) {
+				continue
+			}
+			dayDue++
+			if e.kind == entryRun && e.run.Status == state.StatusCompleted {
+				dayDone++
+			}
+		}
+		if dayDue == 0 {
+			continue
+		}
+		ratios = append(ratios, float64(dayDone)/float64(dayDue))
+		days++
+		due += dayDue
+		completed += dayDone
+	}
+	if due > 0 {
+		pct = int(math.Round(100 * float64(completed) / float64(due)))
+	}
+	return ratios, pct, days
+}
+
+// graphSparkline is the success-rate line under the grid, for the selected
+// automation over the window: the sparkline, the rounded percentage of
+// completed slots and the number of days counted; "—" when no day had a due
+// slot.
+func (m *model) graphSparkline(slug string) string {
+	ratios, pct, days := m.successRates(slug)
+	if days == 0 {
+		return "réussite 14 j : —"
+	}
+	return fmt.Sprintf("réussite 14 j : %s %d %% · %d j", sparkline(ratios), pct, days)
+}
+
+// cellEntryLine is one line of the graph's detail panel: the entry's time in
+// loc, its glyph in the colour it takes (entryGlyphStyle), then what it
+// stands for — the French status of a run with its duration and the first
+// line of its report when it has a signed verdict, manquée for a computed
+// miss, en attente for a slot still pending or catching up, and the omitted
+// slots of a capped day.
+func cellEntryLine(e activityEntry, verdicts map[string]string, loc *time.Location) string {
+	head := e.at.In(loc).Format("15:04") + " " + entryGlyphStyle(e, verdicts).Render(entryGlyph(e)) + " "
+	switch e.kind {
+	case entryRun:
+		label := statusLabel(e.run.Status)
+		if d := runDelay(e.run); d != "—" {
+			label += " · " + d
+		}
+		if v := verdicts[e.run.ID]; v != "" {
+			label += " · " + verdictStyle(v).Render(renderMarkdown(v, 0))
+		}
+		return head + label
+	case entryMissed:
+		return head + statusLabel(state.StatusMissed)
+	case entryPending, entryCatchUp:
+		return head + "en attente"
+	case entryCap:
+		return head + "créneaux omis"
+	}
+	return head
+}
+
+// graphDetail is the detail panel of the selected cell: the day's entries,
+// one line each, at most budget lines — the last one counting the entries
+// left out — or the line that says the day has none.
+func (m *model) graphDetail(entries []activityEntry, verdicts map[string]string, budget int) []string {
+	if budget <= 0 {
+		return nil
+	}
+	if len(entries) == 0 {
+		return []string{subtleStyle.Render(truncate("aucune exécution ce jour", m.width))}
+	}
+	shown := min(len(entries), budget)
+	if len(entries) > shown {
+		// The panel's last line says how many entries it left out.
+		shown--
+	}
+	lines := make([]string, 0, shown+1)
+	for _, e := range entries[:shown] {
+		lines = append(lines, truncate(cellEntryLine(e, verdicts, m.loc), m.width))
+	}
+	if rest := len(entries) - shown; rest > 0 {
+		lines = append(lines, subtleStyle.Render(truncate(fmt.Sprintf("… %d autres", rest), m.width)))
+	}
+	return lines
+}
+
+// graphCell is one cell of the graph: the glyph of the day's last entry in
+// the colour it takes (entryGlyphStyle) with "+N" for the other entries,
+// compact, and blank for a day without entries. The selected cell's glyph
+// and count are reversed — its blank, for an empty day — so the cell the
+// cursor points at stands out while the glyph keeps its colour.
+func graphCell(entries []activityEntry, verdicts map[string]string, width int, selected bool) string {
+	var b strings.Builder
+	if len(entries) == 0 {
+		if selected {
+			b.WriteString(lipgloss.NewStyle().Reverse(true).Render(" "))
+		}
+		return cell(b.String(), width)
+	}
+	last := entries[len(entries)-1]
+	style := entryGlyphStyle(last, verdicts)
+	if selected {
+		style = style.Reverse(true)
+	}
+	b.WriteString(style.Render(entryGlyph(last)))
+	if rest := len(entries) - 1; rest > 0 {
+		more := subtleStyle
+		if selected {
+			more = more.Reverse(true)
+		}
+		b.WriteString(more.Render(fmt.Sprintf("+%d", rest)))
+	}
+	return cell(b.String(), width)
+}
+
+// graphDaysHeader is the header line of the graph's columns: the day number
+// of each of the fourteen days, today's in the accent colour.
+func (m *model) graphDaysHeader(from time.Time, label, dayW int) string {
+	var b strings.Builder
+	b.WriteString(strings.Repeat(" ", label))
+	now := m.now().In(m.loc)
+	for d := 0; d < graphDays; d++ {
+		day := from.AddDate(0, 0, d)
+		text := cell(day.Format("02"), dayW)
+		if sameDay(day, now) {
+			b.WriteString(selectedStyle.Render(text))
+		} else {
+			b.WriteString(subtleStyle.Render(text))
+		}
+	}
+	return truncate(b.String(), m.width)
+}
+
+// graphRow is one automation's line of the graph: the cursor's mark and the
+// slug — dimmed for a disabled automation — then its fourteen day cells.
+func (m *model) graphRow(i int, a registry.Automation, timeline map[time.Time][]activityEntry, label, dayW int, from time.Time) string {
+	plain := unstyled
+	if !a.Enabled {
+		plain = dim
+	} else if i == m.cursor {
+		plain = highlight
+	}
+	marker := plain(" ")
+	if i == m.cursor {
+		marker = highlight("▌")
+	}
+	text := truncate(marker+plain(" "+graphRowLabel(a)), label)
+	text += strings.Repeat(" ", max(label-lipgloss.Width(text), 0))
+	var b strings.Builder
+	b.WriteString(text)
+	verdicts := m.verdictsFor(a.Slug)
+	for d := 0; d < graphDays; d++ {
+		day := from.AddDate(0, 0, d)
+		b.WriteString(graphCell(timeline[day], verdicts, dayW, i == m.cursor && d == m.dayCursor))
+	}
+	return truncate(b.String(), m.width)
+}
+
+// viewGraph is the graph: the fourteen days ending graphEnd, one row per
+// automation, one column per day with today's day number in the accent
+// colour, each cell the glyph of the day's last entry plus "+N" for the
+// others; the cursor's row marked and its cell reversed. Under the grid, the
+// selected automation's success rate over the window and the detail panel of
+// the selected cell; the warnings on top, the status and keys under. The
+// grid takes the height left once the header, the sparkline, the detail
+// panel and the footer are laid out: more automations than rows show fewer
+// of them, the cursor's row kept.
+func viewGraph(m *model) string {
+	var b strings.Builder
+	warnings, banner := m.warningLines(), m.clockBanner()
+	for _, line := range warnings {
+		b.WriteString(warningStyle.Render(truncate(line, m.width)) + "\n")
+	}
+	if banner != "" {
+		b.WriteString(alertStyle.Render(truncate(banner, m.width)) + "\n")
+	}
+	from, to := m.rangeSpan()
+	b.WriteString(titleStyle.Render(rule(fmt.Sprintf("Graphe — %s → %s", from.Format("02/01"), to.AddDate(0, 0, -1).Format("02/01")), max(m.width-2, 20))) + "\n")
+	label, dayW := activityLayout(m.items, m.width, graphDays, graphRowLabel)
+	b.WriteString(m.graphDaysHeader(from, label, dayW) + "\n")
+
+	// The timelines and the selected cell's entries come before the rows:
+	// what the height leaves out of the grid still shows in the detail panel.
+	timelines := make([]map[time.Time][]activityEntry, len(m.items))
+	for i, a := range m.items {
+		timelines[i] = m.activityOf(a)
+	}
+	footer := m.footer()
+	top := len(warnings)
+	if banner != "" {
+		top++
+	}
+	// The lines left to the rows and the detail panel: the title, the day
+	// header and the sparkline take three of them. The detail panel keeps
+	// at most half of what is left and never takes the last line a row
+	// needs, so a day of capped slots cannot hide the grid.
+	left := max(m.height-top-3-renderedLines(footer), 0)
+	detail := m.graphDetail(m.selectedCellEntries(), m.verdictsFor(m.selected().Slug), min(max(left-1, 1), max(left/2, 1), left))
+	rows := max(left-len(detail), 0)
+	if len(m.items) == 0 && rows > 0 {
+		b.WriteString(subtleStyle.Render(truncate("  aucune automatisation", m.width)) + "\n")
+		rows--
+	}
+	first := 0
+	if rows > 0 && m.cursor >= rows {
+		first = m.cursor - rows + 1
+	}
+	for i := first; i < len(m.items) && i < first+rows; i++ {
+		b.WriteString(m.graphRow(i, m.items[i], timelines[i], label, dayW, from) + "\n")
+	}
+	b.WriteString(truncate(m.graphSparkline(m.selected().Slug), m.width) + "\n")
+	for _, line := range detail {
+		b.WriteString(line + "\n")
+	}
 	b.WriteString(footer)
 	return b.String()
 }

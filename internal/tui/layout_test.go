@@ -188,6 +188,26 @@ func TestViewAgenda_fitsTheTerminal(t *testing.T) {
 	}
 }
 
+// The graph stays inside the terminal at each size the captures use: no
+// line is wider than it and nothing is drawn under its last line.
+func TestViewGraph_fitsTheTerminal(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {100, 30}, {120, 40}} {
+		m := newAgendaTestModel(t)
+		m.Update(press('g'))
+		m.width, m.height = size[0], size[1]
+		m.resize()
+		v := viewGraph(m)
+		if n := RenderedLines(v); n > size[1] {
+			t.Errorf("%dx%d: %d lines rendered", size[0], size[1], n)
+		}
+		for i, line := range strings.Split(v, "\n") {
+			if w := lipgloss.Width(line); w > size[0] {
+				t.Errorf("%dx%d: line %d is %d columns wide: %q", size[0], size[1], i, w, Strip(line))
+			}
+		}
+	}
+}
+
 // Under 100 columns the panes are stacked: the list on top, then the detail,
 // whose title stays on screen; the report shows as text.
 func TestModel_stackedLayoutKeepsTheDetailTitle(t *testing.T) {

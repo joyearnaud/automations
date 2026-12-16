@@ -437,7 +437,7 @@ func (m *model) openAgenda() (tea.Model, tea.Cmd) {
 
 // openGraph shows the fourteen days ending today with today's column
 // selected and reads the runs of that range; a failed read becomes a
-// warning line. Its rendering comes with the graph view.
+// warning line.
 func (m *model) openGraph() (tea.Model, tea.Cmd) {
 	m.mode = modeGraph
 	m.resetGraph()
@@ -884,6 +884,8 @@ func (m *model) View() string {
 		return viewConfirm(m)
 	case modeAgenda:
 		return viewAgenda(m)
+	case modeGraph:
+		return viewGraph(m)
 	}
 	return viewList(m)
 }

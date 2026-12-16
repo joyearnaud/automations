@@ -6,6 +6,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/state"
@@ -298,5 +300,225 @@ func TestAgenda_verdictsFor(t *testing.T) {
 	m.openAgenda()
 	if got := m.verdictsFor("status")["20261210T090000"]; !strings.HasPrefix(got, "🟢") {
 		t.Errorf("verdictsFor(status) = %q, want the 🟢 verdict of the run", got)
+	}
+}
+
+// activityFixtureModel builds a model over one automation and its runs, its
+// clock pinned at now in Paris on a 120x40 terminal: the focused fixtures
+// below need a day the shared demonstration model does not have — a computed
+// miss, a day of five entries — and the colour test forces its profile on it.
+func activityFixtureModel(t *testing.T, a registry.Automation, runs []state.RunMeta, reports map[string]string, now time.Time) *model {
+	t.Helper()
+	items := []registry.Automation{a}
+	m := newModelWith(items, state.RunMeta{}, TickInfo{}, false)
+	m.act = &fakeActions{items: items, runs: map[string][]state.RunMeta{a.Slug: runs}, reports: reports}
+	m.loc = paris
+	m.now = func() time.Time { return now }
+	m.width, m.height = 120, 40
+	m.resize()
+	m.reload()
+	return m
+}
+
+// wikiAutomation is the single row of the focused fixtures: one daily slot
+// at 09:00 in Paris with the twelve-hour grace of the examples.
+func wikiAutomation() registry.Automation {
+	return registry.Automation{Slug: "wiki", Name: "Wiki sync", Enabled: true, Agent: registry.AgentCommand, Schedule: "daily 09:00", Timezone: "Europe/Paris", GraceMinutes: 720}
+}
+
+// The graph shows the fourteen days ending today: the day numbers on top,
+// one row per automation labelled by its slug, the selected automation's
+// success rate under the grid and the selected cell's entries under it.
+func TestGraphView_gridSparklineAndDetail(t *testing.T) {
+	m := newAgendaTestModel(t)
+	m.Update(press('g'))
+	if m.mode != modeGraph {
+		t.Fatalf("mode = %v", m.mode)
+	}
+	s := Strip(viewGraph(m))
+	for _, want := range []string{
+		"Graphe — 27/11 → 10/12",
+		"backup", "inventory", "status",
+		// backup, daily 23:00: thirteen due days, two completed runs and one
+		// failure out of the last three.
+		"réussite 14 j : ▁▁▁▁▁▁▁▁▁▁█▁█ 15 % · 13 j",
+		// today's selected cell is backup's 23:00 slot, still to come.
+		"23:00 · en attente",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("graph lacks %q:\n%s", want, s)
+		}
+	}
+	lines := strings.Split(s, "\n")
+	if !strings.Contains(lines[0], "Graphe — 27/11 → 10/12") || !strings.Contains(lines[1], "27") || !strings.Contains(lines[1], "10") {
+		t.Errorf("the title or the day numbers are misplaced:\n%s", s)
+	}
+	// inventory runs on Mondays only: today's cell holds nothing.
+	m.Update(key(tea.KeyDown))
+	if s := Strip(viewGraph(m)); !strings.Contains(s, "aucune exécution ce jour") {
+		t.Errorf("empty cell detail missing:\n%s", s)
+	}
+	// status ran at 09:00 today with a 🟢 report: the detail names the run,
+	// its duration and its verdict.
+	m.Update(key(tea.KeyDown))
+	s = Strip(viewGraph(m))
+	for _, want := range []string{"09:00 ✓ réussie", "1 s", "🟢 Machine up 9 days"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("status cell detail lacks %q:\n%s", want, s)
+		}
+	}
+}
+
+// The graph's keys: pgup and pgdown shift the window by fourteen days, t
+// comes back to the window ending today, the arrows move the day cursor,
+// and enter opens the report of the selected cell's latest real run or
+// explains there is none.
+func TestGraphKeys_windowShiftAndWindowBounds(t *testing.T) {
+	m := newAgendaTestModel(t)
+	m.Update(press('g'))
+	m.Update(key(tea.KeyPgDown))
+	if !m.graphEnd.Equal(time.Date(2026, 12, 24, 0, 0, 0, 0, paris)) {
+		t.Errorf("graphEnd = %v", m.graphEnd)
+	}
+	// A window past today has no due slot: the success line says so.
+	if s := Strip(viewGraph(m)); !strings.Contains(s, "réussite 14 j : —") {
+		t.Errorf("a future window shows a sparkline:\n%s", s)
+	}
+	m.Update(press('t'))
+	if !m.graphEnd.Equal(time.Date(2026, 12, 10, 0, 0, 0, 0, paris)) || m.dayCursor != 13 {
+		t.Errorf("today reset: end %v cursor %d", m.graphEnd, m.dayCursor)
+	}
+	m.Update(key(tea.KeyLeft))
+	if m.dayCursor != 12 {
+		t.Errorf("left: cursor %d", m.dayCursor)
+	}
+	m.Update(press('t'))
+	// Today (10 Dec) holds no real run for backup, only its 23:00 slot still
+	// to come: enter explains and stays on the graph.
+	m.Update(key(tea.KeyEnter))
+	if m.mode != modeGraph || !strings.Contains(m.status, "aucune exécution ce jour") {
+		t.Errorf("enter without a run: mode %v, status %q", m.mode, m.status)
+	}
+	// status ran at 09:00 today: enter opens its report and esc returns to
+	// the graph on the same window and cursors.
+	m.Update(key(tea.KeyDown))
+	m.Update(key(tea.KeyDown))
+	m.Update(key(tea.KeyEnter))
+	if m.mode != modeReport {
+		t.Fatalf("mode after enter on a run cell = %v", m.mode)
+	}
+	m.Update(key(tea.KeyEsc))
+	if m.mode != modeGraph || !m.graphEnd.Equal(time.Date(2026, 12, 10, 0, 0, 0, 0, paris)) || m.dayCursor != 13 || m.cursor != 2 {
+		t.Errorf("graph return: mode %v end %v day cursor %d row cursor %d", m.mode, m.graphEnd, m.dayCursor, m.cursor)
+	}
+}
+
+// successRates counts the graph window's due slots day by day: a day without
+// a due slot is left out of the ratios, and the percentage is over all the
+// window's due slots.
+func TestGraph_successRates(t *testing.T) {
+	m := newAgendaTestModel(t)
+	m.openGraph()
+	ratios, pct, days := m.successRates("status")
+	if days != 10 || pct != 40 || len(ratios) != 10 {
+		t.Errorf("status: days %d pct %d ratios %v; want 10 days, 40 %%, ten ratios", days, pct, ratios)
+	}
+	if got := sparkline(ratios); got != "▁▁▁▁▁▁████" {
+		t.Errorf("status sparkline = %q, want six missed days then four successful ones", got)
+	}
+	if ratios, pct, days = m.successRates("backup"); days != 13 || pct != 15 || len(ratios) != 13 {
+		t.Errorf("backup: days %d pct %d ratios %d; want 13 days, 15 %%", days, pct, len(ratios))
+	}
+	// An automation whose schedule enumerates no slot — a disabled one — has
+	// no ratio, and the line says so.
+	a := wikiAutomation()
+	a.Enabled = false
+	off := activityFixtureModel(t, a, nil, nil, time.Date(2026, 12, 10, 10, 7, 0, 0, paris))
+	off.openGraph()
+	if ratios, pct, days = off.successRates("wiki"); days != 0 || pct != 0 || len(ratios) != 0 {
+		t.Errorf("disabled: days %d pct %d ratios %v; want none", days, pct, ratios)
+	}
+	if s := Strip(viewGraph(off)); !strings.Contains(s, "réussite 14 j : —") {
+		t.Errorf("no due slot does not show the empty sparkline:\n%s", s)
+	}
+}
+
+// A slot past its grace window with no run is a computed miss: it renders
+// ⊘, counts as manqué in the agenda's summary and reads manquée in the
+// graph's detail panel.
+func TestActivity_computedMissedSlotRendersAndCounts(t *testing.T) {
+	a := wikiAutomation()
+	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris) // Thursday
+	run := demoRun(a, time.Date(2026, 12, 9, 9, 0, 0, 0, paris), 1, state.StatusCompleted, 0, "")
+	m := activityFixtureModel(t, a, []state.RunMeta{run}, map[string]string{a.Slug + "/" + run.ID: "🟢 done\n"}, now)
+	m.openAgenda()
+	s := Strip(viewAgenda(m))
+	if !strings.Contains(s, "⊘") {
+		t.Errorf("the agenda lacks the computed miss glyph:\n%s", s)
+	}
+	if !strings.Contains(s, "4 slots dus · 1 réussi · 2 manqués") {
+		t.Errorf("the agenda summary does not count the computed misses:\n%s", s)
+	}
+	// Monday 7 and Tuesday 8 December passed their grace with no run;
+	// Tuesday 8 is the eleventh day of the graph's window.
+	m.Update(key(tea.KeyEsc)) // back to the list
+	m.Update(press('g'))
+	m.Update(key(tea.KeyLeft))
+	m.Update(key(tea.KeyLeft))
+	s = Strip(viewGraph(m))
+	if !strings.Contains(s, "⊘") || !strings.Contains(s, "09:00 ⊘ manquée") {
+		t.Errorf("the graph does not show the computed miss in its cell and detail:\n%s", s)
+	}
+}
+
+// A completed run takes the colour of its report's sign: a report opening
+// with 🟡 gives its ✓ the yellow of the verdict, in the agenda's cell and in
+// the graph's.
+func TestActivity_verdictColorInCells(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(prev)
+	lipgloss.SetColorProfile(termenv.ANSI256)
+
+	a := wikiAutomation()
+	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)
+	run := demoRun(a, time.Date(2026, 12, 9, 9, 0, 0, 0, paris), 1, state.StatusCompleted, 0, "")
+	m := activityFixtureModel(t, a, []state.RunMeta{run}, map[string]string{a.Slug + "/" + run.ID: "🟡 Disk 81 % used\n"}, now)
+	m.openAgenda()
+	if got := viewAgenda(m); !strings.Contains(got, "\x1b[93m✓\x1b[0m") {
+		t.Errorf("the agenda cell lacks the yellow ✓ of the verdict: %q", got)
+	}
+	m.Update(key(tea.KeyEsc)) // back to the list
+	m.Update(press('g'))
+	if got := viewGraph(m); !strings.Contains(got, "\x1b[93m✓\x1b[0m") {
+		t.Errorf("the graph cell lacks the yellow ✓ of the verdict: %q", got)
+	}
+}
+
+// A day's extra entries are capped: the agenda shows four glyphs then "+N",
+// the graph the last entry's glyph then "+N", and the detail panel lists
+// every entry of the day.
+func TestActivity_cellsCapExtraEntries(t *testing.T) {
+	a := wikiAutomation()
+	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)
+	var runs []state.RunMeta
+	for _, minute := range []int{0, 5, 10, 15, 20} {
+		runs = append(runs, demoRun(a, time.Date(2026, 12, 7, 9, minute, 0, 0, paris), 1, state.StatusCompleted, 0, ""))
+	}
+	m := activityFixtureModel(t, a, runs, nil, now)
+	m.openAgenda()
+	if s := Strip(viewAgenda(m)); !strings.Contains(s, "✓✓✓✓+1") {
+		t.Errorf("the agenda cell does not cap at four glyphs:\n%s", s)
+	}
+	m.Update(key(tea.KeyEsc)) // back to the list
+	m.Update(press('g'))
+	for i := 0; i < 3; i++ { // Monday 7 December is the tenth day of the window
+		m.Update(key(tea.KeyLeft))
+	}
+	s := Strip(viewGraph(m))
+	if !strings.Contains(s, "✓+4") {
+		t.Errorf("the graph cell lacks ✓+4:\n%s", s)
+	}
+	if got := strings.Count(s, "✓ réussie"); got != 5 {
+		t.Errorf("the detail lists %d runs, want the five of the day:\n%s", got, s)
 	}
 }
