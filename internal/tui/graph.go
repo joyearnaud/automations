@@ -275,20 +275,30 @@ func (s durationStats) String() string {
 }
 
 // chartGeometry is the horizontal layout of one chart box: the y-axis label
-// column, and per day the bar columns and the gap after them.
+// column, the bar columns, and the gap before each day after the first.
 type chartGeometry struct {
-	axis  int
-	pitch int
-	bar   int
-	gap   int
+	axis int
+	bar  int
+	gaps []int // one column count per gap between days, oldest first
 }
 
-// chartGeometry lays one box of width columns out: the percentage axis is
-// five columns ("100%┤") and falls back to "┤" when the box is too narrow
-// for it and all fourteen days; the days share what is left in columns of
-// two-bar space when they fit, then two contiguous columns, then one.
+// gapBefore is the number of columns between day i-1 and day i, 0 when the
+// days are contiguous or i is the first day.
+func (g chartGeometry) gapBefore(i int) int {
+	if i <= 0 || i-1 >= len(g.gaps) {
+		return 0
+	}
+	return g.gaps[i-1]
+}
+
+// chartGeometry lays one box of width columns out: the box keeps a column of
+// right padding, the percentage axis is five columns ("100%┤") and falls back
+// to "┤" when the box is too narrow for it and all fourteen days; the days
+// share what is left in columns of two-bar space when they fit, then two
+// contiguous columns, then one. Two-column bars spend any slack on the gaps
+// between days so the fourteen days fill the plot evenly.
 func newChartGeometry(width int) chartGeometry {
-	content := max(width-3, 0)
+	content := max(width-4, 0)
 	axis := 5
 	if content-axis < graphDays {
 		axis = 1
@@ -296,11 +306,27 @@ func newChartGeometry(width int) chartGeometry {
 	plot := max(content-axis, 0)
 	switch {
 	case plot >= graphDays*3-1:
-		return chartGeometry{axis: axis, pitch: 3, bar: 2, gap: 1}
+		return fillChartGeometry(axis, 2, plot)
 	case plot >= graphDays*2:
-		return chartGeometry{axis: axis, pitch: 2, bar: 2, gap: 0}
+		return chartGeometry{axis: axis, bar: 2}
 	}
-	return chartGeometry{axis: axis, pitch: 1, bar: 1, gap: 0}
+	return chartGeometry{axis: axis, bar: 1}
+}
+
+// fillChartGeometry lays graphDays bars of bar columns across plot columns
+// with gaps of at least one column between days, spreading the remainder
+// columns across the gaps so the total fills plot exactly.
+func fillChartGeometry(axis, bar, plot int) chartGeometry {
+	gaps := make([]int, graphDays-1)
+	free := plot - graphDays*bar
+	base, rem := free/(graphDays-1), free%(graphDays-1)
+	for i := range gaps {
+		gaps[i] = base
+		if extra := ((i+1)*rem)/(graphDays-1) - (i*rem)/(graphDays-1); extra > 0 {
+			gaps[i]++
+		}
+	}
+	return chartGeometry{axis: axis, bar: bar, gaps: gaps}
 }
 
 // axisLabel is the y-axis label of row r of a plot plotH rows high: 100 %
@@ -381,7 +407,7 @@ func barPlot(days [][]chartSegment, plotH int, g chartGeometry, scale float64) [
 		var b strings.Builder
 		for i, segs := range days {
 			if i > 0 {
-				b.WriteString(strings.Repeat(" ", g.gap))
+				b.WriteString(strings.Repeat(" ", g.gapBefore(i)))
 			}
 			b.WriteString(barCell(segs, plotH, r, g.bar, scale))
 		}
@@ -399,8 +425,8 @@ func (g chartGeometry) baseline(labels []string, selected int) string {
 	b.WriteString(strings.Repeat(" ", max(g.axis-1, 0)))
 	b.WriteString(subtleStyle.Render("└"))
 	for i, label := range labels {
-		if i > 0 && g.gap > 0 {
-			b.WriteString(strings.Repeat(" ", g.gap))
+		if gap := g.gapBefore(i); gap > 0 {
+			b.WriteString(strings.Repeat(" ", gap))
 		}
 		text := label
 		if g.bar < 2 {
@@ -445,12 +471,13 @@ func chartBottom(width int) string {
 }
 
 // boxLine is one content line of a chart box of width columns: the border,
-// a space, the content clipped and padded to the inner width, the border.
+// a space, the content clipped and padded to the inner width, another space so
+// the content never touches the right border, and the border.
 func boxLine(content string, width int) string {
 	if width < 4 {
 		return truncate(content, max(width, 0))
 	}
-	return chartBorderStyle.Render("│") + " " + cell(content, width-3) + chartBorderStyle.Render("│")
+	return chartBorderStyle.Render("│") + " " + cell(content, width-4) + " " + chartBorderStyle.Render("│")
 }
 
 // chartBox draws one chart box of width columns: the title in the top
@@ -630,7 +657,15 @@ func viewGraph(m *model) string {
 	successTitle := fmt.Sprintf("réussite / échec · %d j", graphDays)
 	durationTitle := fmt.Sprintf("durée · %d j", graphDays)
 	if side {
-		gap := 1
+		// Both boxes need room for their borders, inner padding and the
+		// full fourteen-day plot; the gap between them is only kept when
+		// that fits, so at 100 columns the two boxes meet and each keeps
+		// its inner padding.
+		const minBoxWidth = 4 + 5 + graphDays*3 - 1
+		gap := 0
+		if m.width >= 2*minBoxWidth+1 {
+			gap = 1
+		}
 		leftW := (m.width - gap) / 2
 		rightW := m.width - gap - leftW
 		left := chartBox(successTitle, successDays, labels, m.dayCursor, plot, leftW, 0)

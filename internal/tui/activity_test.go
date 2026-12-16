@@ -386,7 +386,7 @@ func TestGraphView_chartsListAndDetail(t *testing.T) {
 	for _, want := range []string{
 		"Graphe — 27/11 → 10/12 · Europe/Paris",
 		"réussite / échec · 14 j", "durée · 14 j",
-		"100%┤", "50%┤", "0%┤", "└27 28 29 30 01 02 03 04 05 06 07 08 09 10",
+		"100%┤", "50%┤", "0%┤",
 		// backup, daily 23:00: thirteen due days, two completed runs, one
 		// failure and ten computed misses; the three runs fill the duration
 		// chart.
@@ -404,6 +404,16 @@ func TestGraphView_chartsListAndDetail(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Errorf("graph lacks %q:\n%s", want, s)
 		}
+	}
+	baseline := rawLineContaining(s, "└27")
+	pos := 0
+	for _, day := range []string{"27", "28", "29", "30", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10"} {
+		i := strings.Index(baseline[pos:], day)
+		if i < 0 {
+			t.Errorf("the baseline lacks %q after column %d: %q", day, pos, baseline)
+			break
+		}
+		pos += i + len(day)
 	}
 	lines := strings.Split(s, "\n")
 	if !strings.Contains(lines[0], "Graphe — 27/11 → 10/12 · Europe/Paris") ||

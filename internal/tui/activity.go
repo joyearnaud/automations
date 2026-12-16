@@ -726,15 +726,25 @@ func (m *model) agendaDetail(entries []activityEntry, verdicts map[string]string
 		lines = append(lines, truncate(prefix+cellEntryLineStyled(e, verdicts, m.loc, plain), m.width))
 	}
 	if rest := len(entries) - shown; rest > 0 {
-		lines = append(lines, subtleStyle.Render(truncate(fmt.Sprintf("… %d autres", rest), m.width)))
+		lines = append(lines, subtleStyle.Render(truncate(othersLabel(rest), m.width)))
 	}
 	return lines
+}
+
+// othersLabel counts the entries a detail panel leaves out, singular past
+// one: "… 1 autre", "… N autres".
+func othersLabel(n int) string {
+	if n == 1 {
+		return "… 1 autre"
+	}
+	return fmt.Sprintf("… %d autres", n)
 }
 
 // graphDetail is the detail panel of the selected day: the entries of its
 // timeline, one line each, at most budget lines — the last one counting the
 // entries left out — or the line that says the day has none. With a single
-// line to spare, the first entry is shown rather than only the count.
+// line to spare, the first entry is shown with the count of the others
+// appended.
 func (m *model) graphDetail(entries []activityEntry, verdicts map[string]string, budget int) []string {
 	if budget <= 0 {
 		return nil
@@ -743,7 +753,11 @@ func (m *model) graphDetail(entries []activityEntry, verdicts map[string]string,
 		return []string{subtleStyle.Render(truncate("aucune exécution ce jour", m.width))}
 	}
 	if budget == 1 {
-		return []string{truncate(cellEntryLine(entries[0], verdicts, m.loc), m.width)}
+		line := cellEntryLine(entries[0], verdicts, m.loc)
+		if rest := len(entries) - 1; rest > 0 {
+			line += subtleStyle.Render(" · " + othersLabel(rest))
+		}
+		return []string{truncate(line, m.width)}
 	}
 	shown := min(len(entries), budget)
 	if len(entries) > shown {
@@ -755,7 +769,7 @@ func (m *model) graphDetail(entries []activityEntry, verdicts map[string]string,
 		lines = append(lines, truncate(cellEntryLine(e, verdicts, m.loc), m.width))
 	}
 	if rest := len(entries) - shown; rest > 0 {
-		lines = append(lines, subtleStyle.Render(truncate(fmt.Sprintf("… %d autres", rest), m.width)))
+		lines = append(lines, subtleStyle.Render(truncate(othersLabel(rest), m.width)))
 	}
 	return lines
 }

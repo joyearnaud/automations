@@ -286,9 +286,36 @@ func TestViewGraph_disabledAndEmptyRegistry(t *testing.T) {
 	}
 }
 
-// A one-line detail budget prefers the day's first entry to only its
-// overflow count.
-func TestGraphDetail_oneLineShowsFirstEntry(t *testing.T) {
+// newChartGeometry spends a box's spare columns on the gaps between days so
+// fourteen two-column bars fill the plot, spreading the remainder evenly and
+// keeping every gap at least one column wide.
+func TestNewChartGeometry_fillsThePlotWithGaps(t *testing.T) {
+	for _, width := range []int{50, 58, 60, 80} {
+		g := newChartGeometry(width)
+		content := width - 4
+		used := g.axis + graphDays*g.bar
+		minGap, maxGap := graphDays, 0
+		for i := 1; i < graphDays; i++ {
+			gap := g.gapBefore(i)
+			used += gap
+			minGap, maxGap = min(minGap, gap), max(maxGap, gap)
+		}
+		if g.bar != 2 || used != content {
+			t.Errorf("width %d: geometry %+v uses %d columns, want content %d", width, g, used, content)
+		}
+		if minGap < 1 || maxGap-minGap > 1 {
+			t.Errorf("width %d: gaps range %d..%d, want even gaps of at least one column", width, minGap, maxGap)
+		}
+	}
+	g := newChartGeometry(60)
+	if g.gapBefore(1) != 1 && g.gapBefore(1) != 2 {
+		t.Errorf("width 60: gap = %d, want the slack spent on gaps", g.gapBefore(1))
+	}
+}
+
+// A one-line detail budget keeps the day's first entry and appends the
+// count of the entries it leaves out, singular when one is left.
+func TestGraphDetail_oneLineShowsFirstEntryAndOthersCount(t *testing.T) {
 	a := wikiAutomation()
 	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)
 	var runs []state.RunMeta
@@ -300,8 +327,37 @@ func TestGraphDetail_oneLineShowsFirstEntry(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		m.Update(key(tea.KeyLeft))
 	}
-	lines := m.graphDetail(m.selectedCellEntries(), m.verdictsFor(a.Slug), 1)
-	if len(lines) != 1 || !strings.Contains(Strip(lines[0]), "09:00 ✓ réussie") || strings.Contains(Strip(lines[0]), "autres") {
-		t.Errorf("one-line detail = %q, want the day's first entry", Strip(strings.Join(lines, "\n")))
+	entries := m.selectedCellEntries()
+	lines := m.graphDetail(entries, m.verdictsFor(a.Slug), 1)
+	if one := Strip(strings.Join(lines, "\n")); len(lines) != 1 || !strings.Contains(one, "09:00 ✓ réussie") || !strings.Contains(one, " · … 2 autres") {
+		t.Errorf("one-line detail = %q, want the day's first entry with its others count", one)
+	}
+	lines = m.graphDetail(entries[:2], m.verdictsFor(a.Slug), 1)
+	if one := Strip(strings.Join(lines, "\n")); len(lines) != 1 || !strings.Contains(one, " · … 1 autre") || strings.Contains(one, "autres") {
+		t.Errorf("singular one-line detail = %q, want … 1 autre", Strip(strings.Join(lines, "\n")))
+	}
+}
+
+// At 80x24 the graph's detail panel of a five-entry day shows its first entry
+// and the count of the entries left out.
+func TestViewGraph_detailCountsOthersAt80x24(t *testing.T) {
+	a := wikiAutomation()
+	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)
+	var runs []state.RunMeta
+	for _, minute := range []int{0, 5, 10, 15, 20} {
+		runs = append(runs, demoRun(a, time.Date(2026, 12, 7, 9, minute, 0, 0, paris), 1, state.StatusCompleted, 0, ""))
+	}
+	m := activityFixtureModel(t, a, runs, nil, now)
+	m.width, m.height = 80, 24
+	m.resize()
+	m.openGraph()
+	for i := 0; i < 3; i++ {
+		m.Update(key(tea.KeyLeft))
+	}
+	s := Strip(viewGraph(m))
+	for _, want := range []string{"lun. 07 · wiki", "09:00 ✓ réussie", "… 4 autres"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("80x24 graph detail lacks %q:\n%s", want, s)
+		}
 	}
 }
