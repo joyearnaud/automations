@@ -115,16 +115,31 @@ func (demoActions) Runs(slug string) ([]state.RunMeta, error) {
 			demoRun(a, time.Date(2026, time.December, 8, 23, 0, 0, 0, paris), 738, state.StatusFailed, 23, "code de sortie 23"),
 			demoRun(a, time.Date(2026, time.December, 7, 23, 0, 0, 0, paris), 3600, state.StatusTimeout, 0, "plafond de 60 min atteint"),
 			demoRun(a, time.Date(2026, time.December, 6, 23, 0, 0, 0, paris), 0, state.StatusSkippedPrecheck, 0, "pré-vérification: code de sortie 1"),
+			demoRun(a, time.Date(2026, time.December, 5, 23, 0, 4, 0, paris), 246, state.StatusCompleted, 0, ""),
+			demoRun(a, time.Date(2026, time.December, 4, 23, 0, 4, 0, paris), 246, state.StatusCompleted, 0, ""),
+			demoRun(a, time.Date(2026, time.December, 3, 23, 0, 4, 0, paris), 246, state.StatusCompleted, 0, ""),
+			demoRun(a, time.Date(2026, time.December, 2, 23, 0, 4, 0, paris), 246, state.StatusCompleted, 0, ""),
+			demoRun(a, time.Date(2026, time.December, 1, 23, 0, 4, 0, paris), 246, state.StatusCompleted, 0, ""),
+			demoRun(a, time.Date(2026, time.November, 30, 23, 0, 4, 0, paris), 246, state.StatusCompleted, 0, ""),
+			demoRun(a, time.Date(2026, time.November, 29, 23, 0, 4, 0, paris), 246, state.StatusCompleted, 0, ""),
+			demoRun(a, time.Date(2026, time.November, 28, 23, 0, 4, 0, paris), 246, state.StatusCompleted, 0, ""),
 		}, nil
 	case "inventory":
 		a := autos[1]
 		return []state.RunMeta{
 			demoRun(a, time.Date(2026, time.December, 7, 11, 0, 0, 0, paris), 0, state.StatusMissed, 0, "manquée : 13 h de retard, délai 12 h"),
+			demoRun(a, time.Date(2026, time.November, 30, 11, 0, 0, 0, paris), 1, state.StatusCompleted, 0, ""),
 		}, nil
 	case "status":
 		a := autos[2]
 		return []state.RunMeta{
 			demoRun(a, time.Date(2026, time.December, 10, 9, 0, 0, 0, paris), 1, state.StatusCompleted, 0, ""),
+			demoRun(a, time.Date(2026, time.December, 4, 9, 0, 0, 0, paris), 1, state.StatusCompleted, 0, ""),
+			demoRun(a, time.Date(2026, time.December, 3, 9, 0, 0, 0, paris), 1, state.StatusCompleted, 0, ""),
+			demoRun(a, time.Date(2026, time.December, 2, 9, 0, 0, 0, paris), 1, state.StatusCompleted, 0, ""),
+			demoRun(a, time.Date(2026, time.December, 1, 9, 0, 0, 0, paris), 1, state.StatusCompleted, 0, ""),
+			demoRun(a, time.Date(2026, time.November, 30, 9, 0, 0, 0, paris), 1, state.StatusCompleted, 0, ""),
+			demoRun(a, time.Date(2026, time.November, 27, 9, 0, 0, 0, paris), 1, state.StatusCompleted, 0, ""),
 		}, nil
 	}
 	return nil, nil

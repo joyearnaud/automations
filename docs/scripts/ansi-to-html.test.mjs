@@ -37,6 +37,10 @@ test('renders every contracted SGR sequence and closes spans cleanly', () => {
     '<span class="a-b a-fg-92">✓</span> <span class="a-fg-212">Nightly</span> <span class="a-b a-fg-214">warn</span> <span class="a-fg-59">muted</span>'
   );
 
+  // Reverse-video cells of the agenda and graph: bright and palette colours
+  assert.equal(ansiToHtml('\x1b[7;92m✓\x1b[0m'), '<span class="a-rev a-fg-92">✓</span>');
+  assert.equal(ansiToHtml('\x1b[7;38;5;241m·\x1b[0m'), '<span class="a-rev a-fg-241">·</span>');
+
   // Unclosed styles close cleanly at EOF
   assert.equal(ansiToHtml('\x1b[1;92munclosed'), '<span class="a-b a-fg-92">unclosed</span>');
 

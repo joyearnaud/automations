@@ -15,7 +15,7 @@ Run from `docs/`:
 - `pnpm test` — run Node unit tests (`scripts/*.test.mjs`)
 - `pnpm build` — build the production static site into `dist/`
 - `pnpm check:dist` — verify the built `dist/` output (internal links, base path, self-hosted assets, theme tokens, Pagefind index)
-- `pnpm snapshots` — regenerate the committed TUI capture fragments in `src/assets/captures/{list,history,form}.html` via `go run ./cmd/tui-snapshot` and `scripts/ansi-to-html.mjs`
+- `pnpm snapshots` — regenerate the committed TUI capture fragments in `src/assets/captures/{list,history,form,agenda,graph}.html` via `go run ./cmd/tui-snapshot` and `scripts/ansi-to-html.mjs`
 - `pnpm snapshots:check` — verify that the committed TUI captures match a fresh `cmd/tui-snapshot` render byte-for-byte
 
 ## Updating TUI Captures
