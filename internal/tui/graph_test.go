@@ -12,9 +12,10 @@ import (
 	"github.com/joyearnaud/automations/internal/state"
 )
 
-// tallyDays tallies the window's due slots by outcome over the agenda's
-// matching rules — pending excluded, catch-up due but undecided, a slot past
-// its window missed — and sums every recorded run's duration by status.
+// tallyDays tallies the window's due entries by outcome over the same rule as
+// successRates — every recorded run counts, pending excluded, catch-up due
+// but undecided, a slot past its window missed — and sums every recorded
+// run's duration by status.
 func TestTallyDays_countsOutcomesAndDurations(t *testing.T) {
 	day := time.Date(2026, 12, 7, 0, 0, 0, 0, paris)
 	now := day.AddDate(0, 0, 3).Add(10 * time.Hour)
@@ -31,7 +32,8 @@ func TestTallyDays_countsOutcomesAndDurations(t *testing.T) {
 			run(13, state.StatusRunning, 10),
 			run(9, state.StatusCompleted, 60),
 			run(11, state.StatusTimeout, 120),
-			// An unmatched manual run adds its duration but no due slot.
+			// An unmatched manual run counts as one execution and adds its
+			// duration.
 			{at: day.Add(15 * time.Hour), kind: entryRun, run: state.RunMeta{Status: state.StatusCompleted, DurationSeconds: 7}},
 			run(12, state.StatusInterrupted, 5),
 			run(10, state.StatusFailed, 20),
@@ -47,10 +49,10 @@ func TestTallyDays_countsOutcomesAndDurations(t *testing.T) {
 	}
 	tallies := tallyDays(timeline, day, 3, now)
 	first := tallies[0]
-	if first.Due != 7 {
-		t.Errorf("first day due = %d, want 7", first.Due)
+	if first.Due != 8 {
+		t.Errorf("first day due = %d, want 8", first.Due)
 	}
-	if first.Completed != 1 || first.Failed != 1 || first.Timeout != 1 || first.Interrupted != 1 ||
+	if first.Completed != 2 || first.Failed != 1 || first.Timeout != 1 || first.Interrupted != 1 ||
 		first.Skipped != 1 || first.Missed != 1 || first.Running != 1 {
 		t.Errorf("first day outcomes = %+v", first)
 	}
@@ -96,19 +98,23 @@ func TestTallyDays_countsOutcomesAndDurations(t *testing.T) {
 		t.Errorf("unknown-status segments = %+v, want one dimmed unit", got)
 	}
 	// The execution bar stacks failures at the bottom and successes at the
-	// top, each due entry weighing one unit.
+	// top, each due entry weighing one unit: the completed bucket holds both
+	// the matched and the manual run.
 	segs := first.successSegments()
-	wantSegColors := []lipgloss.Color{
-		lipgloss.Color(colorRed), lipgloss.Color(colorOrange), lipgloss.Color(colorYellow),
-		lipgloss.Color(colorGrey), lipgloss.Color(colorDimmed), lipgloss.Color(colorBlue),
-		lipgloss.Color(colorGreen),
+	wantSegs := []struct {
+		color  lipgloss.Color
+		weight float64
+	}{
+		{lipgloss.Color(colorRed), 1}, {lipgloss.Color(colorOrange), 1}, {lipgloss.Color(colorYellow), 1},
+		{lipgloss.Color(colorGrey), 1}, {lipgloss.Color(colorDimmed), 1}, {lipgloss.Color(colorBlue), 1},
+		{lipgloss.Color(colorGreen), 2},
 	}
-	if len(segs) != len(wantSegColors) {
-		t.Fatalf("success segments = %+v, want %d", segs, len(wantSegColors))
+	if len(segs) != len(wantSegs) {
+		t.Fatalf("success segments = %+v, want %d", segs, len(wantSegs))
 	}
-	for i, want := range wantSegColors {
-		if segs[i].color != want || segs[i].weight != 1 {
-			t.Errorf("success segment %d = %+v, want weight 1 in %s", i, segs[i], want)
+	for i, want := range wantSegs {
+		if segs[i].color != want.color || segs[i].weight != want.weight {
+			t.Errorf("success segment %d = %+v, want weight %v in %s", i, segs[i], want.weight, want.color)
 		}
 	}
 	// The duration bar keeps a segment per run, chronological bottom to top.
@@ -202,6 +208,47 @@ func TestSuccessStats_string(t *testing.T) {
 	}
 	if got := (successStats{}).String(); got != "réussite — · 0 j" {
 		t.Errorf("nothing due: %q", got)
+	}
+}
+
+// A day with one scheduled completed run and two manual completed runs
+// counts three executions and a 100 % day; a manual failed run counts as
+// failed, in red, and never as a miss.
+func TestTallyDays_manualRunsCountAsExecutions(t *testing.T) {
+	day := time.Date(2026, 12, 7, 0, 0, 0, 0, paris)
+	now := day.AddDate(0, 0, 3)
+	run := func(at time.Time, slot bool, seconds int, status string) activityEntry {
+		return activityEntry{at: at, kind: entryRun, slot: slot, run: state.RunMeta{Status: status, DurationSeconds: seconds}}
+	}
+	timeline := map[time.Time][]activityEntry{
+		day: {
+			run(day.Add(9*time.Hour), true, 10, state.StatusCompleted),
+			run(day.Add(10*time.Hour), false, 5, state.StatusCompleted),
+			run(day.Add(11*time.Hour), false, 5, state.StatusCompleted),
+		},
+		day.AddDate(0, 0, 1): {
+			run(day.AddDate(0, 0, 1).Add(10*time.Hour), false, 1, state.StatusFailed),
+			{at: day.AddDate(0, 0, 1).Add(9 * time.Hour), kind: entryMissed, slot: true},
+		},
+	}
+	tallies := tallyDays(timeline, day, 2, now)
+	first := tallies[0]
+	if first.Due != 3 || first.Completed != 3 {
+		t.Errorf("manual completed day = %+v, want 3 due and 3 completed", first)
+	}
+	if got := successSummary([]dayTally{first}); got.Percent() != 100 || got.Completed != 3 || got.Due != 3 {
+		t.Errorf("manual completed summary = %+v, want 100 %% over 3 executions", got)
+	}
+	if segs := first.successSegments(); len(segs) != 1 || segs[0].color != lipgloss.Color(colorGreen) || segs[0].weight != 3 {
+		t.Errorf("manual completed segments = %+v, want three green units", segs)
+	}
+	second := tallies[1]
+	if second.Due != 2 || second.Failed != 1 || second.Missed != 1 {
+		t.Errorf("manual failed day = %+v, want 2 due, 1 failed and 1 missed", second)
+	}
+	if segs := second.successSegments(); len(segs) != 2 ||
+		segs[0].color != lipgloss.Color(colorRed) || segs[1].color != lipgloss.Color(colorGrey) {
+		t.Errorf("manual failed segments = %+v, want a red failure above the missed slot", segs)
 	}
 }
 
@@ -549,11 +596,11 @@ func TestViewGraph_durationSegmentsPerRunAndDurationAxis(t *testing.T) {
 			t.Errorf("duration axis lacks %q:\n%s", want, s)
 		}
 	}
-	// Only the duration chart has completed/failed/timed-out bars here: the
-	// day's three runs draw one segment each in their status colour.
+	// Both charts show the day's three manual runs: one unit per run in the
+	// execution chart, one duration segment each in the duration chart.
 	for _, color := range []string{"\x1b[92m", "\x1b[91m", "\x1b[38;5;214m"} {
 		if !strings.Contains(raw, color) {
-			t.Errorf("duration chart lacks a %q segment:\n%s", color, s)
+			t.Errorf("the charts lack a %q run:\n%s", color, s)
 		}
 	}
 }

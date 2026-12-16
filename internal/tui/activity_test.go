@@ -481,9 +481,9 @@ func TestGraphKeys_windowShiftAndWindowBounds(t *testing.T) {
 	}
 }
 
-// successRates counts the graph window's due slots day by day: a day without
-// a due slot is left out of the ratios, and the percentage is over all the
-// window's due slots.
+// successRates counts the graph window's due entries day by day: a day
+// without a due entry is left out of the ratios, and the percentage is over
+// all the window's due entries; manual runs count alongside scheduled ones.
 func TestGraph_successRates(t *testing.T) {
 	m := newAgendaTestModel(t)
 	m.openGraph()
@@ -497,8 +497,8 @@ func TestGraph_successRates(t *testing.T) {
 	if ratios, pct, days = m.successRates("backup"); days != 13 || pct != 15 || len(ratios) != 13 {
 		t.Errorf("backup: days %d pct %d ratios %d; want 13 days, 15 %%", days, pct, len(ratios))
 	}
-	// An automation whose schedule enumerates no slot — a disabled one — has
-	// no ratio, and the line says so.
+	// A disabled automation with no recorded run has no ratio, and the line
+	// says so.
 	a := wikiAutomation()
 	a.Enabled = false
 	off := activityFixtureModel(t, a, nil, nil, time.Date(2026, 12, 10, 10, 7, 0, 0, paris))
@@ -508,6 +508,96 @@ func TestGraph_successRates(t *testing.T) {
 	}
 	if s := Strip(viewGraph(off)); !strings.Contains(s, "réussite — · 0 j") {
 		t.Errorf("no due slot does not show the empty success stats:\n%s", s)
+	}
+}
+
+// The graph counts every recorded execution, scheduled or manual, plus the
+// derived missed slots: a day with one scheduled completed run and two
+// manual completed runs weighs three units and reads 100 %, a manual failed
+// run counts as an échec, the stats line lists every counted execution and
+// the compact list's percentage and sparkline agree with the graph.
+func TestGraph_countsEveryRecordedRun(t *testing.T) {
+	a := nasjAutomation()
+	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)
+	scheduled := demoRun(a, time.Date(2026, 12, 9, 9, 0, 0, 0, paris), 5, state.StatusCompleted, 0, "")
+	manual := func(hour int, day int, status string, exitCode int) state.RunMeta {
+		r := demoRun(a, time.Date(2026, 12, day, hour, 0, 0, 0, paris), 7, status, exitCode, "")
+		r.Trigger = state.TriggerManual
+		return r
+	}
+	runs := []state.RunMeta{
+		scheduled,
+		manual(10, 9, state.StatusCompleted, 0),
+		manual(11, 9, state.StatusCompleted, 0),
+		manual(10, 8, state.StatusFailed, 1),
+	}
+	m := activityFixtureModel(t, a, runs, nil, now)
+	m.openGraph()
+	from, _ := m.rangeSpan()
+	tallies := tallyDays(m.activityOf(a), from, graphDays, m.now())
+	day := dayKey(time.Date(2026, 12, 9, 0, 0, 0, 0, paris), paris)
+	i := 0
+	for d := from; d.Before(day); d = d.AddDate(0, 0, 1) {
+		i++
+	}
+	dec9 := tallies[i]
+	if dec9.Due != 3 || dec9.Completed != 3 {
+		t.Errorf("9 December tally = %+v, want 3 due and 3 completed", dec9)
+	}
+	if segs := dec9.successSegments(); len(segs) != 1 || segs[0].weight != 3 || segs[0].color != lipgloss.Color(colorGreen) {
+		t.Errorf("9 December segments = %+v, want three green units", segs)
+	}
+	dec8 := tallies[i-1]
+	if dec8.Due != 2 || dec8.Failed != 1 || dec8.Missed != 1 {
+		t.Errorf("8 December tally = %+v, want 2 due, 1 failed and 1 missed", dec8)
+	}
+	stats := successSummary(tallies)
+	if stats.Due != 17 || stats.Completed != 3 || stats.Failed != 1 || stats.Missed != 12 || stats.Days != 14 {
+		t.Errorf("summary = %+v, want 17 due over 14 days: 3 completed, 1 failed, 12 missed", stats)
+	}
+	if got := stats.String(); got != "réussite 18 % · 14 j · 3 ✓ · 1 ✗ · 12 manqués" {
+		t.Errorf("stats line = %q", got)
+	}
+	ratios, pct, days := m.successRates(a.Slug)
+	if days != 14 || pct != stats.Percent() || len(ratios) != 14 || ratios[i] != 1 {
+		t.Errorf("successRates = days %d pct %d ratios %v; want 14 days, %d %% and a 100 %% 9 December", days, pct, ratios, stats.Percent())
+	}
+	if got := sparkline(ratios); got != "▁▁▁▁▁▁▁▁▁▁▁▁█▁" {
+		t.Errorf("sparkline = %q", got)
+	}
+	raw, s := viewGraph(m), Strip(viewGraph(m))
+	if !strings.Contains(s, "réussite 18 % · 14 j · 3 ✓ · 1 ✗ · 12 manqués") {
+		t.Errorf("graph stats do not include the manual runs:\n%s", s)
+	}
+	if line := rawLineContaining(raw, " nasj"); !strings.Contains(Strip(line), "18 % · 14 j") {
+		t.Errorf("compact list row = %q, want the graph's 18 %% over 14 days", Strip(line))
+	}
+}
+
+// dueEntry is the graph's shared population rule: every recorded run counts,
+// matched to a slot or not, and a slot past due counts too — catch-up as
+// undecided, computed missed as missed — while a pending slot and the cap
+// marker stay out.
+func TestDueEntry_countsRunsAndPastDueSlots(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, paris)
+	cases := []struct {
+		name string
+		e    activityEntry
+		want bool
+	}{
+		{"matched run", activityEntry{at: now.Add(-time.Hour), kind: entryRun, slot: true}, true},
+		{"manual run", activityEntry{at: now.Add(-time.Hour), kind: entryRun}, true},
+		{"run at now", activityEntry{at: now, kind: entryRun}, true},
+		{"catch-up slot", activityEntry{at: now.Add(-time.Hour), kind: entryCatchUp, slot: true}, true},
+		{"missed slot", activityEntry{at: now.Add(-2 * time.Hour), kind: entryMissed, slot: true}, true},
+		{"slot due at now", activityEntry{at: now, kind: entryMissed, slot: true}, true},
+		{"pending slot", activityEntry{at: now.Add(time.Hour), kind: entryPending, slot: true}, false},
+		{"cap marker", activityEntry{at: now.Add(-time.Hour), kind: entryCap}, false},
+	}
+	for _, tc := range cases {
+		if got := dueEntry(tc.e, now); got != tc.want {
+			t.Errorf("%s: dueEntry = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 

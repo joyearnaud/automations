@@ -41,7 +41,7 @@ const (
 // timezone; run is zero unless kind is entryRun; slot is true when the entry
 // stands for a scheduled slot (a matched run, a pending, catch-up or
 // computed-missed slot) and false for an unmatched run or the cap marker,
-// which the summary counts leave out.
+// which the agenda's summary counts leave out.
 type activityEntry struct {
 	at   time.Time
 	kind entryKind
@@ -157,6 +157,18 @@ func activityDays(a registry.Automation, runs []state.RunMeta, from, to time.Tim
 		days[day] = entries
 	}
 	return days
+}
+
+// dueEntry reports whether e counts in the graph's tally: every recorded run
+// counts as one execution, matched to a slot or not, and a scheduled slot
+// past due counts too — catch-up as undecided, computed missed as missed —
+// while a pending slot and the cap marker stay out. The agenda's summary keeps
+// its slot-only count.
+func dueEntry(e activityEntry, now time.Time) bool {
+	if e.kind == entryRun {
+		return true
+	}
+	return e.slot && !e.at.After(now) && e.kind != entryPending && e.kind != entryCap
 }
 
 // entryGlyph is the sign of e: the glyph of its run, or the mark of the
@@ -588,13 +600,13 @@ func (m *model) selectedCellEntries() []activityEntry {
 	return m.activityOf(a)[m.selectedDay()]
 }
 
-// successRates tallies the due slots of slug over the graph's window: ratios
-// holds one completion ratio per day that had a due slot, oldest first — a
+// successRates tallies the due entries of slug over the graph's window: ratios
+// holds one completion ratio per day that had a due entry, oldest first — a
 // day without one is left out — days counts those days, and pct is the
-// rounded percentage of completed slots over all the window's due slots. A
-// slot still to come is not due; a slot past due and unfilled counts as due
-// and not completed. A slug the items do not hold, or that enumerates no
-// slot, has none.
+// rounded percentage of completed runs over all the window's due entries. A
+// recorded run counts as due whether it filled a slot or not; a slot past due
+// and unfilled counts as due and not completed; a pending slot is not due. A
+// slug the items do not hold, or that has no due entry, has none.
 func (m *model) successRates(slug string) (ratios []float64, pct int, days int) {
 	a, found := registry.Automation{}, false
 	for _, item := range m.items {
@@ -614,7 +626,7 @@ func (m *model) successRates(slug string) (ratios []float64, pct int, days int) 
 	for day := from; day.Before(to); day = day.AddDate(0, 0, 1) {
 		dayDue, dayDone := 0, 0
 		for _, e := range timeline[day] {
-			if !e.slot || e.at.After(now) {
+			if !dueEntry(e, now) {
 				continue
 			}
 			dayDue++

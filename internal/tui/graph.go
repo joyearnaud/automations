@@ -31,7 +31,7 @@ type runDuration struct {
 	status   string
 }
 
-// dayTally is one day's due-slot outcomes and recorded run durations: the
+// dayTally is one day's due-entry outcomes and recorded run durations: the
 // facts the graph's two charts and their stats lines are drawn from.
 type dayTally struct {
 	Due         int
@@ -51,12 +51,13 @@ type dayTally struct {
 }
 
 // tallyDays tallies timeline's days oldest first, one dayTally per day of
-// the window, over the same due-slot rule as successRates: a pending slot is
-// not due, a catch-up slot is due and still undecided, a slot past due with
-// no run counts missed, and a disabled automation enumerates no slot. A
-// day's durations sum every recorded run of its timeline — whichever slot it
-// filled or none — and only runs with a positive duration feed the duration
-// chart and its executions count.
+// the window, over the same dueEntry rule as successRates: every recorded run
+// counts as one execution, matched to a slot or not, a catch-up slot is due
+// and still undecided, a slot past due with no run counts missed, a pending
+// slot is not due, and the cap marker stays out. A day's durations sum every
+// recorded run of its timeline — whichever slot it filled or none — and only
+// runs with a positive duration feed the duration chart and its executions
+// count.
 func tallyDays(timeline map[time.Time][]activityEntry, from time.Time, days int, now time.Time) []dayTally {
 	tallies := make([]dayTally, days)
 	for i := 0; i < days; i++ {
@@ -70,7 +71,7 @@ func tallyDays(timeline map[time.Time][]activityEntry, from time.Time, days int,
 					t.Durations = append(t.Durations, runDuration{at: e.at, duration: d, status: e.run.Status})
 				}
 			}
-			if !e.slot || e.kind == entryPending || e.at.After(now) {
+			if !dueEntry(e, now) {
 				continue
 			}
 			t.Due++
@@ -117,8 +118,8 @@ type chartSegment struct {
 // successSegments is the day's bar in the execution chart, bottom to top:
 // failed, timeout, interrupted, missed, skipped, unknown status, catch-up,
 // running and completed — failures at the bottom, successes at the top.
-// Each due entry weighs one unit, so the bar's total is the day's due-slot
-// count. A day without a due slot has none and draws blank.
+// Each due entry weighs one unit, so the bar's total is the day's due-entry
+// count. A day without a due entry has none and draws blank.
 func (t dayTally) successSegments() []chartSegment {
 	var segs []chartSegment
 	add := func(n int, c string) {
@@ -151,7 +152,7 @@ func (t dayTally) durationSegments() []chartSegment {
 	return segs
 }
 
-// successStats aggregates the window's due-slot outcomes for the success
+// successStats aggregates the window's due-entry outcomes for the success
 // chart's stats line.
 type successStats struct {
 	Due       int
@@ -161,10 +162,10 @@ type successStats struct {
 	Missed    int
 	Skipped   int
 	Running   int
-	Days      int // days with at least one due slot
+	Days      int // days with at least one due entry
 }
 
-// successSummary sums the window's tallies; a day without a due slot counts
+// successSummary sums the window's tallies; a day without a due entry counts
 // no day and no outcome.
 func successSummary(tallies []dayTally) successStats {
 	var s successStats
@@ -184,7 +185,7 @@ func successSummary(tallies []dayTally) successStats {
 	return s
 }
 
-// Percent is the rounded share of the window's due slots filled by a
+// Percent is the rounded share of the window's due entries filled by a
 // completed run; 0 when nothing was due.
 func (s successStats) Percent() int {
 	if s.Due == 0 {
@@ -194,7 +195,7 @@ func (s successStats) Percent() int {
 }
 
 // String renders the success chart's stats line in French: the rate and the
-// days counted, then each non-zero category; "—" when no day had a due slot.
+// days counted, then each non-zero category; "—" when no day had a due entry.
 func (s successStats) String() string {
 	if s.Due == 0 {
 		return "réussite — · 0 j"
@@ -600,7 +601,7 @@ func plotHeight(budget int, side bool, want int) int {
 // graphListRow is one automation's line of the graph's compact list: the
 // cursor's mark, the slug — dimmed for a disabled automation — then the
 // window's success sparkline, percentage and days counted; "—" when no day
-// had a due slot. The line is clipped to the terminal.
+// had a due entry. The line is clipped to the terminal.
 func (m *model) graphListRow(i int, a registry.Automation, slugW int) string {
 	plain := unstyled
 	if !a.Enabled {
