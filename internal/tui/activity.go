@@ -280,7 +280,249 @@ func (m *model) loadRange() []error {
 func (m *model) rangeSpan() (from, to time.Time) {
 	if m.mode == modeGraph {
 		end := dayKey(m.graphEnd, m.loc)
-		return end.AddDate(0, 0, -13), end.AddDate(0, 0, 1)
+		return end.AddDate(0, 0, -(graphDays - 1)), end.AddDate(0, 0, 1)
 	}
-	return m.weekStart, m.weekStart.AddDate(0, 0, 7)
+	return m.weekStart, m.weekStart.AddDate(0, 0, agendaWeekDays)
+}
+
+// spanDays is how many days the displayed range holds: the agenda's week or
+// the graph's fourteen days, oldest first.
+func (m *model) spanDays() int {
+	if m.mode == modeGraph {
+		return graphDays
+	}
+	return agendaWeekDays
+}
+
+// verdictsFor is the verdict of each run of the range of slug, by run ID —
+// the map entryGlyphStyle reads to colour a completed run by its sign. The
+// runs of the range hold every run the views display, the latest one
+// included whenever its day is in the range.
+func (m *model) verdictsFor(slug string) map[string]string {
+	verdicts := make(map[string]string, len(m.rangeRuns[slug]))
+	for _, run := range m.rangeRuns[slug] {
+		verdicts[run.ID] = m.rangeVerdicts[slug+"/"+run.ID]
+	}
+	return verdicts
+}
+
+// loadRangeWarn reads the runs of the displayed range and appends what
+// could not be read to the warning lines.
+func (m *model) loadRangeWarn() {
+	m.warnings = append(m.warnings, m.loadRange()...)
+}
+
+// activityOf is the timeline of a over the range the activity view displays,
+// by day, as activityDays derives it.
+func (m *model) activityOf(a registry.Automation) map[time.Time][]activityEntry {
+	from, to := m.rangeSpan()
+	return activityDays(a, m.rangeRuns[a.Slug], from, to, m.loc, m.now())
+}
+
+// selectedDay is the day of the displayed range the day cursor points at,
+// oldest first: the agenda's week or the graph's fourteen days.
+func (m *model) selectedDay() time.Time {
+	from, _ := m.rangeSpan()
+	return from.AddDate(0, 0, m.dayCursor)
+}
+
+// count adds e to the tally when it stands for a due slot: a pending slot
+// has not come yet, and an entry that is not a slot — an unmatched run, the
+// cap marker — is not counted; a catch-up slot counts as due, in no
+// category until a run fills it.
+func (c *agendaCounts) count(e activityEntry) {
+	if !e.slot || e.kind == entryPending {
+		return
+	}
+	c.Due++
+	switch e.kind {
+	case entryRun:
+		switch e.run.Status {
+		case state.StatusCompleted:
+			c.Completed++
+		case state.StatusFailed, state.StatusTimeout, state.StatusInterrupted:
+			c.Failed++
+		case state.StatusMissed:
+			c.Missed++
+		case state.StatusSkippedPrecheck:
+			c.Skipped++
+		case state.StatusRunning:
+			c.Running++
+		}
+	case entryMissed:
+		c.Missed++
+	}
+}
+
+// agendaWeekDays is the number of day columns of the agenda; the graph's
+// window holds graphDays.
+const agendaWeekDays = 7
+
+// graphDays is how many days the graph shows, ending today.
+const graphDays = 14
+
+// agendaCellGlyphs is how many glyphs a day's cell of the agenda shows: the
+// rest of the day's entries are said by "+N".
+const agendaCellGlyphs = 4
+
+// agendaRowLabel is the label of an automation's row: its schedule and its
+// slug, the same in both activity views.
+func agendaRowLabel(a registry.Automation) string {
+	return scheduleColumn(a) + " " + a.Slug
+}
+
+// agendaLabelWidth is the width of the label column: the cursor's two
+// columns, the longest label and the gap before the day cells.
+func agendaLabelWidth(items []registry.Automation) int {
+	w := 0
+	for _, a := range items {
+		w = max(w, lipgloss.Width(agendaRowLabel(a)))
+	}
+	return w + 3
+}
+
+// agendaLayout is the agenda's column layout: the label column's width and
+// the equal width of each day column, fitting width columns with the label
+// clipped first when the terminal is too narrow for seven columns of three.
+func agendaLayout(items []registry.Automation, width int) (label, day int) {
+	label = agendaLabelWidth(items)
+	day = max((width-label)/agendaWeekDays, 3)
+	if agendaWeekDays*day > width {
+		day = max(width/agendaWeekDays, 1)
+	}
+	return max(min(label, width-agendaWeekDays*day), 0), day
+}
+
+// agendaHead is the agenda's title: the ISO week shown, the selected day and
+// the timezone the columns are cut in.
+func (m *model) agendaHead(day time.Time) string {
+	_, week := m.weekStart.In(m.loc).ISOWeek()
+	return fmt.Sprintf("Agenda — semaine %d · %s %s · %s", week, state.WeekdayAbbr(day.Weekday()), day.Format("02/01"), m.loc.String())
+}
+
+// agendaCell is one cell of the agenda: the glyphs of the day's entries, at
+// most agendaCellGlyphs then "+N" for the rest, each in the colour its entry
+// takes (entryGlyphStyle) and padded to the day column's width. The selected
+// cell's glyphs are reversed — a mark for an empty one — so the cell the
+// cursor points at stands out while its runs keep their colour.
+func agendaCell(entries []activityEntry, verdicts map[string]string, width int, selected bool) string {
+	shown := entries
+	rest := 0
+	if len(shown) > agendaCellGlyphs {
+		shown, rest = shown[:agendaCellGlyphs], len(shown)-agendaCellGlyphs
+	}
+	var b strings.Builder
+	for _, e := range shown {
+		style := entryGlyphStyle(e, verdicts)
+		if selected {
+			style = style.Reverse(true)
+		}
+		b.WriteString(style.Render(entryGlyph(e)))
+	}
+	switch {
+	case rest > 0:
+		b.WriteString(subtleStyle.Render(fmt.Sprintf("+%d", rest)))
+	case selected && len(shown) == 0:
+		b.WriteString(lipgloss.NewStyle().Reverse(true).Render(" "))
+	}
+	return cell(b.String(), width)
+}
+
+// agendaDaysHeader is the header line of the agenda's columns: the seven
+// days of the week, today's in the accent colour.
+func (m *model) agendaDaysHeader(from time.Time, label, dayW int) string {
+	var b strings.Builder
+	b.WriteString(strings.Repeat(" ", label))
+	now := m.now().In(m.loc)
+	for d := 0; d < agendaWeekDays; d++ {
+		day := from.AddDate(0, 0, d)
+		text := cell(state.WeekdayAbbr(day.Weekday())+" "+day.Format("02"), dayW)
+		if sameDay(day, now) {
+			b.WriteString(selectedStyle.Render(text))
+		} else {
+			b.WriteString(subtleStyle.Render(text))
+		}
+	}
+	return truncate(b.String(), m.width)
+}
+
+// agendaRow is one automation's line of the agenda: the cursor's mark, the
+// schedule and the slug — dimmed for a disabled automation — then its seven
+// day cells.
+func (m *model) agendaRow(i int, a registry.Automation, timeline map[time.Time][]activityEntry, label, dayW int, from time.Time) string {
+	plain := unstyled
+	if !a.Enabled {
+		plain = dim
+	} else if i == m.cursor {
+		plain = highlight
+	}
+	marker := plain(" ")
+	if i == m.cursor {
+		marker = highlight("▌")
+	}
+	text := truncate(marker+plain(" "+agendaRowLabel(a)), label)
+	text += strings.Repeat(" ", max(label-lipgloss.Width(text), 0))
+	var b strings.Builder
+	b.WriteString(text)
+	verdicts := m.verdictsFor(a.Slug)
+	for d := 0; d < agendaWeekDays; d++ {
+		day := from.AddDate(0, 0, d)
+		b.WriteString(agendaCell(timeline[day], verdicts, dayW, i == m.cursor && d == m.dayCursor))
+	}
+	return truncate(b.String(), m.width)
+}
+
+// viewAgenda is the agenda: one ISO week, one row per automation, one
+// column per day with today's in the accent colour, the cursor's row marked
+// and its cell reversed; the warnings on top, the week's summary then the
+// keys under the grid. The grid takes the height left once the header, the
+// summary and the footer are laid out: more automations than rows show
+// fewer of them, the cursor's row kept.
+func viewAgenda(m *model) string {
+	var b strings.Builder
+	warnings, banner := m.warningLines(), m.clockBanner()
+	for _, line := range warnings {
+		b.WriteString(warningStyle.Render(truncate(line, m.width)) + "\n")
+	}
+	if banner != "" {
+		b.WriteString(alertStyle.Render(truncate(banner, m.width)) + "\n")
+	}
+	from, _ := m.rangeSpan()
+	label, dayW := agendaLayout(m.items, m.width)
+	b.WriteString(titleStyle.Render(rule(m.agendaHead(m.selectedDay()), max(m.width-2, 20))) + "\n")
+	b.WriteString(m.agendaDaysHeader(from, label, dayW) + "\n")
+
+	// The timelines and the week's tally come before the rows: what the
+	// height leaves out of the grid still counts.
+	timelines := make([]map[time.Time][]activityEntry, len(m.items))
+	var counts agendaCounts
+	for i, a := range m.items {
+		timelines[i] = m.activityOf(a)
+		for d := 0; d < agendaWeekDays; d++ {
+			for _, e := range timelines[i][from.AddDate(0, 0, d)] {
+				counts.count(e)
+			}
+		}
+	}
+	footer := m.footer()
+	top := len(warnings)
+	if banner != "" {
+		top++
+	}
+	// The lines left to the rows: the title, the day header and the summary
+	// take three of them.
+	rows := max(m.height-top-3-renderedLines(footer), 0)
+	if len(m.items) == 0 && rows > 0 {
+		b.WriteString(subtleStyle.Render(truncate("  aucune automatisation", m.width)) + "\n")
+	}
+	first := 0
+	if rows > 0 && m.cursor >= rows {
+		first = m.cursor - rows + 1
+	}
+	for i := first; i < len(m.items) && i < first+rows; i++ {
+		b.WriteString(m.agendaRow(i, m.items[i], timelines[i], label, dayW, from) + "\n")
+	}
+	b.WriteString(truncate(counts.String(), m.width) + "\n")
+	b.WriteString(footer)
+	return b.String()
 }

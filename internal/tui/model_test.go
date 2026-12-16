@@ -792,9 +792,9 @@ func TestModel_reloadsEveryMinute(t *testing.T) {
 	}
 }
 
-// Every key is visible at 80 columns: the list and the form show their
-// hints on two lines rather than ending in an ellipsis, the other views on
-// one.
+// Every key is visible at 80 columns: the list, the agenda, the graph and
+// the form show their hints on three lines rather than ending in an
+// ellipsis, the other views on one.
 func TestModel_helpShowsEveryKeyAt80Columns(t *testing.T) {
 	m := newModelWith(twoAutomations(), none(), tickFresh(), false)
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -803,7 +803,9 @@ func TestModel_helpShowsEveryKeyAt80Columns(t *testing.T) {
 		lines int
 		hints []string
 	}{
-		{modeList, 2, []string{"↑ monter", "↓ descendre", "tab défiler", "entrée rapport", "h historique", "r lancer", "e (dés)activer", "n nouveau", "m modifier", "d supprimer", "q quitter"}},
+		{modeList, 3, []string{"↑ monter", "↓ descendre", "tab défiler", "entrée rapport", "h historique", "a agenda", "g graphe", "r lancer", "e (dés)activer", "n nouveau", "m modifier", "d supprimer", "q quitter"}},
+		{modeAgenda, 3, []string{"↑ monter", "↓ descendre", "← jour préc.", "→ jour suiv.", "t aujourd'hui", "pgup semaine préc.", "pgdown semaine suiv.", "entrée rapport", "h historique", "r lancer", "e (dés)activer", "m modifier", "d supprimer", "échap retour", "q quitter"}},
+		{modeGraph, 3, []string{"↑ monter", "↓ descendre", "← jour préc.", "→ jour suiv.", "t aujourd'hui", "pgup fenêtre préc.", "pgdown fenêtre suiv.", "entrée rapport", "h historique", "r lancer", "e (dés)activer", "m modifier", "d supprimer", "échap retour", "q quitter"}},
 		{modeHistory, 1, []string{"↑ monter", "↓ descendre", "entrée rapport", "échap retour"}},
 		{modeReport, 1, []string{"↑ monter", "↓ descendre", "échap retour"}},
 		{modeForm, 2, []string{"tab champ suivant", "ctrl+s enregistrer", "ctrl+h aide", "échap retour"}},

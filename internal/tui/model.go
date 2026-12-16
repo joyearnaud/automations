@@ -208,6 +208,9 @@ func (m *model) reload() {
 			next[a.Slug] = at
 		}
 	}
+	if m.mode == modeAgenda || m.mode == modeGraph {
+		warnings = append(warnings, m.loadRange()...)
+	}
 	ts, err := m.act.TickState()
 	m.tick = TickInfo{LastTickAt: ts.LastTickAt, Err: err}
 	m.latest, m.next, m.warnings = latest, next, warnings
@@ -329,6 +332,8 @@ func (m *model) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.formKey(msg)
 	case modeConfirm:
 		return m.confirmKey(msg)
+	case modeAgenda, modeGraph:
+		return m.activityKey(msg)
 	}
 	return m.listKey(msg)
 }
@@ -336,12 +341,7 @@ func (m *model) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m *model) listKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case bkey.Matches(msg, keys.Quit):
-		if m.running != "" {
-			// ctrl+c stays the way out: quitting now would abandon a live run.
-			m.status = "exécution en cours… — attendez la fin (ctrl-c pour abandonner)"
-			return m, nil
-		}
-		return m, tea.Quit
+		return m.quit()
 	case bkey.Matches(msg, keys.Focus):
 		m.focusDetail = !m.focusDetail
 	case bkey.Matches(msg, keys.PageUp), bkey.Matches(msg, keys.PageDown):
@@ -368,6 +368,10 @@ func (m *model) listKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.toggle()
 	case bkey.Matches(msg, keys.History):
 		return m.openHistory()
+	case bkey.Matches(msg, keys.Agenda):
+		return m.openAgenda()
+	case bkey.Matches(msg, keys.Graph):
+		return m.openGraph()
 	case bkey.Matches(msg, keys.New):
 		m.openForm(registry.Automation{}, true)
 	case bkey.Matches(msg, keys.Edit):
@@ -375,25 +379,169 @@ func (m *model) listKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.openForm(a, false)
 		}
 	case bkey.Matches(msg, keys.Delete):
-		if a := m.selected(); a.Slug != "" {
-			m.confirmSlug, m.mode = a.Slug, modeConfirm
-		}
+		m.confirmDelete()
 	}
 	return m, nil
 }
 
+// quit ends the program, unless a run is in flight: quitting then would
+// abandon it, and ctrl+c stays the way out.
+func (m *model) quit() (tea.Model, tea.Cmd) {
+	if m.running != "" {
+		m.status = "exécution en cours… — attendez la fin (ctrl-c pour abandonner)"
+		return m, nil
+	}
+	return m, tea.Quit
+}
+
+// confirmDelete asks before deleting the selected automation; the view the
+// question is asked from is where the answer returns.
+func (m *model) confirmDelete() {
+	a := m.selected()
+	if a.Slug == "" {
+		return
+	}
+	m.confirmSlug, m.confirmFrom = a.Slug, m.mode
+	m.mode = modeConfirm
+}
+
+// weekStartOf is the Monday 00:00 of t's week in loc.
+func weekStartOf(t time.Time, loc *time.Location) time.Time {
+	day := dayKey(t, loc)
+	return day.AddDate(0, 0, -(int(day.Weekday())+6)%agendaWeekDays)
+}
+
+// resetAgenda puts the agenda on the week of now, with today's column
+// selected.
+func (m *model) resetAgenda() {
+	now := m.now().In(m.loc)
+	m.weekStart = weekStartOf(now, m.loc)
+	m.dayCursor = (int(now.Weekday()) + 6) % agendaWeekDays
+}
+
+// resetGraph puts the graph on the fourteen days ending today, with today's
+// column selected.
+func (m *model) resetGraph() {
+	m.graphEnd = dayKey(m.now(), m.loc)
+	m.dayCursor = graphDays - 1
+}
+
+// openAgenda shows the week of now with today's column selected and reads
+// the runs of that range; a failed read becomes a warning line.
+func (m *model) openAgenda() (tea.Model, tea.Cmd) {
+	m.mode = modeAgenda
+	m.resetAgenda()
+	m.loadRangeWarn()
+	return m, nil
+}
+
+// openGraph shows the fourteen days ending today with today's column
+// selected and reads the runs of that range; a failed read becomes a
+// warning line. Its rendering comes with the graph view.
+func (m *model) openGraph() (tea.Model, tea.Cmd) {
+	m.mode = modeGraph
+	m.resetGraph()
+	m.loadRangeWarn()
+	return m, nil
+}
+
+// activityKey handles the keys of the agenda and the graph, which share the
+// rows, the day cursor and the actions: the arrows pick the cell, pgup and
+// pgdown shift the displayed range, t comes back to now, and r, e, m, d, h
+// and enter act on the selected automation.
+func (m *model) activityKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case bkey.Matches(msg, keys.Quit):
+		return m.quit()
+	case bkey.Matches(msg, keys.Back),
+		bkey.Matches(msg, keys.Agenda) && m.mode == modeAgenda,
+		bkey.Matches(msg, keys.Graph) && m.mode == modeGraph:
+		m.mode = modeList
+	case bkey.Matches(msg, keys.Up):
+		m.move(-1)
+	case bkey.Matches(msg, keys.Down):
+		m.move(1)
+	case bkey.Matches(msg, keys.Left):
+		m.dayCursor = max(m.dayCursor-1, 0)
+	case bkey.Matches(msg, keys.Right):
+		m.dayCursor = min(m.dayCursor+1, m.spanDays()-1)
+	case bkey.Matches(msg, keys.PrevWeek), bkey.Matches(msg, keys.PrevWindow):
+		m.shiftRange(-m.spanDays())
+	case bkey.Matches(msg, keys.NextWeek), bkey.Matches(msg, keys.NextWindow):
+		m.shiftRange(m.spanDays())
+	case bkey.Matches(msg, keys.Today):
+		if m.mode == modeGraph {
+			m.resetGraph()
+		} else {
+			m.resetAgenda()
+		}
+		m.loadRangeWarn()
+	case bkey.Matches(msg, keys.Open):
+		if run, ok := m.selectedRun(); ok {
+			m.openReport(run, m.mode)
+		} else {
+			m.status = "aucune exécution ce jour"
+		}
+	case bkey.Matches(msg, keys.Run):
+		return m.runNow()
+	case bkey.Matches(msg, keys.Toggle):
+		return m.toggle()
+	case bkey.Matches(msg, keys.Edit):
+		if a := m.selected(); a.Slug != "" {
+			m.openForm(a, false)
+		}
+	case bkey.Matches(msg, keys.Delete):
+		m.confirmDelete()
+	case bkey.Matches(msg, keys.History):
+		return m.openHistory()
+	}
+	return m, nil
+}
+
+// shiftRange moves the displayed range by days days — the agenda's week,
+// the graph's window — and reads the runs of the new range.
+func (m *model) shiftRange(days int) {
+	if m.mode == modeGraph {
+		m.graphEnd = m.graphEnd.AddDate(0, 0, days)
+	} else {
+		m.weekStart = m.weekStart.AddDate(0, 0, days)
+	}
+	m.loadRangeWarn()
+}
+
+// selectedRun is the latest real run of the selected automation on the
+// selected day: the entryRun of that day's timeline with the greatest
+// StartedAt.
+func (m *model) selectedRun() (state.RunMeta, bool) {
+	a := m.selected()
+	if a.Slug == "" {
+		return state.RunMeta{}, false
+	}
+	day := m.selectedDay()
+	run, found := state.RunMeta{}, false
+	for _, e := range m.activityOf(a)[day] {
+		if e.kind == entryRun && (!found || e.run.StartedAt.After(run.StartedAt)) {
+			run, found = e.run, true
+		}
+	}
+	return run, found
+}
+
 // openForm shows the form: empty, for a creation, or the automation a to
-// edit; the list's status line does not carry over.
+// edit; the list's status line does not carry over. The view the form is
+// opened from is where a cancel or a save returns.
 func (m *model) openForm(a registry.Automation, creating bool) {
 	m.form = newForm(a, creating, m.slugs())
 	m.form.width, m.form.height = m.width, m.height
 	m.form.lister = m.listModels
+	m.formFrom = m.mode
 	m.status, m.mode = "", modeForm
 }
 
-// closeForm drops the form and returns to the list.
+// closeForm drops the form and returns to the view it was opened from.
 func (m *model) closeForm() {
-	m.form, m.mode = nil, modeList
+	from := m.formFrom
+	m.form, m.mode, m.formFrom = nil, from, modeList
 }
 
 // slugs are the automations listed, whose files a creation would overwrite.
@@ -518,7 +666,7 @@ func (m *model) historyKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.openReport(m.runs[m.hcursor], modeHistory)
 		}
 	case bkey.Matches(msg, keys.Back), bkey.Matches(msg, keys.History):
-		m.mode = modeList
+		m.mode = m.historyFrom
 	}
 	return m, nil
 }
@@ -603,7 +751,8 @@ func (m *model) toggle() (tea.Model, tea.Cmd) {
 }
 
 // openHistory shows the selected automation's runs, the newest selected; the
-// verdict of each run's report is read for the colour of its glyph.
+// verdict of each run's report is read for the colour of its glyph, and the
+// view it was opened from is where escape returns.
 func (m *model) openHistory() (tea.Model, tea.Cmd) {
 	slug := m.selected().Slug
 	if slug == "" {
@@ -617,6 +766,7 @@ func (m *model) openHistory() (tea.Model, tea.Cmd) {
 	for _, run := range runs {
 		verdicts[run.ID] = m.reportVerdict(slug, run)
 	}
+	m.historyFrom = m.mode
 	m.runs, m.runVerdicts, m.hcursor, m.mode = runs, verdicts, 0, modeHistory
 	return m, nil
 }
@@ -732,6 +882,8 @@ func (m *model) View() string {
 		return viewForm(m)
 	case modeConfirm:
 		return viewConfirm(m)
+	case modeAgenda:
+		return viewAgenda(m)
 	}
 	return viewList(m)
 }
