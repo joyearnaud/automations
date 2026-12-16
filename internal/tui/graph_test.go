@@ -18,9 +18,9 @@ import (
 func TestTallyDays_countsOutcomesAndDurations(t *testing.T) {
 	day := time.Date(2026, 12, 7, 0, 0, 0, 0, paris)
 	now := day.AddDate(0, 0, 3).Add(10 * time.Hour)
-	run := func(status string, seconds int) activityEntry {
+	run := func(hour int, status string, seconds int) activityEntry {
 		return activityEntry{
-			at:   day.Add(9 * time.Hour),
+			at:   day.Add(time.Duration(hour) * time.Hour),
 			kind: entryRun,
 			slot: true,
 			run:  state.RunMeta{Status: status, DurationSeconds: seconds},
@@ -28,15 +28,15 @@ func TestTallyDays_countsOutcomesAndDurations(t *testing.T) {
 	}
 	timeline := map[time.Time][]activityEntry{
 		day: {
-			run(state.StatusCompleted, 60),
-			run(state.StatusFailed, 20),
-			run(state.StatusTimeout, 120),
-			run(state.StatusInterrupted, 5),
-			run(state.StatusSkippedPrecheck, 0),
-			run(state.StatusMissed, 0),
-			run(state.StatusRunning, 10),
+			run(13, state.StatusRunning, 10),
+			run(9, state.StatusCompleted, 60),
+			run(11, state.StatusTimeout, 120),
 			// An unmatched manual run adds its duration but no due slot.
 			{at: day.Add(15 * time.Hour), kind: entryRun, run: state.RunMeta{Status: state.StatusCompleted, DurationSeconds: 7}},
+			run(12, state.StatusInterrupted, 5),
+			run(10, state.StatusFailed, 20),
+			run(9, state.StatusSkippedPrecheck, 0),
+			run(9, state.StatusMissed, 0),
 		},
 		day.AddDate(0, 0, 1): {
 			{at: day.AddDate(0, 0, 1).Add(9 * time.Hour), kind: entryMissed, slot: true},
@@ -84,6 +84,16 @@ func TestTallyDays_countsOutcomesAndDurations(t *testing.T) {
 	}
 	if third := tallies[2]; third.Due != 0 {
 		t.Errorf("empty day = %+v", third)
+	}
+	// A due run with an unknown status still weighs one dimmed unit.
+	unknown := tallyDays(map[time.Time][]activityEntry{
+		day: []activityEntry{{at: day.Add(9 * time.Hour), kind: entryRun, slot: true, run: state.RunMeta{Status: "weird", DurationSeconds: 3}}},
+	}, day, 1, now)[0]
+	if unknown.Due != 1 || unknown.Other != 1 {
+		t.Errorf("unknown-status day = %+v, want one due entry counted as other", unknown)
+	}
+	if got := unknown.successSegments(); len(got) != 1 || got[0].color != lipgloss.Color(colorDimmed) || got[0].weight != 1 {
+		t.Errorf("unknown-status segments = %+v, want one dimmed unit", got)
 	}
 	// The execution bar stacks failures at the bottom and successes at the
 	// top, each due entry weighing one unit.

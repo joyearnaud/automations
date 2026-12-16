@@ -43,6 +43,7 @@ type dayTally struct {
 	Skipped     int
 	Running     int
 	CatchUp     int
+	Other       int // due runs with an unknown or empty status
 
 	Durations []runDuration
 	Total     time.Duration
@@ -90,6 +91,8 @@ func tallyDays(timeline map[time.Time][]activityEntry, from time.Time, days int,
 					t.Skipped++
 				case state.StatusRunning:
 					t.Running++
+				default:
+					t.Other++
 				}
 			case entryMissed:
 				t.Missed++
@@ -112,10 +115,10 @@ type chartSegment struct {
 }
 
 // successSegments is the day's bar in the execution chart, bottom to top:
-// failed, timeout, interrupted, missed, skipped, catch-up, running and
-// completed — failures at the bottom, successes at the top. Each due entry
-// weighs one unit, so the bar's total is the day's due-slot count. A day
-// without a due slot has none and draws blank.
+// failed, timeout, interrupted, missed, skipped, unknown status, catch-up,
+// running and completed — failures at the bottom, successes at the top.
+// Each due entry weighs one unit, so the bar's total is the day's due-slot
+// count. A day without a due slot has none and draws blank.
 func (t dayTally) successSegments() []chartSegment {
 	var segs []chartSegment
 	add := func(n int, c string) {
@@ -128,6 +131,7 @@ func (t dayTally) successSegments() []chartSegment {
 	add(t.Interrupted, colorYellow)
 	add(t.Missed, colorGrey)
 	add(t.Skipped, colorDimmed)
+	add(t.Other, colorDimmed)
 	add(t.CatchUp, colorBlue)
 	add(t.Running, colorBlue)
 	add(t.Completed, colorGreen)
@@ -292,7 +296,7 @@ type chartAxis struct {
 
 // width is the axis column: the widest label plus the ┤ tick.
 func (a chartAxis) width() int {
-	w := max(len(a.top), len(a.mid), len(a.bottom))
+	w := max(lipgloss.Width(a.top), lipgloss.Width(a.mid), lipgloss.Width(a.bottom))
 	return w + 1
 }
 
