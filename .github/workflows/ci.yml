@@ -93,11 +93,18 @@ jobs:
         run: test "pnpm@$(pnpm --version)" = "$(node -p 'require("./package.json").packageManager')"
       - name: pnpm install
         run: pnpm install --frozen-lockfile
+      - name: Install Chrome
+        id: chrome
+        uses: browser-actions/setup-chrome@v2
       - name: pnpm test
         run: pnpm test
       - name: pnpm verify:reference
         run: pnpm verify:reference
       - name: pnpm build
         run: pnpm build
+      - name: pnpm test:mobile
+        run: pnpm test:mobile
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
       - name: pnpm check:dist
         run: pnpm check:dist
