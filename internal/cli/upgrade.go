@@ -77,8 +77,10 @@ func goInstallBin(ctx context.Context) (string, error) {
 }
 
 // upgrade replaces the running binary with the latest published release and
-// relaunches the loaded clock so the new version ticks right away. The go
-// tool is asked first which version @latest is: when the running build is
+// relaunches the loaded clock so the new version ticks right away. A binary
+// Homebrew manages is refused before go is queried: overwriting a Cellar
+// file would leave the formula stale and brew upgrade unable to repair it
+// until a reinstall. The go tool is asked first which version @latest is: when the running build is
 // that version or newer (a build from a checkout after the last tag, or one
 // with uncommitted changes on the tag), nothing is installed and the command
 // exits 0. Exit 0 with "automation mise à jour : <old> → <new>" once go
@@ -86,6 +88,10 @@ func goInstallBin(ctx context.Context) (string, error) {
 // go is missing, the latest version cannot be read, go install fails, or
 // launchctl refuses the relaunch. The plist is never touched.
 func upgrade(stdout, stderr io.Writer) int {
+	if exe, err := executablePath(); err == nil && homebrewManaged(exe) {
+		fmt.Fprintln(stderr, "automation est installé par Homebrew : lancez « brew upgrade automation »")
+		return 1
+	}
 	before := buildVersion()
 	latest, err := goLatest(context.Background())
 	if err != nil {
@@ -118,6 +124,23 @@ func upgrade(stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "automation mise à jour : %s → %s\n", before, latest)
 	warnIfNotReplaced(stderr)
 	return relaunchCmd(stdout, stderr, state.LaunchdLabel, launchctl)
+}
+
+// homebrewManaged reports whether exe is a binary installed by a Homebrew
+// formula: it lives in a Cellar folder for automation, usually reached
+// through a symlink under the Homebrew prefix that os.Executable may return
+// unresolved.
+func homebrewManaged(exe string) bool {
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	parts := strings.Split(filepath.Clean(exe), string(filepath.Separator))
+	for i := range parts {
+		if parts[i] == "Cellar" && i+1 < len(parts) && parts[i+1] == "automation" {
+			return true
+		}
+	}
+	return false
 }
 
 // warnIfNotReplaced warns on stderr when the running binary is not the file

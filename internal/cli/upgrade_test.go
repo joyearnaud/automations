@@ -409,6 +409,75 @@ func TestUpgrade_installsTheDocumentedTarget(t *testing.T) {
 	}
 }
 
+func TestHomebrewManaged(t *testing.T) {
+	for _, c := range []struct {
+		path string
+		want bool
+	}{
+		{"/opt/homebrew/Cellar/automation/0.1.9/bin/automation", true},
+		{"/usr/local/Cellar/automation/0.1.9/bin/automation", true},
+		{"/opt/homebrew/Cellar/othertool/0.1.9/bin/othertool", false},
+		{"/Users/x/go/bin/automation", false},
+	} {
+		if got := homebrewManaged(c.path); got != c.want {
+			t.Errorf("homebrewManaged(%q) = %v, want %v", c.path, got, c.want)
+		}
+	}
+}
+
+// TestUpgrade_refusesHomebrewBinary verifies that a binary Homebrew manages
+// is never overwritten by go install: the command refuses before touching go
+// or the clock, whether the running path is the Cellar file or a link to it.
+func TestUpgrade_refusesHomebrewBinary(t *testing.T) {
+	const refusal = "automation est installé par Homebrew : lancez « brew upgrade automation »\n"
+	cellar := filepath.Join(t.TempDir(), "Cellar", "automation", "0.1.9", "bin", "automation")
+	if err := os.MkdirAll(filepath.Dir(cellar), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cellar, []byte("binaire"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "bin", "automation")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(cellar, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, exe string }{
+		{"cellar path", cellar},
+		{"symlink to cellar", link},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			stubBuildInfo(t, &debug.BuildInfo{Main: debug.Module{Version: "v0.1.9"}})
+			origExecutable, origLaunchctl := executablePath, launchctl
+			t.Cleanup(func() { executablePath, launchctl = origExecutable, origLaunchctl })
+			executablePath = func() (string, error) { return c.exe, nil }
+			var goCalls [][]string
+			stubGo(t, &goCalls, goScript{latest: "v0.1.9"})
+			var launchCalls [][]string
+			launchctl = launchctlRecorder(&launchCalls, "", nil)
+
+			var out, errb bytes.Buffer
+			if code := upgrade(&out, &errb); code != 1 {
+				t.Errorf("upgrade = %d, want 1 (stdout = %q, stderr = %q)", code, out.String(), errb.String())
+			}
+			if out.Len() != 0 {
+				t.Errorf("stdout = %q, want empty", out.String())
+			}
+			if got := errb.String(); got != refusal {
+				t.Errorf("stderr = %q, want %q", got, refusal)
+			}
+			if len(goCalls) != 0 {
+				t.Errorf("go calls = %v, want none", goCalls)
+			}
+			if len(launchCalls) != 0 {
+				t.Errorf("launchctl calls = %v, want none", launchCalls)
+			}
+		})
+	}
+}
+
 func TestGoInstallBin(t *testing.T) {
 	for _, c := range []struct {
 		name    string
