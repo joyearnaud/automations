@@ -65,7 +65,7 @@ automation upgrade
    automation run <slug>
    ```
 
-   Scheduled runs post a macOS notification when they start and end; clicking a banner opens the default terminal on `automation`, and `automation notify` sends a test banner and says what to check if none appears.
+   Scheduled runs post a macOS notification when they start and end; clicking a banner opens the default terminal on `automation` — a new Ghostty window without its confirmation prompt when Ghostty handles `.command` files — and `automation notify` sends a test banner and says what to check if none appears.
 
 ## Documentation
 

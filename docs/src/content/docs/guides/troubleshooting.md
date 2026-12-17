@@ -27,13 +27,14 @@ Every error message printed by `automation` is in French in `v0.1.0`. The table 
 | `<slug>: reportée (capot fermé sur batterie, planifiée HH:MM)` | Expected deferral in `launchd.log`: the MacBook lid was closed on battery during a `DarkWake` and `caffeinate = true`. | Normal behavior: `next_at` is kept and the run catches up when you open the lid or plug into AC within `grace_minutes`. Increase `grace_minutes` or plug into AC if slots expire as `missed`. |
 | `automation version` still prints the old version after `automation upgrade`, or `attention : « ... » n'est pas le binaire remplacé (« ... »)` | The `automation` on `PATH`, or `ProgramArguments[0]` in the plist, is another file than the one `go install` replaced (`GOBIN`, or the first `GOPATH` entry's `bin` folder): a copy, a symlink to elsewhere, a second Go toolchain. | Compare `which -a automation` and `ProgramArguments[0]` with `go env GOBIN GOPATH`; make your `PATH` and the plist point at the installed file (run `automation uninstall`, fix or delete the plist, then `automation install`), then check `automation version`. |
 | `go introuvable dans le PATH (...)`, `dernière version introuvable (...)` or `mise à jour impossible (...)` on `automation upgrade` | No `go` tool in the command's environment, the Go module proxy is unreachable, or the latest release needs a Go version `GOTOOLCHAIN` does not allow. | Install Go `1.27.1` or later, check the connection, and retry; `go install github.com/joyearnaud/automations/cmd/automation@latest` prints the full error. |
+| `automation est installé par Homebrew : lancez « brew upgrade automation »` on `automation upgrade` | The running binary is Homebrew-managed: its resolved path sits under a `Cellar/automation/` folder, and `upgrade` leaves it alone because `go install` would only add a second binary. | Run `brew upgrade automation`; the plist points at the stable link (`/opt/homebrew/bin/automation`, or `/usr/local/bin/automation` on Intel), so the next tick runs the new version. |
 | `automation <version> est plus récente que la dernière version publiée (<latest>) : mise à jour ignorée` | The running binary was built from a checkout after the last tag; `upgrade` never replaces it with an older release. | Expected. Run `go install ./cmd/automation` from the checkout to rebuild it, or wait for the next tagged release. |
 
 ## Detailed checks
 
 ### `command not found: automation`
 
-`go install` places binaries in `$(go env GOPATH)/bin` (`~/go/bin` by default), which macOS does not include in `PATH` by default.
+A Homebrew install links the binary into the Homebrew prefix's `bin` (`/opt/homebrew/bin` on Apple Silicon, `/usr/local/bin` on Intel), which is already on `PATH`. A `go install` build lands in `$(go env GOPATH)/bin` (`~/go/bin` by default), which macOS does not include in `PATH` by default.
 
 1. Confirm where Go installed the binary:
    ```bash
