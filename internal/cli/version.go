@@ -15,8 +15,16 @@ const devVersion = "développement"
 // upgrade do not depend on how the test binary was built.
 var readBuildInfo = debug.ReadBuildInfo
 
+// injectedVersion is the release tag GoReleaser passes with -ldflags -X:
+// a go build from a checkout stamps no module version, so prebuilt release
+// binaries would otherwise report développement.
+var injectedVersion string
+
 // buildVersion names the build of the running binary.
 func buildVersion() string {
+	if injectedVersion != "" {
+		return injectedVersion
+	}
 	bi, _ := readBuildInfo()
 	return versionString(bi)
 }

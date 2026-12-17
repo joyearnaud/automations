@@ -42,6 +42,16 @@ func TestVersionString(t *testing.T) {
 	}
 }
 
+func TestBuildVersion_injected(t *testing.T) {
+	orig := injectedVersion
+	t.Cleanup(func() { injectedVersion = orig })
+	injectedVersion = "v0.1.9"
+	stubBuildInfo(t, &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}})
+	if got := buildVersion(); got != "v0.1.9" {
+		t.Errorf("buildVersion = %q, want %q", got, "v0.1.9")
+	}
+}
+
 // TestVersion goes through the subcommand with the build info the test
 // chooses, since the one the test binary really carries depends on how go
 // test built it.
