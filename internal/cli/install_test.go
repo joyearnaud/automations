@@ -224,8 +224,7 @@ func TestInstall_doesNotOverwriteExistingPlist(t *testing.T) {
 	var calls [][]string
 	var out, errb bytes.Buffer
 	resolveBinary := func() (string, error) {
-		t.Error("resolveBinary should not be called when plist already exists")
-		return "", errors.New("unexpected call")
+		return "/opt/test/bin/automation", nil
 	}
 	code := installCmd(&out, &errb, plist, state.LaunchdLabel, "/usr/bin:/bin", resolveBinary, launchctlRecorder(&calls, "", nil))
 	if code != 0 || errb.Len() != 0 {
@@ -233,6 +232,10 @@ func TestInstall_doesNotOverwriteExistingPlist(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "plist généré") {
 		t.Errorf("stdout = %q, should not mention plist generation", out.String())
+	}
+	wantNotifier := "notificateur installé : " + filepath.Join(home, "state", "AutomationNotifier.app")
+	if !strings.Contains(out.String(), wantNotifier) {
+		t.Errorf("stdout = %q, want substring %q", out.String(), wantNotifier)
 	}
 	got, err := os.ReadFile(plist)
 	if err != nil {

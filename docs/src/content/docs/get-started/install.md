@@ -45,8 +45,9 @@ What `automation install` does:
 
    *(English: "plist generated: `<path>` — editable by hand".)* An existing plist is never overwritten, so hand edits to `PATH` or other keys are preserved across upgrades. If the plist cannot be written, the command prints `écriture du plist « <path> » impossible (...)` *(cannot write plist)* and exits `1`.
 2. Creates the state root directory (`~/.local/state/automations`, or `AUTOMATIONS_STATE_DIR`) if it does not exist yet so `tick.state` and `launchd.log` can be written.
-3. Loads the agent with `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/io.github.joyearnaud.automations.plist`.
-4. If the agent is already loaded (`launchctl` reports `already` or `: 5: `), restarts it with `launchctl kickstart -k gui/<uid>/io.github.joyearnaud.automations` so the current binary runs right away.
+3. Builds the notifier: writes `open-automation.command` (runs the installed binary with the default terminal when a banner is clicked) and compiles the `AutomationNotifier.app` Swift helper with `swiftc`, signs it ad hoc with `codesign`, registers it with `lsregister`, then prints `notificateur installé : <path>`. macOS attributes its banners to **Automation**, and a click opens the terminal on `automation`. If `swiftc` is missing or the build fails, a `notificateur indisponible (...)` warning is printed on stderr and the clock still installs; notifications then keep using `osascript` (clicking those opens Script Editor).
+4. Loads the agent with `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/io.github.joyearnaud.automations.plist`.
+5. If the agent is already loaded (`launchctl` reports `already` or `: 5: `), restarts it with `launchctl kickstart -k gui/<uid>/io.github.joyearnaud.automations` so the current binary runs right away.
 
 > **Do not run `go run ./cmd/automation install`:** the generated plist would record Go's ephemeral build binary in `ProgramArguments[0]`, and because `automation install` never overwrites an existing plist, running `automation install` later from the installed binary will not repair it.
 
@@ -58,7 +59,7 @@ Scheduled runs announce themselves with macOS notifications, and macOS can silen
 automation notify
 ```
 
-It posts a test banner the way a scheduled run does and prints what to check when none appears — a Focus *(Concentration)* mode that mutes it, or **Script Editor** not allowed to notify. See [Notifications](/automations/concepts/notifications/).
+It posts a test banner the way a scheduled run does and prints what to check when none appears — a Focus *(Concentration)* mode that mutes it, or **Automation** not allowed to notify (or **Script Editor** under the osascript fallback). See [Notifications](/automations/concepts/notifications/).
 
 See [Managing launchd](/automations/guides/launchd/) for the generated plist's keys and how to adjust `EnvironmentVariables.PATH` or reload after editing it.
 

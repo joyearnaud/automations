@@ -1,11 +1,11 @@
 ---
 title: Notifications
-description: The three scheduled-run macOS notifications, exact French messages and English translations, /usr/bin/osascript delivery, truncation, the Focus and Script Editor settings that silence banners, and automation notify.
+description: The three scheduled-run macOS notifications, exact French messages and English translations, delivery through the Automation helper app (with osascript as fallback), click-to-open-terminal, truncation, the Focus and notification permissions that silence banners, and automation notify.
 sidebar:
   order: 6
 ---
 
-Scheduled runs post macOS desktop notifications through `/usr/bin/osascript` so you know when an unattended run starts, how it ended, or when a slot was missed while the Mac was away.
+Scheduled runs post macOS desktop notifications through the **Automation** helper app that `automation install` builds, so you know when an unattended run starts, how it ended, or when a slot was missed while the Mac was away — and clicking a banner opens the default terminal on `automation`.
 
 ## What notifies — and what stays silent
 
@@ -48,47 +48,53 @@ Posted by `tickAutomation` when a due slot is past `grace_minutes + 1 minute` an
 - **Subtitle**: `⊘ créneau manqué` *(English: "missed slot")*
 - **Message**: `prévue le DD/MM à HH:MM · <late> de retard` *(English: "scheduled on DD/MM at HH:MM · `<late>` late")*, plus `, délai de rattrapage <grace>` *(English: ", catch-up window `<grace>`")* when `grace_minutes > 0` (omitted when `grace_minutes = 0`).
 
-## Delivery via `/usr/bin/osascript`
+## Delivery through the notifier app
 
-`notify.OsaScript` runs:
+`automation install` builds two files under the state root (`~/.local/state/automations/`, or `AUTOMATIONS_STATE_DIR`):
+
+- `AutomationNotifier.app` — a small Swift app compiled with `swiftc`, ad-hoc signed with `codesign`, registered with LaunchServices (`lsregister -f`), bundle name **Automation**, identifier `io.github.joyearnaud.automations.notifier`, executable `Contents/MacOS/AutomationNotifier`.
+- `open-automation.command` — a tiny executable shell script that runs the installed `automation` binary.
+
+`notify.Helper` launches the app through LaunchServices (`open -W -a <app> --args <status-file> <message> <title> <subtitle>`). The app asks macOS for notification permission, schedules the banner with `UNUserNotificationCenter`, writes `ok` or the refusal to the status file, and quits; Notify reads that file and reports a refusal as an error. macOS attributes the banner to **Automation** instead of Script Editor. Clicking the banner — or its **Show** *(Afficher)* button — launches the app with no argument; its notification delegate opens `open-automation.command`; macOS runs `.command` files with the application associated with them, which is the default terminal (`Terminal.app` unless you changed the association, for example to Ghostty or iTerm in Finder's **Get Info → Open with → Change All**). The terminal opens on `automation`, the interface where the run's detail is read.
+
+When `AutomationNotifier.app` is absent — an install that predates it, one without `swiftc`, or one whose build step failed — `notify.OsaScript` is used instead and runs:
 
 ```text
 /usr/bin/osascript -e 'display notification "<message>" with title "<title>" subtitle "<subtitle>" sound name "default"'
 ```
 
-(omitting the `subtitle` clause if empty).
+(omitting the `subtitle` clause if empty). macOS then attributes the banner to **Script Editor**, and a click opens that app on its file-opening panel. `automation install` prints `notificateur installé : <path>` when the helper was built, or a `notificateur indisponible (...)` warning on stderr when it was not; the clock still installs in that case.
 
-Guardrails built into `internal/notify/notify.go`:
-
-- **10-second guard delay (`DefaultTimeout = 10s`)**: `osascript` runs in its own process group (`SysProcAttr{Setpgid: true}`). If it hangs past 10 seconds, `SIGKILL` is sent to `-pid` (with `WaitDelay = 1s`), so a stuck Notification Center never stalls a run or a minute tick.
-- **Rune truncation and sanitization**: line breaks (`\n`, `\r`) and tabs (`\t`) are replaced with spaces. **Title and subtitle are cut at 80 runes** (`maxTitle = 80`) and **message at 200 runes** (`maxMessage = 200`), appending `…` **before** escaping `\` and `"` so truncation never splits an escape sequence.
+Guardrails built into `internal/notify`:
+- **10-second guard delay (`DefaultTimeout = 10s`)**: `open` or `osascript` runs in its own process group (`SysProcAttr{Setpgid: true}`). If it hangs past 10 seconds, `SIGKILL` is sent to `-pid` (with `WaitDelay = 1s`), so a stuck Notification Center never stalls a run or a minute tick.
+- **Rune truncation and sanitization**: line breaks (`\n`, `\r`) and tabs (`\t`) are replaced with spaces. **Title and subtitle are cut at 80 runes** (`maxTitle = 80`) and **message at 200 runes** (`maxMessage = 200`), appending `…` to a cut text.
 - **Non-fatal failures**: a failed notification never changes a run's outcome or makes `tick` exit non-zero. The runner logs one line to `launchd.log`:
 
   ```text
   <slug>: notification impossible (<detail>)
   ```
 
-  *(English: "`<slug>`: notification failed (`<detail>`)".)* Depending on the failure, `<detail>` is `osascript: délai de garde de 10 s dépassé` *(guard delay of 10 s exceeded)*, `osascript: appel annulé (...)`, or `osascript a échoué (...)`.
+  *(English: "`<slug>`: notification failed (`<detail>`)".)* Depending on the failure, `<detail>` is `notificateur: délai de garde de 10 s dépassé` *(guard delay of 10 s exceeded)*, `notificateur: appel annulé (...)`, or `notificateur a échoué (...)` — with `osascript: …` and `osascript a échoué (...)` when the fallback notifier runs.
 
 ## When no banner ever appears
 
-`osascript` exits `0` whether macOS shows the banner or silences it, so neither `launchd.log` nor the run's outcome records a muted notification. Two macOS settings silence every banner this way:
+`osascript` and the helper exit `0` whether macOS shows the banner or silences it, so neither `launchd.log` nor the run's outcome records a muted notification. Two macOS settings silence every banner this way:
 
-1. **A Focus mode is on** *(Concentration)*. The active mode delivers a notification from an app it does not allow **without banner or sound**: it only sits in Notification Center's history. A mode left on for months gives no sign of it — the apps it allows keep notifying. Fix: in **System Settings → Focus → `<mode>`**, add **Script Editor** *(Éditeur de script)* to the allowed apps, or turn the mode off.
-2. **Script Editor was never allowed to notify.** Since macOS 15 Sequoia, a notification sent by `osascript` is dropped — it never reaches Notification Center — until **Script Editor** is allowed, and macOS never prompts for it. One-time fix: open **Script Editor**, run `display notification "Bonjour"` once, accept the prompt (or allow **Script Editor** under **System Settings → Notifications**).
+1. **A Focus mode is on** *(Concentration)*. The active mode delivers a notification from an app it does not allow **without banner or sound**: it only sits in Notification Center's history. A mode left on for months gives no sign of it — the apps it allows keep notifying. Fix: in **System Settings → Focus → `<mode>`**, add **Automation** (or **Script Editor** *(Éditeur de script)* when the osascript fallback runs) to the allowed apps, or turn the mode off.
+2. **The sending app was never allowed to notify.** **Automation** must be allowed under **System Settings → Notifications** (macOS may ask the first time the helper asks). For the osascript fallback, since macOS 15 Sequoia a notification sent by `osascript` is dropped — it never reaches Notification Center — until **Script Editor** is allowed, and macOS never prompts for it: open **Script Editor**, run `display notification "Bonjour"` once, accept the prompt.
 
 Run `automation notify` right after `automation install`: it posts a test banner the way a scheduled run does, then prints these checks. The two cases are told apart in Notification Center (click the clock in the menu bar): the notification muted by a Focus mode is listed there, the one from an unauthorized Script Editor is not.
 
 ## Letting banners through on macOS
 
-Because banners are posted by `/usr/bin/osascript`, macOS attributes them to **Script Editor** (`« Éditeur de script »` on French macOS), so every setting below is Script Editor's.
+With the helper installed, banners are attributed to **Automation** (`AutomationNotifier.app`); with the osascript fallback they are attributed to **Script Editor** (`« Éditeur de script »` on French macOS).
 
 1. Check the two silencings above with `automation notify`.
-2. Open **System Settings → Notifications → Script Editor** *(Réglages Système → Notifications → Éditeur de script)* and make sure notifications are allowed.
+2. Open **System Settings → Notifications → Automation** *(Réglages Système → Notifications → Automation)* and make sure notifications are allowed (or **Script Editor** in the fallback case).
 3. Choose **Alerts** *(Alertes)* instead of **Banners** if you want notifications to stay on screen until dismissed.
-4. Open **System Settings → Focus** *(Concentration)*: every mode you keep on must list **Script Editor** among its allowed apps.
+4. Open **System Settings → Focus** *(Concentration)*: every mode you keep on must list **Automation** (or **Script Editor**) among its allowed apps.
 
-Clicking a banner — or its **Show** *(Afficher)* button — brings **Script Editor** to the front, and launches it on its file-opening panel when it is not running: nothing is to be picked there, close the panel. To read a run, open `automation` or run `automation report <slug>`.
+Clicking a banner — or its **Show** *(Afficher)* button — opens the default terminal, the application macOS associates with `.command` files, running `automation`. Under the osascript fallback it brings **Script Editor** to the front on its file-opening panel instead: nothing is to be picked there, close the panel and open `automation` or run `automation report <slug>`.
 
 ---
 

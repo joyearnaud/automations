@@ -7,6 +7,8 @@ const CLI_EXIT_CODES = ['0', '1', '2', '130'];
 const KEY_FILE_PATHS = [
   'tick.state',
   'launchd.log',
+  'AutomationNotifier.app',
+  'open-automation.command',
   'state.json',
   'meta.json',
   'prompt.txt',

@@ -212,6 +212,8 @@ const MATCHING_FILES_MD = `# Files
 
 - \`tick.state\` (\`last_tick_at\`)
 - \`launchd.log\`
+- \`AutomationNotifier.app\`
+- \`open-automation.command\`
 - \`state.json\` (\`next_at\`)
 - \`meta.json\` (\`slug\`)
 - \`prompt.txt\`

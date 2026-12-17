@@ -118,6 +118,14 @@ func Script(n Notification) string {
 
 // quote is s as an AppleScript string literal, cut to max runes first.
 func quote(s string, max int) string {
+	s = strings.ReplaceAll(clip(s, max), `\`, `\\`)
+	s = strings.ReplaceAll(s, `"`, `\"`)
+	return `"` + s + `"`
+}
+
+// clip is s with line breaks and tabs turned into spaces, cut to max runes
+// and ending a cut one with "…".
+func clip(s string, max int) string {
 	s = strings.Map(func(r rune) rune {
 		switch r {
 		case '\n', '\r', '\t':
@@ -128,7 +136,5 @@ func quote(s string, max int) string {
 	if utf8.RuneCountInString(s) > max {
 		s = string([]rune(s)[:max]) + "…"
 	}
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `"`, `\"`)
-	return `"` + s + `"`
+	return s
 }

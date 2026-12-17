@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -138,8 +139,24 @@ var OpenTUI = tui.Run
 var (
 	NewInhibitor    = func() power.Inhibitor { return power.Caffeinate{} }
 	NewPowerChecker = func() power.Checker { return power.MacOSChecker{} }
-	NewNotifier     = func() notify.Notifier { return notify.OsaScript{} }
+	NewNotifier     = defaultNotifier
 )
+
+// defaultNotifier posts through the notifier app `automation install` built
+// when it exists — a click on its banner opens the default terminal on
+// `automation` — and falls back to osascript otherwise, whose click opens
+// Script Editor.
+func defaultNotifier() notify.Notifier {
+	root, err := state.DefaultRoot()
+	if err != nil {
+		return notify.OsaScript{}
+	}
+	app := filepath.Join(root, notify.HelperName)
+	if info, err := os.Stat(notify.HelperExecutablePath(app)); err == nil && !info.IsDir() {
+		return notify.Helper{Path: app}
+	}
+	return notify.OsaScript{}
+}
 
 // openTUI opens the interface until the user quits: exit 0 when it closed
 // cleanly, 1 when it could not open or when the directories cannot be

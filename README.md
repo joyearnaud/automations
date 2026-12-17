@@ -4,7 +4,7 @@
 
 ## Requirements
 
-- macOS (`launchd`, notifications through `osascript`, sleep prevention through `caffeinate`, and closed-lid battery checks through `pmset`/`ioreg` — all built in). On laptops, `caffeinate = true` (default) keeps runs awake on AC or while open, and defers scheduled launches while the lid is closed on battery so `grace_minutes` catches up at next wake.
+- macOS (`launchd`, notifications through a small `Automation` helper app built by `automation install` with `osascript` as fallback, sleep prevention through `caffeinate`, and closed-lid battery checks through `pmset`/`ioreg` — all built in). On laptops, `caffeinate = true` (default) keeps runs awake on AC or while open, and defers scheduled launches while the lid is closed on battery so `grace_minutes` catches up at next wake.
 - Go 1.27.1 or later (matching `go.mod`), to install and update
 - [`pi`](https://github.com/earendil-works/pi) or [`ante`](https://github.com/AntigmaLabs/ante), only to run prompt automations
 
@@ -48,7 +48,7 @@ automation upgrade
    automation run <slug>
    ```
 
-   Scheduled runs post a macOS notification when they start and end; `automation notify` sends a test banner and says what to check if none appears.
+   Scheduled runs post a macOS notification when they start and end; clicking a banner opens the default terminal on `automation`, and `automation notify` sends a test banner and says what to check if none appears.
 
 ## Documentation
 

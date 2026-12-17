@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -81,5 +83,35 @@ func TestFreshDirs_neverPostsARealBanner(t *testing.T) {
 	freshDirs(t)
 	if _, ok := cli.NewNotifier().(*spyNotifier); !ok {
 		t.Errorf("NewNotifier() = %T, want a spy", cli.NewNotifier())
+	}
+}
+
+// With the notifier app installed, notify explains the Automation identity
+// and that a click opens the default terminal, not Script Editor's opening
+// panel.
+func TestNotify_helperHelpTalksAboutTheTerminalAndAutomation(t *testing.T) {
+	freshDirs(t)
+	app := filepath.Join(t.TempDir(), notify.HelperName)
+	fakeOpen := filepath.Join(t.TempDir(), "open")
+	// The fake open stands in for /usr/bin/open: its last argument is the
+	// status file the helper writes "ok" into.
+	script := "#!/bin/sh\nprintf ok > \"$5\"\n"
+	if err := os.WriteFile(fakeOpen, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prev := cli.NewNotifier
+	t.Cleanup(func() { cli.NewNotifier = prev })
+	cli.NewNotifier = func() notify.Notifier { return notify.Helper{Path: app, OpenPath: fakeOpen} }
+	var out, errb bytes.Buffer
+	if code := cli.Run([]string{"notify"}, &out, &errb); code != 0 || errb.Len() != 0 {
+		t.Fatalf("notify = %d, stderr = %q", code, errb.String())
+	}
+	for _, want := range []string{"« Automation »", "terminal par défaut", ".command"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("stdout lacks %q:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "Éditeur de script") {
+		t.Errorf("stdout still speaks of Script Editor with the helper notifier:\n%s", out.String())
 	}
 }

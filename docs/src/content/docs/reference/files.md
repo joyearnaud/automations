@@ -21,6 +21,8 @@ sidebar:
 ~/.local/state/automations/
 ├── tick.state                          # daemon heartbeat (TickState JSON)
 ├── launchd.log                         # tick logs, spawned runs' stdout/stderr, notification errors
+├── AutomationNotifier.app/             # Swift notifier helper built and registered by automation install (bundle name Automation)
+├── open-automation.command             # executed by the default terminal when a banner is clicked (runs automation)
 └── <slug>/
     ├── state.json                      # per-automation scheduling state (AutomationState JSON)
     └── runs/

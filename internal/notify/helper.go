@@ -1,0 +1,232 @@
+package notify
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// HelperName is the .app bundle `automation install` builds under the state
+// root. Posting from it makes macOS attribute the banner to it (bundle name
+// "Automation") instead of Script Editor, so clicking the banner launches
+// the helper, whose notification delegate opens the terminal on `automation`.
+//
+// An AppleScript applet compiled by osacompile was tried first and rejected:
+// on macOS 26 its legacy connection is denied by usernoted, so no banner
+// ever appears. A compiled helper launched through LaunchServices is
+// validated and gets its own notification identity.
+const HelperName = "AutomationNotifier.app"
+
+// HelperExecutable is the Mach-O binary inside HelperName, written by swiftc.
+const HelperExecutable = "AutomationNotifier"
+
+// HelperBundleID is the bundle identifier of HelperName.
+const HelperBundleID = "io.github.joyearnaud.automations.notifier"
+
+// HelperCommandName is the .command file, next to the helper under the state
+// root, that a click opens: the default handler of .command files — the
+// user's default terminal — runs it.
+const HelperCommandName = "open-automation.command"
+
+// Helper posts notifications through the app bundle at Path. It must be
+// launched through LaunchServices (`open -W -a`), never by executing its
+// binary directly: macOS validates the client by its application identity,
+// and a direct run is refused with "Notifications are not allowed".
+type Helper struct {
+	Path    string        // the .app bundle; empty posts nothing
+	Timeout time.Duration // the guard delay of one post; zero means DefaultTimeout
+	// OpenPath is the launch-services tool; empty means /usr/bin/open. Tests
+	// point it at a script of their own instead.
+	OpenPath string
+}
+
+func (h Helper) openPath() string {
+	if h.OpenPath != "" {
+		return h.OpenPath
+	}
+	return "/usr/bin/open"
+}
+
+func (h Helper) timeout() time.Duration {
+	if h.Timeout > 0 {
+		return h.Timeout
+	}
+	return DefaultTimeout
+}
+
+// Notify writes n into a status file, launches the helper with that file and
+// the message, title and subtitle as arguments, and waits (open -W) for it to
+// quit or for the guard delay. The helper writes "ok" once macOS accepted the
+// notification, or the refusal it got; Notify reads it back and returns the
+// French error of a refusal.
+func (h Helper) Notify(ctx context.Context, n Notification) error {
+	if h.Path == "" {
+		return fmt.Errorf("notificateur: application absente")
+	}
+	statusFile, err := os.CreateTemp("", "automation-notify-*.status")
+	if err != nil {
+		return fmt.Errorf("notificateur: fichier d'état impossible (%v)", err)
+	}
+	statusPath := statusFile.Name()
+	statusFile.Close()
+	os.Remove(statusPath)
+	defer os.Remove(statusPath)
+
+	runCtx, cancel := context.WithTimeout(ctx, h.timeout())
+	defer cancel()
+	cmd := exec.CommandContext(runCtx, h.openPath(), "-W", "-a", h.Path, "--args", statusPath,
+		clip(n.Message, maxMessage), clip(n.Title, maxTitle), clip(n.Subtitle, maxTitle))
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = time.Second
+	out, err := cmd.CombinedOutput()
+	switch {
+	case runCtx.Err() != nil && ctx.Err() == nil:
+		return fmt.Errorf("notificateur: délai de garde de %s dépassé", seconds(h.timeout()))
+	case ctx.Err() != nil:
+		return fmt.Errorf("notificateur: appel annulé (%v)", ctx.Err())
+	case err != nil:
+		if detail := strings.TrimSpace(string(out)); detail != "" {
+			return fmt.Errorf("notificateur a échoué (%s)", detail)
+		}
+		return fmt.Errorf("notificateur a échoué (%v)", err)
+	}
+	raw, err := os.ReadFile(statusPath)
+	if err != nil {
+		return fmt.Errorf("notificateur: réponse de l'application introuvable (%v)", err)
+	}
+	status := strings.TrimSpace(string(raw))
+	if status != "ok" {
+		if status == "" {
+			status = "refus sans message"
+		}
+		return fmt.Errorf("notificateur a échoué (%s)", status)
+	}
+	return nil
+}
+
+// HelperSource is the Swift program of the helper. With four arguments after
+// the executable — status file, message, title, subtitle — it asks macOS for
+// notification permission, schedules the banner, writes "ok" (or the
+// refusal) to the status file, and quits. Launched with none — a click on a
+// banner — it waits for the notification response and opens commandFile,
+// which the default terminal runs.
+func HelperSource(commandFile string) string {
+	return strings.ReplaceAll(helperSwift, "__COMMAND_FILE__", swiftString(commandFile))
+}
+
+const helperSwift = `import AppKit
+import UserNotifications
+
+let commandFile = __COMMAND_FILE__
+
+func writeStatus(_ path: String, _ text: String) {
+    try? text.write(toFile: path, atomically: true, encoding: .utf8)
+}
+
+func openAutomation() {
+    NSWorkspace.shared.open(URL(fileURLWithPath: commandFile))
+}
+
+final class Delegate: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        openAutomation()
+        completionHandler()
+        exit(0)
+    }
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let delegate = Delegate()
+let center = UNUserNotificationCenter.current()
+center.delegate = delegate
+
+let args = CommandLine.arguments
+if args.count >= 5 {
+    let statusPath = args[1]
+    let message = args[2]
+    let title = args[3]
+    let subtitle = args[4]
+    center.requestAuthorization(options: [.alert, .sound]) { granted, requestError in
+        guard granted else {
+            let reason = requestError.map { "\($0.localizedDescription)" } ?? "notifications refusées pour Automation"
+            writeStatus(statusPath, reason)
+            exit(1)
+        }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.subtitle = subtitle
+        content.body = message
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        center.add(request) { addError in
+            if let addError {
+                writeStatus(statusPath, addError.localizedDescription)
+                exit(1)
+            }
+            writeStatus(statusPath, "ok")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { exit(0) }
+        }
+    }
+    app.run()
+} else {
+    // Launched by a click on the banner (or its Show button): the response is
+    // delivered to the delegate shortly after launch.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { exit(0) }
+    app.run()
+}
+`
+
+// swiftString is s as a Swift string literal, with backslashes and quotes
+// escaped — no clipping, for paths.
+func swiftString(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `"`, `\"`)
+	return `"` + s + `"`
+}
+
+// ShellQuote is s as one POSIX shell word, for the .command file install
+// writes: single-quoted, inner single quotes as '\”.
+func ShellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// HelperPlist is the Info.plist of the helper bundle: an accessory app (no
+// Dock icon, launchable and activatable by a notification click) named
+// Automation, under HelperBundleID.
+const HelperPlist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key>
+	<string>` + HelperExecutable + `</string>
+	<key>CFBundleIdentifier</key>
+	<string>` + HelperBundleID + `</string>
+	<key>CFBundleName</key>
+	<string>Automation</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>LSUIElement</key>
+	<true/>
+</dict>
+</plist>
+`
+
+// HelperExecutablePath is the Mach-O binary inside the helper bundle at app.
+func HelperExecutablePath(app string) string {
+	return filepath.Join(app, "Contents", "MacOS", HelperExecutable)
+}

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/joyearnaud/automations/internal/notify"
 	"github.com/joyearnaud/automations/internal/state"
 )
 
@@ -26,6 +27,92 @@ var executablePath func() (string, error) = os.Executable
 var launchctl = func(name string, args ...string) (string, error) {
 	out, err := exec.Command(name, args...).CombinedOutput()
 	return string(out), err
+}
+
+// swiftc, codesign and lsregister build and register the notifier app under
+// the state root; tests replace them so go test never compiles an app on the
+// host.
+var (
+	swiftc = func(args ...string) (string, error) {
+		out, err := exec.Command("swiftc", args...).CombinedOutput()
+		return string(out), err
+	}
+	codesign = func(args ...string) (string, error) {
+		out, err := exec.Command("codesign", args...).CombinedOutput()
+		return string(out), err
+	}
+	lsregister = func(args ...string) (string, error) {
+		out, err := exec.Command("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", args...).CombinedOutput()
+		return string(out), err
+	}
+)
+
+// toolDetail names the output of a failed build tool, or its error when it
+// printed nothing.
+func toolDetail(out string, err error) string {
+	if detail := strings.TrimSpace(out); detail != "" {
+		return detail
+	}
+	return err.Error()
+}
+
+// buildNotifier writes the .command file that opens the terminal on
+// automation, then compiles the Swift notifier app beside it and registers
+// it with LaunchServices: macOS validates a notification client by its
+// application identity, so the app must be built, signed (ad hoc) and
+// registered before it can post. The app is built in a temporary bundle and
+// swapped in, so a failed build leaves a previous one intact. Errors are
+// French: install prints them as a warning and keeps osascript as the
+// notifier.
+func buildNotifier(root, binaryPath string) error {
+	commandFile := filepath.Join(root, notify.HelperCommandName)
+	body := "#!/bin/sh\nexec " + notify.ShellQuote(binaryPath) + "\n"
+	if err := os.WriteFile(commandFile, []byte(body), 0o755); err != nil {
+		return fmt.Errorf("écriture de « %s » impossible (%v)", commandFile, err)
+	}
+	appPath := filepath.Join(root, notify.HelperName)
+	tmpApp := appPath + ".tmp"
+	if err := os.RemoveAll(tmpApp); err != nil {
+		return fmt.Errorf("écriture de « %s » impossible (%v)", appPath, err)
+	}
+	defer os.RemoveAll(tmpApp)
+	macOS := filepath.Join(tmpApp, "Contents", "MacOS")
+	if err := os.MkdirAll(macOS, 0o755); err != nil {
+		return fmt.Errorf("écriture de « %s » impossible (%v)", appPath, err)
+	}
+	if err := os.WriteFile(filepath.Join(tmpApp, "Contents", "Info.plist"), []byte(notify.HelperPlist), 0o644); err != nil {
+		return fmt.Errorf("écriture de « %s » impossible (%v)", appPath, err)
+	}
+	src, err := os.CreateTemp(root, "notifier-*.swift")
+	if err != nil {
+		return fmt.Errorf("écriture de l'application impossible (%v)", err)
+	}
+	srcPath := src.Name()
+	defer os.Remove(srcPath)
+	if _, err := src.WriteString(notify.HelperSource(commandFile)); err != nil {
+		src.Close()
+		return fmt.Errorf("écriture de l'application impossible (%v)", err)
+	}
+	if err := src.Close(); err != nil {
+		return fmt.Errorf("écriture de l'application impossible (%v)", err)
+	}
+	exe := filepath.Join(macOS, notify.HelperExecutable)
+	if out, err := swiftc("-O", srcPath, "-o", exe, "-framework", "UserNotifications"); err != nil {
+		return fmt.Errorf("swiftc a échoué (%s)", toolDetail(out, err))
+	}
+	if out, err := codesign("--force", "--sign", "-", tmpApp); err != nil {
+		return fmt.Errorf("codesign a échoué (%s)", toolDetail(out, err))
+	}
+	if err := os.RemoveAll(appPath); err != nil {
+		return fmt.Errorf("écriture de « %s » impossible (%v)", appPath, err)
+	}
+	if err := os.Rename(tmpApp, appPath); err != nil {
+		return fmt.Errorf("écriture de « %s » impossible (%v)", appPath, err)
+	}
+	if out, err := lsregister("-f", appPath); err != nil {
+		return fmt.Errorf("enregistrement de « %s » impossible (%s)", appPath, toolDetail(out, err))
+	}
+	return nil
 }
 
 // defaultLaunchdPath is the static PATH fallback used when generating a plist
@@ -142,12 +229,12 @@ func installCmd(stdout, stderr io.Writer, plistPath, label, pathEnv string, reso
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	binaryPath, err := resolveBinary()
+	if err != nil {
+		fmt.Fprintf(stderr, "chemin du binaire introuvable (%v)\n", err)
+		return 1
+	}
 	if _, err := os.Stat(plistPath); errors.Is(err, fs.ErrNotExist) {
-		binaryPath, err := resolveBinary()
-		if err != nil {
-			fmt.Fprintf(stderr, "chemin du binaire introuvable (%v)\n", err)
-			return 1
-		}
 		if pathEnv == "" {
 			home, err := os.UserHomeDir()
 			if err != nil {
@@ -193,6 +280,14 @@ func installCmd(stdout, stderr io.Writer, plistPath, label, pathEnv string, reso
 			fmt.Fprintf(stderr, "chargement de l'horloge refusé par launchctl (%s), redémarrage impossible (%s)\n", launchctlDetail(out, err), launchctlDetail(ksOut, ksErr))
 			return 1
 		}
+	}
+	// The notifier app is what makes a click on a banner open the terminal;
+	// when it cannot be built, osascript still posts the notifications, so
+	// the clock stays installed and the warning names the fallback.
+	if err := buildNotifier(root, binaryPath); err != nil {
+		fmt.Fprintf(stderr, "notificateur indisponible (%v) : les notifications gardent l'identité d'osascript\n", err)
+	} else {
+		fmt.Fprintf(stdout, "notificateur installé : %s\n", filepath.Join(root, notify.HelperName))
 	}
 	fmt.Fprintln(stdout, "horloge installée")
 	return 0
