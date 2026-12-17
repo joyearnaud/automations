@@ -17,10 +17,13 @@ Repo-specific guardrails for `github.com/joyearnaud/automations`.
 
 ## Verification
 
-- Go: `test -z "$(gofmt -l .)" && go vet ./... && go test -count=1 ./... && go build ./...`
-  Tests must pass with no host `pi`, `ante`, `caffeinate`, `pmset`, or `ioreg` binary on `PATH`.
-- Docs (`docs/`, Node `>=22.23.4`, `pnpm@12.29.0`; wrap with `mise exec node@22 --` if host Node
-  differs): `pnpm test && pnpm verify:reference && pnpm snapshots:check && pnpm build && pnpm check:dist`.
+- `scripts/verify` runs the Go gate (gofmt, vet, test, build; tests must pass with no host `pi`,
+  `ante`, `caffeinate`, `pmset`, or `ioreg` binary on `PATH`) and the docs gate (`docs/`: test,
+  reference check, snapshots check, build, dist check, mobile check), stopping at the first
+  failure. Run it before every push; the `pre-push` hook in `.githooks/` runs it on every push once
+  `git config core.hooksPath .githooks` is set (one time per clone; `git push --no-verify`
+  bypasses it). Docs need Node `>=22.23.4` and `pnpm@12.29.0`; the script wraps pnpm with
+  `mise exec node@22 --` when host Node differs.
 
 ## Documentation — five surfaces, every time
 

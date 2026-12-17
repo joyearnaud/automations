@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Runs the repository's verification gates and stops at the first failing step:
+#
+#   Go   (repo root)  gofmt, go vet, go test, go build
+#   Docs (docs/)      pnpm test, verify:reference, snapshots:check, build, check:dist,
+#                     and test:mobile once docs/scripts/check-mobile.mjs exists
+#
+# Usage: scripts/verify [--go-only | --docs-only]
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/verify [--go-only | --docs-only]
+
+Runs the Go gate (gofmt, vet, test, build) and the docs gate (test, reference
+check, snapshots check, build, dist check, mobile check), stopping at the first
+failing step.
+
+  --go-only     run the Go gate only
+  --docs-only   run the docs gate only
+  -h, --help    show this help
+EOF
+}
+
+# step <name> <command...>: announce the step, then run it; `set -e` stops the script when it fails.
+step() {
+  local name=$1
+  shift
+  echo "==> $name"
+  "$@"
+}
+
+go_gate() {
+  step gofmt test -z "$(gofmt -l .)"
+  step "go vet" go vet ./...
+  step "go test" go test -count=1 ./...
+  step "go build" go build ./...
+}
+
+# docs/package.json requires Node >= 22.23.4 ("engines.node").
+node_is_new_enough() {
+  local version
+  version=$(node --version 2>/dev/null) || return 1
+  [[ $version =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+) ]] || return 1
+  local -i number=$((10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 1000 + 10#${BASH_REMATCH[3]}))
+  (( number >= 22 * 1000000 + 23 * 1000 + 4 ))
+}
+
+# Set by docs_gate when the default node is too old, or missing, for docs/.
+wrap_node=false
+
+# Runs pnpm in docs/, through `mise exec node@22 --` in that case.
+run_pnpm() {
+  if [[ $wrap_node == true ]]; then
+    mise exec node@22 -- pnpm "$@"
+  else
+    pnpm "$@"
+  fi
+}
+
+docs_gate() {
+  cd docs
+  if ! node_is_new_enough; then
+    wrap_node=true
+    echo "node $(node --version 2>/dev/null || echo 'not found') is not >= 22.23.4: running pnpm through mise exec node@22 --"
+  fi
+  if [[ ! -d node_modules ]]; then
+    step "pnpm install --frozen-lockfile" run_pnpm install --frozen-lockfile
+  fi
+  step "pnpm test" run_pnpm test
+  step "pnpm verify:reference" run_pnpm verify:reference
+  step "pnpm snapshots:check" run_pnpm snapshots:check
+  step "pnpm build" run_pnpm build
+  step "pnpm check:dist" run_pnpm check:dist
+  if [[ -f scripts/check-mobile.mjs ]]; then
+    step "pnpm test:mobile" run_pnpm test:mobile
+  fi
+}
+
+main() {
+  local gate=all arg
+  for arg in "$@"; do
+    case $arg in
+      --go-only) gate=go ;;
+      --docs-only) gate=docs ;;
+      -h|--help) usage; return 0 ;;
+      *)
+        echo "scripts/verify: unknown option: $arg" >&2
+        usage >&2
+        return 2
+        ;;
+    esac
+  done
+
+  # The script lives in <repo>/scripts, whatever the caller's working directory is.
+  cd "${0%/*}/.."
+  if [[ $gate != docs ]]; then go_gate; fi
+  if [[ $gate != go ]]; then docs_gate; fi
+}
+
+main "$@"

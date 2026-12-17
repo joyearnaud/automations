@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs scripts/verify before a push and refuses the push when it fails.
+#
+# Not installed by default: opt in once per clone with `git config core.hooksPath .githooks`
+# (bypass once with `git push --no-verify`). Git feeds the hook the ref updates on stdin and
+# the remote name and URL as arguments; neither is used.
+set -eu
+
+cd "$(git rev-parse --show-toplevel)"
+
+if ! scripts/verify < /dev/null; then
+  echo "pre-push: scripts/verify failed, push refused (bypass with: git push --no-verify)" >&2
+  exit 1
+fi
