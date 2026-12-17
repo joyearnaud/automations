@@ -247,6 +247,8 @@ const HelperPlist = `<?xml version="1.0" encoding="UTF-8"?>
 	<string>1.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Automation ouvre une fenêtre Ghostty sur l'interface au clic sur une notification.</string>
 </dict>
 </plist>
 `
