@@ -110,3 +110,14 @@ h6,
 .site-title {
   font-family: 'Fraunces Variable', Georgia, serif;
 }
+
+/* Long inline tokens (paths, module names) wrap instead of widening the
+   content column past a phone screen. Tables keep their own overflow: a
+   breakable token there would shrink a column that has room for it. */
+.sl-markdown-content :not(pre) > code {
+  overflow-wrap: anywhere;
+}
+
+.sl-markdown-content table code {
+  overflow-wrap: normal;
+}
