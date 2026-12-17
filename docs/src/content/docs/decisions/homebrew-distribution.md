@@ -1,6 +1,6 @@
 ---
 title: Distributing through Homebrew
-description: Why releases publish prebuilt darwin binaries and a Homebrew formula in joyearnaud/homebrew-tap, and why automation upgrade refuses a Homebrew-managed binary.
+description: Why releases publish prebuilt darwin binaries and a Homebrew formula in joyearnaud/homebrew-tap, and why the upgrade subcommand was removed in v0.2.0.
 sidebar:
   order: 9
 ---
@@ -15,7 +15,7 @@ Each annotated `vX.Y.Z` tag triggers a release workflow that runs GoReleaser:
 
 Users install with `brew tap joyearnaud/tap` then `brew install joyearnaud/tap/automation`. Homebrew 6 and later require tap trust: installing the fully qualified name trusts only that formula; installing by short name requires `brew trust --formula joyearnaud/tap/automation` first.
 
-`automation upgrade` refuses a binary Homebrew manages. Before querying `go`, it resolves the running executable's path (`os.Executable`, symlinks followed) and checks for a `Cellar/automation/` component. When found, it prints `automation est installé par Homebrew : lancez « brew upgrade automation »` on stderr and exits `1`, without touching the binary, the clock, or `go`.
+`automation upgrade` was removed in v0.2.0: from that release on, the command prints the usage like any unknown command. Updating is `brew upgrade automation` for a Homebrew install, and `go install github.com/joyearnaud/automations/cmd/automation@latest` followed by `automation install` for a `go install` build.
 
 ## Why prebuilt binaries in a tap
 
@@ -23,9 +23,9 @@ The `go install` path documented in [Updating through go install at the latest t
 
 The alternative, `homebrew_casks` (the section GoReleaser recommends over `brews` since v2.16), was not used: casks install applications and trigger macOS quarantine on unsigned binaries, while a formula installs unsigned CLI binaries directly. `brews` still validates with a soft-deprecation warning; if a future major GoReleaser removes it, the formula moves to a cask with a quarantine-removal hook.
 
-## Why upgrade refuses instead of calling brew
+## Why upgrade was removed
 
-`brew upgrade` owns the Cellar file and the formula pin. Running `go install` over it would leave the installed version out of step with the formula, and a later `brew upgrade` would either skip the upgrade or reinstall over the Go-built binary. Refusing with the exact command costs one manual step and keeps `brew` the single owner of files it installed.
+`brew upgrade` owns the Cellar file and the formula pin, so a self-update command could only refuse on the install path Homebrew serves; its one remaining target was the `go install` route, which `go install …@latest` updates in one line. Until v0.1.9 the command refused Homebrew binaries after resolving the running path; a command that refuses where the tool is installed and duplicates a one-liner elsewhere cost more code, tests and documentation than it returned.
 
 ## Limits
 
@@ -35,4 +35,4 @@ The alternative, `homebrew_casks` (the section GoReleaser recommends over `brews
 
 ---
 
-*Source of truth: `.goreleaser.yaml`, `.github/workflows/release.yml`, `internal/cli/version.go`, `internal/cli/upgrade.go`, `joyearnaud/homebrew-tap`.*
+*Source of truth: `.goreleaser.yaml`, `.github/workflows/release.yml`, `internal/cli/version.go`, `joyearnaud/homebrew-tap`.*

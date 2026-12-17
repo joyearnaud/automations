@@ -1,9 +1,11 @@
 ---
 title: Updating through go install at the latest tag
-description: Why automation upgrade delegates to go install on the published module instead of replacing its own binary from GitHub releases or a Homebrew tap.
+description: Why automation upgrade delegated to go install on the published module instead of replacing its own binary from GitHub releases or a Homebrew tap, until its removal in v0.2.0.
 sidebar:
   order: 7
 ---
+
+> **Superseded in v0.2.0:** `automation upgrade` was removed — see [Distributing through Homebrew](/automations/decisions/homebrew-distribution/). A `go install` build updates with `go install github.com/joyearnaud/automations/cmd/automation@latest` followed by `automation install`. The rest of this page records the decision as it stood from v0.1.3 to v0.1.9.
 
 ## Decision
 
@@ -14,7 +16,7 @@ A release is an annotated `vX.Y.Z` tag pushed to GitHub, with a GitHub release f
 
 ## Why not prebuilt binaries or a Homebrew tap
 
-*Update: prebuilt binaries and a Homebrew tap now exist for Homebrew installs — see [Distributing through Homebrew](/automations/decisions/homebrew-distribution/). The reasoning below still governs the `go install` path and the refusal of `automation upgrade` on a Homebrew-managed binary.*
+*Update: prebuilt binaries and a Homebrew tap now exist for Homebrew installs — see [Distributing through Homebrew](/automations/decisions/homebrew-distribution/). The reasoning below governed the `go install` path until the subcommand was removed in v0.2.0.*
 
 - **Prebuilt binaries attached to GitHub releases (goreleaser) plus an install script:** it removes the Go toolchain requirement, but adds a release workflow, checksums, a download-and-replace path to make safe, and a second install layout to document. [Go as the implementation language](/automations/decisions/go-language/) chose `go install` for its one-command distribution.
 - **A Homebrew tap:** `brew upgrade` is familiar, but it needs a second repository and a formula per release, and builds from source anyway without bottling infrastructure.
@@ -35,4 +37,4 @@ Without the comparison, `upgrade` on a build made from a checkout after the last
 
 ---
 
-*Source of truth: `internal/cli/upgrade.go`, `internal/cli/version.go`, `internal/cli/install.go`.*
+*Source of truth when the command existed (v0.1.3 to v0.1.9): `internal/cli/upgrade.go`, `internal/cli/version.go`, `internal/cli/install.go`.*

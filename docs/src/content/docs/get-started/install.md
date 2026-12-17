@@ -94,20 +94,24 @@ This runs `launchctl bootout gui/<uid>/io.github.joyearnaud.automations`:
 
 ## 5. Update
 
+With a Homebrew install:
+
 ```bash
-automation upgrade
+brew upgrade automation
 ```
 
-`automation upgrade` installs the latest published release over the running binary and relaunches the clock:
+The plist points at the Homebrew link (`/opt/homebrew/bin/automation`, or `/usr/local/bin/automation` on Intel), which `brew upgrade` moves to the new version: the next tick, within a minute, runs it. To relaunch the clock right away, run `automation install`, which kickstarts the already-loaded agent.
 
-1. On a Homebrew-managed binary it refuses before querying `go`: it prints `automation est installé par Homebrew : lancez « brew upgrade automation »` *(installed by Homebrew: run brew upgrade automation)* on stderr and exits `1`. Update a Homebrew install with `brew upgrade automation` instead; the plist keeps pointing at the Homebrew-linked path, so the next tick runs the new binary.
-2. It asks the `go` tool which version `@latest` resolves to (`go list -m -json github.com/joyearnaud/automations@latest`). Without a `go` tool on `PATH`, or without access to the Go module proxy, it exits `1` with `go introuvable dans le PATH (...)` *(go not found on `PATH`)* or `dernière version introuvable (...)` *(latest version not found)*.
-3. When the running build is that version — build metadata such as `+dirty` does not count — it prints `automation déjà à jour (<version>)` *(already up to date)* and exits `0` without installing. A build newer than the latest release — one made from a checkout after the last tag — is kept as well: `automation <version> est plus récente que la dernière version publiée (<latest>) : mise à jour ignorée` *(newer than the latest published version: update ignored)*.
-4. Otherwise it runs `go install github.com/joyearnaud/automations/cmd/automation@<latest>`, at the version it just read, and prints `automation mise à jour : <old> → <new>` *(updated)*. A refused install exits `1` with `mise à jour impossible (...)` *(update impossible)*.
-5. When the binary you ran is not the file `go install` just wrote (where `go env GOBIN`, or the first `GOPATH` entry's `bin` folder, points), it warns on stderr: `attention : « <path> » n'est pas le binaire remplacé (« <path> ») : vérifie le PATH et ProgramArguments[0] du plist` *(warning: not the replaced binary — check `PATH` and the plist's `ProgramArguments[0]`)*.
-6. It relaunches the clock with `launchctl kickstart -k`, so the new binary ticks right away: `horloge relancée` *(clock relaunched)*. An agent that is not loaded stays that way: `horloge non chargée : rien à relancer` *(clock not loaded: nothing to relaunch)*. A refusal exits `1` with `relance de l'horloge refusée par launchctl (...)` *(relaunch refused by launchctl)*.
+With a `go install` build:
 
-The plist is never rewritten: `ProgramArguments[0]` keeps pointing at the same path, where `go install` put the new binary. The trade-offs behind this flow are recorded in [Updating through go install at the latest tag](/automations/decisions/go-install-upgrade/) and [Distributing through Homebrew](/automations/decisions/homebrew-distribution/).
+```bash
+go install github.com/joyearnaud/automations/cmd/automation@latest
+automation install
+```
+
+`go install` replaces the binary at the same path, so `ProgramArguments[0]` keeps pointing at it, and `automation install` kickstarts the loaded agent so the new version ticks right away (`horloge relancée` *(clock relaunched)*; an agent that is not loaded stays that way).
+
+`automation upgrade`, which ran `go install` on the latest release until v0.1.9, was removed in v0.2.0.
 
 ```bash
 automation version
@@ -115,10 +119,9 @@ automation version
 
 `automation version` prints the version that runs — `v0.1.3` for a release, the pseudo-version of a build from a checkout (`v0.1.3-0.2026…`, `+dirty` when the tree had uncommitted changes), or `développement (<commit>)` *(development)* for a build Go stamped no version into. It is the first thing to check when a changelog announces a feature the binary does not seem to have.
 
-Without the command, the two steps are `go install github.com/joyearnaud/automations/cmd/automation@latest` (the next tick, within a minute, runs the new binary) followed by `automation install`, which kickstarts the already-loaded agent.
 
 Next: [Create your first automation](/automations/get-started/first-automation/).
 
 ---
 
-*Source of truth: `internal/cli/install.go`, `internal/cli/upgrade.go`, `internal/cli/version.go`, `internal/cli/notify.go`, `examples/launchd/io.github.joyearnaud.automations.plist`, `README.md`.*
+*Source of truth: `internal/cli/install.go`, `internal/cli/version.go`, `internal/cli/notify.go`, `examples/launchd/io.github.joyearnaud.automations.plist`, `README.md`.*

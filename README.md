@@ -34,13 +34,7 @@ With a Homebrew install:
 brew upgrade automation
 ```
 
-With a `go install` install:
-
-```bash
-automation upgrade
-```
-
-`automation upgrade` installs the latest published release (it runs `go install` at the version `@latest` resolves to), relaunches the clock, and installs nothing when the running build is that release or newer. On a Homebrew-managed binary it refuses and tells you to run `brew upgrade automation`, so the formula stays in charge of that file. `automation version` prints the version that runs. The generated plist keeps pointing at the same binary path, so nothing else changes.
+The plist points at the Homebrew link, so the next tick runs the new binary. With a `go install` build, run `go install github.com/joyearnaud/automations/cmd/automation@latest` again, then `automation install` to relaunch the clock. `automation version` prints the version that runs.
 
 ## Quick start
 

@@ -3,6 +3,12 @@ title: Changelog
 description: Release history for automation.
 ---
 
+## Unreleased
+
+### Removed
+
+- `automation upgrade`. Homebrew is the update path (`brew upgrade automation`); a `go install` build updates with `go install github.com/joyearnaud/automations/cmd/automation@latest` followed by `automation install`. `automation version` is unchanged.
+
 ## v0.1.9
 
 ### Features

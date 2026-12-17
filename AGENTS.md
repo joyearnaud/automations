@@ -58,8 +58,7 @@ changes ride along with the next one.
    extracted arm64 archive prints the tag with `automation version`.
 
 Users install with `brew tap joyearnaud/tap` then `brew install joyearnaud/tap/automation`, and
-update with `brew upgrade automation` (the next tick runs the new binary); `automation upgrade`
-serves `go install` builds only. An expired `TAP_GITHUB_TOKEN` fails step 3 after the GitHub
+update with `brew upgrade automation` (the next tick runs the new binary). An expired `TAP_GITHUB_TOKEN` fails step 3 after the GitHub
 release exists: renew it (`gh secret set TAP_GITHUB_TOKEN --repo joyearnaud/automations`) and
 re-run the workflow.
 
