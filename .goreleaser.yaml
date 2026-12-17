@@ -14,7 +14,7 @@ builds:
       - amd64
       - arm64
     ldflags:
-      - -s -w -X github.com/joyearnaud/automations/internal/cli.injectedVersion={{ .Version }}
+      - -s -w -X github.com/joyearnaud/automations/internal/cli.injectedVersion={{ .Tag }}
 
 archives:
   - id: automation
@@ -33,7 +33,7 @@ brews:
     directory: Formula
     homepage: https://github.com/joyearnaud/automations
     description: Schedules agent prompts and shell commands on macOS through launchd
-    license: MIT
+    license: Apache-2.0
     install: |
       bin.install "automation"
     test: |
