@@ -22,6 +22,55 @@ jobs:
       - name: go build
         run: go build ./...
 
+  # The Release workflow only runs on a tag, where a broken .goreleaser.yaml
+  # is a broken release. A snapshot release needs no token and builds the
+  # same binaries and Homebrew formula.
+  release-config:
+    name: Release config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+      - name: goreleaser release --snapshot
+        run: goreleaser release --snapshot --clean --skip=publish
+      # The darwin binaries are Mach-O and cannot run on this Linux runner.
+      - name: Both binaries carry the tag
+        run: |
+          symbol='github.com/joyearnaud/automations/internal/cli.injectedVersion='
+          for target in dist/automation_darwin_arm64_* dist/automation_darwin_amd64_*; do
+            test -f "$target/automation" || { echo "::error::$target/automation is missing"; exit 1; }
+            injected="$(go version -m "$target/automation" | sed -n "s|.*-ldflags=.*-X ${symbol}\([^ \"]*\).*|\1|p")"
+            case "$injected" in
+              v*) echo "$target/automation: $symbol$injected" ;;
+              *) echo "::error::$target/automation carries \"$injected\", expected a version starting with \"v\""; exit 1 ;;
+            esac
+          done
+      - name: Formula license matches LICENSE
+        run: |
+          formula=dist/homebrew/Formula/automation.rb
+          # LICENSE is the single source of truth: its title and version line
+          # name the SPDX identifier Homebrew expects.
+          if grep -q '^ *Apache License *$' LICENSE && grep -q 'Version 2\.0, January 2004' LICENSE; then
+            expected=Apache-2.0
+          else
+            echo "::error::LICENSE is not the Apache License 2.0 this check knows how to name"
+            exit 1
+          fi
+          actual="$(sed -n 's/^  license "\(.*\)"$/\1/p' "$formula")"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::$formula says license \"$actual\", LICENSE is $expected"
+            exit 1
+          fi
+          echo "$formula: license \"$actual\", as LICENSE"
+
   site:
     name: Site
     runs-on: ubuntu-latest
