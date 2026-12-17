@@ -109,7 +109,7 @@ go install github.com/joyearnaud/automations/cmd/automation@latest
 automation install
 ```
 
-`go install` replaces the binary at the same path, so `ProgramArguments[0]` keeps pointing at it, and `automation install` kickstarts the loaded agent so the new version ticks right away (`horloge relancée` *(clock relaunched)*; an agent that is not loaded stays that way).
+`go install` replaces the binary at the same path, so `ProgramArguments[0]` keeps pointing at it, and `automation install` prints `horloge installée` *(clock installed)* after kickstarting the loaded agent so the new version ticks right away, or bootstrapping it when it is not loaded.
 
 `automation upgrade`, which ran `go install` on the latest release until v0.1.9, was removed in v0.2.0.
 
