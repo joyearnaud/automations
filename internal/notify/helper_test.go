@@ -129,7 +129,7 @@ func TestHelperSource_compilesWithSwiftc(t *testing.T) {
 	} {
 		dir := t.TempDir()
 		src := filepath.Join(dir, "main.swift")
-		if err := os.WriteFile(src, []byte(notify.HelperSource(path)), 0o644); err != nil {
+		if err := os.WriteFile(src, []byte(notify.HelperSource(path, "/opt/bin/automation")), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		out := filepath.Join(dir, "AutomationNotifier")

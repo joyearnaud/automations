@@ -116,21 +116,46 @@ func (h Helper) Notify(ctx context.Context, n Notification) error {
 // refusal) to the status file, and quits. Launched with none — a click on a
 // banner — it waits for the notification response and opens commandFile,
 // which the default terminal runs.
-func HelperSource(commandFile string) string {
-	return strings.ReplaceAll(helperSwift, "__COMMAND_FILE__", swiftString(commandFile))
+func HelperSource(commandFile, automationBinary string) string {
+	s := strings.ReplaceAll(helperSwift, "__COMMAND_FILE__", swiftString(commandFile))
+	return strings.ReplaceAll(s, "__AUTOMATION_BINARY__", swiftString(automationBinary))
 }
 
 const helperSwift = `import AppKit
 import UserNotifications
 
 let commandFile = __COMMAND_FILE__
+let automationBinary = __AUTOMATION_BINARY__
 
 func writeStatus(_ path: String, _ text: String) {
     try? text.write(toFile: path, atomically: true, encoding: .utf8)
 }
 
+func appleScriptString(_ s: String) -> String {
+    return s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+}
+
 func openAutomation() {
-    NSWorkspace.shared.open(URL(fileURLWithPath: commandFile))
+    let url = URL(fileURLWithPath: commandFile)
+    // Ghostty asks for confirmation before executing a .command script. Its
+    // scripting dictionary creates a window running the binary directly, so
+    // the default handler being Ghostty opens without that prompt.
+    if let app = NSWorkspace.shared.urlForApplication(toOpen: url),
+       let id = Bundle(url: app)?.bundleIdentifier, id == "com.mitchellh.ghostty" {
+        let source = """
+        tell application "Ghostty"
+            set cfg to new surface configuration
+            set command of cfg to "\(appleScriptString(automationBinary))"
+            new window with configuration cfg
+        end tell
+        """
+        if let script = NSAppleScript(source: source) {
+            var scriptError: NSDictionary?
+            _ = script.executeAndReturnError(&scriptError)
+            if scriptError == nil { return }
+        }
+    }
+    NSWorkspace.shared.open(url)
 }
 
 final class Delegate: NSObject, UNUserNotificationCenterDelegate {

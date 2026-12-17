@@ -89,7 +89,7 @@ func buildNotifier(root, binaryPath string) error {
 	}
 	srcPath := src.Name()
 	defer os.Remove(srcPath)
-	if _, err := src.WriteString(notify.HelperSource(commandFile)); err != nil {
+	if _, err := src.WriteString(notify.HelperSource(commandFile, binaryPath)); err != nil {
 		src.Close()
 		return fmt.Errorf("écriture de l'application impossible (%v)", err)
 	}

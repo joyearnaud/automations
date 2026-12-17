@@ -7,6 +7,7 @@ description: Release history for automation.
 
 ### Features
 
+- With **Ghostty** as the default `.command` handler, a banner click opens a new Ghostty window running `automation` through Ghostty's scripting dictionary instead of executing the `.command` script, so Ghostty's confirmation prompt does not appear on every click.
 - Clicking a notification banner — or its **Show** *(Afficher)* button — now opens the default terminal (the application macOS associates with `.command` files, `Terminal.app` unless changed, for example to Ghostty) running `automation`, the interface where the run's detail is read. `automation install` builds a small Swift notifier app (`AutomationNotifier.app`, bundle name **Automation**) with `swiftc`, signs it ad hoc and registers it with LaunchServices, plus the `open-automation.command` file it opens; banners are attributed to **Automation** instead of Script Editor. `/usr/bin/osascript` remains the fallback notifier when the app is absent or its build fails (for example without Xcode Command Line Tools), and `automation notify` explains the settings of whichever notifier runs.
 
 ## v0.1.8

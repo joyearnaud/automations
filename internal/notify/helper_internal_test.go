@@ -34,7 +34,7 @@ func TestShellQuote(t *testing.T) {
 // opens the .command file on a notification response.
 func TestHelperSource_containsTheCommandPathAndHandlers(t *testing.T) {
 	const path = "/Users/x/.local/state/automations/open-automation.command"
-	src := HelperSource(path)
+	src := HelperSource(path, "/opt/bin/automation")
 	if !strings.Contains(src, `let commandFile = "`+path+`"`) {
 		t.Errorf("source lacks the command file path:\n%s", src)
 	}
