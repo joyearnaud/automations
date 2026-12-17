@@ -5,10 +5,19 @@
 ## Requirements
 
 - macOS (`launchd`, notifications through a small `Automation` helper app built by `automation install` with `osascript` as fallback, sleep prevention through `caffeinate`, and closed-lid battery checks through `pmset`/`ioreg` — all built in). On laptops, `caffeinate = true` (default) keeps runs awake on AC or while open, and defers scheduled launches while the lid is closed on battery so `grace_minutes` catches up at next wake.
-- Go 1.27.1 or later (matching `go.mod`), to install and update
+- Go 1.27.1 or later (matching `go.mod`), only when installing or updating with `go install` — the Homebrew formula ships prebuilt binaries
 - [`pi`](https://github.com/earendil-works/pi) or [`ante`](https://github.com/AntigmaLabs/ante), only to run prompt automations
 
 ## Install
+
+With Homebrew (prebuilt binary, no Go toolchain):
+
+```bash
+brew tap joyearnaud/tap
+brew install joyearnaud/tap/automation
+```
+
+Homebrew 6 and later require tap trust; installing the fully qualified name trusts only that formula. Or with Go:
 
 ```bash
 go install github.com/joyearnaud/automations/cmd/automation@latest
@@ -19,11 +28,19 @@ export PATH="$PATH:$(go env GOPATH)/bin"
 
 ## Update
 
+With a Homebrew install:
+
+```bash
+brew upgrade automation
+```
+
+With a `go install` install:
+
 ```bash
 automation upgrade
 ```
 
-`automation upgrade` installs the latest published release (it runs `go install` at the version `@latest` resolves to), relaunches the clock, and installs nothing when the running build is that release or newer. `automation version` prints the version that runs. The generated plist keeps pointing at the same binary path, so nothing else changes.
+`automation upgrade` installs the latest published release (it runs `go install` at the version `@latest` resolves to), relaunches the clock, and installs nothing when the running build is that release or newer. On a Homebrew-managed binary it refuses and tells you to run `brew upgrade automation`, so the formula stays in charge of that file. `automation version` prints the version that runs. The generated plist keeps pointing at the same binary path, so nothing else changes.
 
 ## Quick start
 

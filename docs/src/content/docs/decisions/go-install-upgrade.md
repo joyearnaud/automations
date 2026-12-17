@@ -14,6 +14,8 @@ A release is an annotated `vX.Y.Z` tag pushed to GitHub, with a GitHub release f
 
 ## Why not prebuilt binaries or a Homebrew tap
 
+*Update: prebuilt binaries and a Homebrew tap now exist for Homebrew installs — see [Distributing through Homebrew](/automations/decisions/homebrew-distribution/). The reasoning below still governs the `go install` path and the refusal of `automation upgrade` on a Homebrew-managed binary.*
+
 - **Prebuilt binaries attached to GitHub releases (goreleaser) plus an install script:** it removes the Go toolchain requirement, but adds a release workflow, checksums, a download-and-replace path to make safe, and a second install layout to document. [Go as the implementation language](/automations/decisions/go-language/) chose `go install` for its one-command distribution.
 - **A Homebrew tap:** `brew upgrade` is familiar, but it needs a second repository and a formula per release, and builds from source anyway without bottling infrastructure.
 - **Downloading a release asset and replacing its own binary:** the shortest path on paper, but it reimplements what `go install` already does right — replacing a running executable atomically, caching through the proxy, verifying the module — and ties the tool to one download layout.

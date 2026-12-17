@@ -5,15 +5,28 @@ sidebar:
   order: 2
 ---
 
-Installing `automation` takes three steps: installing the Go binary, adding Go's `bin` directory to your `PATH`, and loading the `launchd` agent that ticks once a minute.
+Installing `automation` takes three steps: installing the binary, making sure it is on your `PATH`, and loading the `launchd` agent that ticks once a minute.
 
 ## 1. Install the binary
+
+With Homebrew (prebuilt `darwin` binary, no Go toolchain needed):
+
+```bash
+brew tap joyearnaud/tap
+brew install joyearnaud/tap/automation
+```
+
+Homebrew 6 and later require tap trust: installing the fully qualified name trusts only that formula. To install by short name instead, trust it first with `brew trust --formula joyearnaud/tap/automation`.
+
+Or with Go:
 
 ```bash
 go install github.com/joyearnaud/automations/cmd/automation@latest
 ```
 
-## 2. Add Go's `bin` directory to your `PATH`
+## 2. Add the binary to your `PATH`
+
+Homebrew already links `automation` into its `bin` directory, which is on `PATH`: skip to step 3.
 
 `go install` places binaries in `$(go env GOPATH)/bin` (`~/go/bin` by default), which macOS does not include in `PATH` by default. Add it to your current shell and add the same line to `~/.zshrc` so every new terminal finds `automation`:
 
@@ -87,13 +100,14 @@ automation upgrade
 
 `automation upgrade` installs the latest published release over the running binary and relaunches the clock:
 
-1. It asks the `go` tool which version `@latest` resolves to (`go list -m -json github.com/joyearnaud/automations@latest`). Without a `go` tool on `PATH`, or without access to the Go module proxy, it exits `1` with `go introuvable dans le PATH (...)` *(go not found on `PATH`)* or `dernière version introuvable (...)` *(latest version not found)*.
-2. When the running build is that version — build metadata such as `+dirty` does not count — it prints `automation déjà à jour (<version>)` *(already up to date)* and exits `0` without installing. A build newer than the latest release — one made from a checkout after the last tag — is kept as well: `automation <version> est plus récente que la dernière version publiée (<latest>) : mise à jour ignorée` *(newer than the latest published version: update ignored)*.
-3. Otherwise it runs `go install github.com/joyearnaud/automations/cmd/automation@<latest>`, at the version it just read, and prints `automation mise à jour : <old> → <new>` *(updated)*. A refused install exits `1` with `mise à jour impossible (...)` *(update impossible)*.
-4. When the binary you ran is not the file `go install` just wrote (where `go env GOBIN`, or the first `GOPATH` entry's `bin` folder, points), it warns on stderr: `attention : « <path> » n'est pas le binaire remplacé (« <path> ») : vérifie le PATH et ProgramArguments[0] du plist` *(warning: not the replaced binary — check `PATH` and the plist's `ProgramArguments[0]`)*.
-5. It relaunches the clock with `launchctl kickstart -k`, so the new binary ticks right away: `horloge relancée` *(clock relaunched)*. An agent that is not loaded stays that way: `horloge non chargée : rien à relancer` *(clock not loaded: nothing to relaunch)*. A refusal exits `1` with `relance de l'horloge refusée par launchctl (...)` *(relaunch refused by launchctl)*.
+1. On a Homebrew-managed binary it refuses before querying `go`: it prints `automation est installé par Homebrew : lancez « brew upgrade automation »` *(installed by Homebrew: run brew upgrade automation)* on stderr and exits `1`. Update a Homebrew install with `brew upgrade automation` instead; the plist keeps pointing at the Homebrew-linked path, so the next tick runs the new binary.
+2. It asks the `go` tool which version `@latest` resolves to (`go list -m -json github.com/joyearnaud/automations@latest`). Without a `go` tool on `PATH`, or without access to the Go module proxy, it exits `1` with `go introuvable dans le PATH (...)` *(go not found on `PATH`)* or `dernière version introuvable (...)` *(latest version not found)*.
+3. When the running build is that version — build metadata such as `+dirty` does not count — it prints `automation déjà à jour (<version>)` *(already up to date)* and exits `0` without installing. A build newer than the latest release — one made from a checkout after the last tag — is kept as well: `automation <version> est plus récente que la dernière version publiée (<latest>) : mise à jour ignorée` *(newer than the latest published version: update ignored)*.
+4. Otherwise it runs `go install github.com/joyearnaud/automations/cmd/automation@<latest>`, at the version it just read, and prints `automation mise à jour : <old> → <new>` *(updated)*. A refused install exits `1` with `mise à jour impossible (...)` *(update impossible)*.
+5. When the binary you ran is not the file `go install` just wrote (where `go env GOBIN`, or the first `GOPATH` entry's `bin` folder, points), it warns on stderr: `attention : « <path> » n'est pas le binaire remplacé (« <path> ») : vérifie le PATH et ProgramArguments[0] du plist` *(warning: not the replaced binary — check `PATH` and the plist's `ProgramArguments[0]`)*.
+6. It relaunches the clock with `launchctl kickstart -k`, so the new binary ticks right away: `horloge relancée` *(clock relaunched)*. An agent that is not loaded stays that way: `horloge non chargée : rien à relancer` *(clock not loaded: nothing to relaunch)*. A refusal exits `1` with `relance de l'horloge refusée par launchctl (...)` *(relaunch refused by launchctl)*.
 
-The plist is never rewritten: `ProgramArguments[0]` keeps pointing at the same path, where `go install` put the new binary. The trade-offs behind this flow are recorded in [Updating through go install at the latest tag](/automations/decisions/go-install-upgrade/).
+The plist is never rewritten: `ProgramArguments[0]` keeps pointing at the same path, where `go install` put the new binary. The trade-offs behind this flow are recorded in [Updating through go install at the latest tag](/automations/decisions/go-install-upgrade/) and [Distributing through Homebrew](/automations/decisions/homebrew-distribution/).
 
 ```bash
 automation version
