@@ -1,0 +1,43 @@
+version: 2
+
+project_name: automation
+
+builds:
+  - id: automation
+    main: ./cmd/automation
+    binary: automation
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X github.com/joyearnaud/automations/internal/cli.injectedVersion={{ .Version }}
+
+archives:
+  - id: automation
+    formats:
+      - tar.gz
+    name_template: "automation_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+brews:
+  - repository:
+      owner: joyearnaud
+      name: homebrew-tap
+      token: "{{ .Env.TAP_GITHUB_TOKEN }}"
+    directory: Formula
+    homepage: https://github.com/joyearnaud/automations
+    description: Schedules agent prompts and shell commands on macOS through launchd
+    license: MIT
+    install: |
+      bin.install "automation"
+    test: |
+      system "#{bin}/automation", "version"
+
+release:
+  draft: false
