@@ -15,7 +15,7 @@ Each annotated `vX.Y.Z` tag triggers a release workflow that runs GoReleaser:
 
 Users install with `brew tap joyearnaud/tap` then `brew install joyearnaud/tap/automation`. Homebrew 6 and later require tap trust: installing the fully qualified name trusts only that formula; installing by short name requires `brew trust --formula joyearnaud/tap/automation` first.
 
-`automation upgrade` was removed in v0.2.0: from that release on, the command prints the usage like any unknown command. Updating is `brew upgrade automation` for a Homebrew install, and `go install github.com/joyearnaud/automations/cmd/automation@latest` followed by `automation install` for a `go install` build.
+`automation upgrade` was removed in v0.2.0: from that release on, the command prints the usage like any unknown command. Updating is the usual `brew upgrade` for a Homebrew install, and `go install github.com/joyearnaud/automations/cmd/automation@latest` followed by `automation install` for a `go install` build.
 
 ## Why prebuilt binaries in a tap
 
@@ -31,7 +31,7 @@ The alternative, `homebrew_casks` (the section GoReleaser recommends over `brews
 
 - The tap is a third-party tap; Homebrew trusts it only after `brew trust` or a fully qualified install. A release on `homebrew-core` is not planned.
 - Binaries are unsigned and not notarised; Gatekeeper does not block binaries installed by a formula, but copying them elsewhere may need `xattr -cr`.
-- `brew upgrade automation` does not relaunch the clock; the plist points at the Homebrew-linked path, so the next tick runs the new binary.
+- `brew upgrade` does not relaunch the clock; the plist points at the Homebrew-linked path, so the next tick runs the new binary.
 
 ---
 

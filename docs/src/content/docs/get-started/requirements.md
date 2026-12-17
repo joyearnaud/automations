@@ -12,7 +12,7 @@ sidebar:
 ## Platform and toolchain
 
 - **macOS** — the scheduler relies on `launchd` (`launchctl`) to tick once a minute, scheduled-run notifications use a small Swift helper app built by `automation install` when `swiftc` (Xcode Command Line Tools) is available, with `/usr/bin/osascript` as fallback, sleep prevention uses `/usr/bin/caffeinate`, and closed-lid battery detection uses `/usr/bin/pmset` and `/usr/sbin/ioreg` (all built into macOS, no extra installation required).
-- **Go `1.27.1` or later** — only for the `go install` route: required to install the binary (matching the `go 1.27.1` directive in `go.mod`) and to update it, by running `go install` again at `@latest`. A Homebrew install ships a prebuilt binary and updates with `brew upgrade automation`; see [Install](/automations/get-started/install/).
+- **Go `1.27.1` or later** — only for the `go install` route: required to install the binary (matching the `go 1.27.1` directive in `go.mod`) and to update it, by running `go install` again at `@latest`. A Homebrew install ships a prebuilt binary and updates with the usual `brew upgrade`; see [Install](/automations/get-started/install/).
 
 ## Power and sleep obligations on macOS
 

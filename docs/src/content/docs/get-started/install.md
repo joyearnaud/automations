@@ -94,13 +94,7 @@ This runs `launchctl bootout gui/<uid>/io.github.joyearnaud.automations`:
 
 ## 5. Update
 
-With a Homebrew install:
-
-```bash
-brew upgrade automation
-```
-
-The plist points at the Homebrew link (`/opt/homebrew/bin/automation`, or `/usr/local/bin/automation` on Intel), which `brew upgrade` moves to the new version: the next tick, within a minute, runs it. To relaunch the clock right away, run `automation install`, which kickstarts the already-loaded agent.
+A Homebrew install updates with the usual `brew upgrade`. The plist points at the Homebrew link (`/opt/homebrew/bin/automation`, or `/usr/local/bin/automation` on Intel), which the upgrade moves to the new version: the next tick, within a minute, runs it. To relaunch the clock right away, run `automation install`, which kickstarts the already-loaded agent.
 
 With a `go install` build:
 

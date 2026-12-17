@@ -28,13 +28,7 @@ export PATH="$PATH:$(go env GOPATH)/bin"
 
 ## Update
 
-With a Homebrew install:
-
-```bash
-brew upgrade automation
-```
-
-The plist points at the Homebrew link, so the next tick runs the new binary. With a `go install` build, run `go install github.com/joyearnaud/automations/cmd/automation@latest` again, then `automation install` to relaunch the clock. `automation version` prints the version that runs.
+A Homebrew install updates with the usual `brew upgrade`; the plist points at the Homebrew link, so the next tick runs the new binary. With a `go install` build, run `go install github.com/joyearnaud/automations/cmd/automation@latest` again, then `automation install` to relaunch the clock. `automation version` prints the version that runs.
 
 ## Quick start
 
