@@ -136,20 +136,29 @@ func TestRun_usage(t *testing.T) {
 	for _, args := range [][]string{
 		{"help"}, {"list", "trop"}, {"run"}, {"run", "a", "b"}, {"runs"},
 		{"report"}, {"report", "a", "b", "c"}, {"enable"}, {"disable", "a", "b"},
-		{"install", "x"}, {"uninstall", "x"}, {"upgrade", "x"}, {"version", "x"}, {"notify", "x"},
+		{"install", "x"}, {"uninstall", "x"}, {"version", "x"}, {"notify", "x"},
 	} {
 		errb.Reset()
 		if code := cli.Run(args, &out, &errb); code != 2 || !strings.Contains(errb.String(), "Usage") {
 			t.Errorf("%v: exit = %d, stderr = %q", args, code, errb.String())
 		}
 	}
-	for _, name := range []string{"list", "run", "runs", "report", "enable", "disable", "install", "uninstall", "upgrade", "version", "notify", "execute", "tick"} {
+	for _, name := range []string{"list", "run", "runs", "report", "enable", "disable", "install", "uninstall", "version", "notify", "execute", "tick"} {
 		if !strings.Contains(errb.String(), "\n  "+name+" ") {
 			t.Errorf("usage does not list %q:\n%s", name, errb.String())
 		}
 	}
 	if out.Len() != 0 {
 		t.Errorf("usage wrote on stdout: %q", out.String())
+	}
+}
+
+// TestRun_upgradeIsUnknown: the subcommand was removed in v0.2.0; the
+// dispatcher treats it like any unknown command.
+func TestRun_upgradeIsUnknown(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := cli.Run([]string{"upgrade"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "Usage") {
+		t.Errorf("upgrade: exit = %d, stderr = %q", code, errb.String())
 	}
 }
 

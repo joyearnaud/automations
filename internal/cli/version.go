@@ -11,8 +11,8 @@ import (
 const devVersion = "développement"
 
 // readBuildInfo returns what the Go toolchain stamped into the running
-// binary, and whether there is any. A test replaces it, so version and
-// upgrade do not depend on how the test binary was built.
+// binary, and whether there is any. A test replaces it, so version does not
+// depend on how the test binary was built.
 var readBuildInfo = debug.ReadBuildInfo
 
 // injectedVersion is the release tag GoReleaser passes with -ldflags -X:

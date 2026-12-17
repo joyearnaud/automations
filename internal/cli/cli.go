@@ -35,7 +35,6 @@ Commandes :
   disable <slug>                              désactive l'automatisation
   install                                     charge l'horloge dans launchd
   uninstall                                   décharge l'horloge de launchd
-  upgrade                                     met à jour le binaire (dernière version publiée) et relance l'horloge
   version                                     affiche la version installée
   notify                                      envoie une notification de test et dit quoi vérifier si rien n'apparaît
   execute <slug> [--trigger schedule|manual]  exécute une automatisation sans interface
@@ -44,8 +43,7 @@ Commandes :
 `
 
 // Run dispatches one invocation (os.Args[1:]): 0 on success, 1 on a refused
-// or failed run, an unreadable registry file or state, an upgrade that could
-// not read the latest version, install it or relaunch the clock, a
+// or failed run, an unreadable registry file or state, a
 // notification `notify` could not post, 130 for a run interrupted with
 // ctrl+c (run and execute), 2 on a usage error (help,
 // an unknown command, a wrong number of arguments). No argument opens the
@@ -96,11 +94,6 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			return usage(stderr)
 		}
 		return uninstall(stdout, stderr)
-	case "upgrade":
-		if len(args) != 1 {
-			return usage(stderr)
-		}
-		return upgrade(stdout, stderr)
 	case "version":
 		if len(args) != 1 {
 			return usage(stderr)
