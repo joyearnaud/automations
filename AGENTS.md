@@ -21,10 +21,47 @@ Repo-specific guardrails for `github.com/joyearnaud/automations`.
   Tests must pass with no host `pi`, `ante`, `caffeinate`, `pmset`, or `ioreg` binary on `PATH`.
 - Docs (`docs/`, Node `>=22.23.4`, `pnpm@12.29.0`; wrap with `mise exec node@22 --` if host Node
   differs): `pnpm test && pnpm verify:reference && pnpm snapshots:check && pnpm build && pnpm check:dist`.
-- Documentation obligations: any new TOML option, CLI/TUI field, or macOS runtime requirement must
-  update the corresponding `docs/` reference and guide pages (plus an ADR in
-  `docs/src/content/docs/decisions/` when architectural), regenerate TUI captures when views change,
-  and pass every verification command above.
+
+## Documentation — five surfaces, every time
+
+A change to what the tool does, how it is installed, or how this repo runs is finished when all
+five surfaces below say what the code now does, in the same push:
+
+1. **`README.md`**: requirements, install, update, and the summary of the changed behaviour.
+2. **`docs/`**: the reference and guide pages concerned (every new TOML option, CLI/TUI field, or
+   macOS runtime requirement gets its lines), an ADR in `docs/src/content/docs/decisions/` when a
+   decision is architectural, regenerated TUI captures when views change, and a bullet under
+   *Unreleased* in `docs/src/content/docs/changelog.md`.
+3. **The site**: `docs/` deployed to GitHub Pages — the `Deploy docs` run watched and one changed
+   page fetched, as step 1 of the next section says.
+4. **The wiki**: the notes vault `~/Project/notes` — one bullet and one journal block, as step 2
+   of the next section says.
+5. **`AGENTS.md`**: this file, whenever a rule, workflow, secret, or convention of the repo
+   changes.
+
+Every documentation change passes the verification commands above.
+
+## Releases
+
+Cut a release as soon as a major end-user feature is on `main` — a new view, command, install
+path, or notification behaviour — so that Homebrew serves it; documentation-only and internal
+changes ride along with the next one.
+
+1. Rename `## Unreleased` to `## vX.Y.Z` in `docs/src/content/docs/changelog.md` and commit
+   `docs: add vX.Y.Z changelog`.
+2. `git tag -a vX.Y.Z -m "vX.Y.Z — <summary>"`, then `git push origin main vX.Y.Z`.
+3. The `Release` workflow runs GoReleaser: darwin `amd64` and `arm64` archives, `checksums.txt`,
+   a GitHub release whose notes are that changelog section, and `Formula/automation.rb` pushed to
+   `joyearnaud/homebrew-tap` with the `TAP_GITHUB_TOKEN` secret.
+4. Done when the `Release`, `CI`, and `Deploy docs` runs of the tagged commit are green,
+   `gh release view vX.Y.Z` lists three assets, the tap's formula names the version, and the
+   extracted arm64 archive prints the tag with `automation version`.
+
+Users install with `brew tap joyearnaud/tap` then `brew install joyearnaud/tap/automation`, and
+update with `brew upgrade automation` (the next tick runs the new binary); `automation upgrade`
+serves `go install` builds only. An expired `TAP_GITHUB_TOKEN` fails step 3 after the GitHub
+release exists: renew it (`gh secret set TAP_GITHUB_TOKEN --repo joyearnaud/automations`) and
+re-run the workflow.
 
 ## After a push or a finished branch
 
@@ -32,7 +69,7 @@ A push to `main`, a merge, or the end of a worktree or branch is complete when b
 what the code now does:
 
 1. **Documentation site** (the wiki: `docs/`, deployed to GitHub Pages on every push to `main`):
-   the push meets the documentation obligations above, then the `Deploy docs` run of the pushed
+   the push meets the five-surfaces rule above, then the `Deploy docs` run of the pushed
    commit is watched to its end (`gh run list --workflow deploy-docs.yml --commit <sha>`, then
    `gh run watch <id>`). A red run is fixed before anything else; a green one is confirmed by
    fetching one changed page under `https://joyearnaud.github.io/automations/` and finding the
