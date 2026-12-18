@@ -199,6 +199,9 @@ async function dumpDom(chrome, url) {
   const args = [
     '--headless=new',
     '--disable-gpu',
+    // Linux CI runners abort Chrome without these (SIGABRT: no user namespace, tiny /dev/shm).
+    '--no-sandbox',
+    '--disable-dev-shm-usage',
     `--user-data-dir=${profileDir}`,
     '--virtual-time-budget=4000',
     '--window-size=600,900',
