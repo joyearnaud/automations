@@ -19,6 +19,9 @@ func TestBuild_pi(t *testing.T) {
 	if got, want := strings.Join(p.Argv, "\x00"), "pi\x00-p\x00--no-session\x00--model\x00zai/glm-5.3-flash\x00P"; got != want {
 		t.Errorf("Argv = %q, want %q", got, want)
 	}
+	if p.StdoutFile != "report.md" {
+		t.Errorf("StdoutFile = %q, want report.md", p.StdoutFile)
+	}
 	if strings.Contains(strings.Join(p.Env, "\n"), "AUTOMATION_PROMPT_FILE") {
 		t.Error("pi plan carries the command-agent variables")
 	}
@@ -35,6 +38,9 @@ func TestBuild_ante(t *testing.T) {
 	if got, want := strings.Join(p.Argv, "\x00"), "ante\x00-p\x00P\x00--output-format\x00json\x00--model\x00m"; got != want {
 		t.Errorf("Argv = %q, want %q", got, want)
 	}
+	if p.StdoutFile != "output.json" {
+		t.Errorf("StdoutFile = %q, want output.json", p.StdoutFile)
+	}
 }
 
 func TestBuild_command(t *testing.T) {
@@ -45,6 +51,9 @@ func TestBuild_command(t *testing.T) {
 	}
 	if got, want := strings.Join(p.Argv, "\x00"), "sh\x00-c\x00"+a.Command; got != want {
 		t.Errorf("Argv = %q", got)
+	}
+	if p.StdoutFile != "report.md" {
+		t.Errorf("StdoutFile = %q, want report.md", p.StdoutFile)
 	}
 	env := strings.Join(p.Env, "\n")
 	if !strings.Contains(env, "AUTOMATION_PROMPT_FILE=/r/prompt.txt\n") && !strings.HasSuffix(env, "AUTOMATION_PROMPT_FILE=/r/prompt.txt") {

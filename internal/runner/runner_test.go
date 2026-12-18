@@ -80,7 +80,7 @@ func TestExecute_completed(t *testing.T) {
 	}
 	rep, err := sd.ReadReport("ok", m.ID)
 	if err != nil || string(rep) != "rapport ok" {
-		t.Errorf("rapport.md = %q, %v", rep, err)
+		t.Errorf("report.md = %q, %v", rep, err)
 	}
 	prompt, err := os.ReadFile(filepath.Join(sd.RunDir("ok", m.ID), "prompt.txt"))
 	if err != nil || string(prompt) != "fais" {
@@ -245,10 +245,13 @@ func TestExecute_anteExtractsFinalMessage(t *testing.T) {
 		t.Fatalf("meta = %+v, err = %v", m, err)
 	}
 	if rep, _ := sd.ReadReport("ante-faux", m.ID); strings.TrimSpace(string(rep)) != "ok" {
-		t.Errorf("rapport.md = %q", rep)
+		t.Errorf("report.md = %q", rep)
 	}
-	if raw2, err := os.ReadFile(filepath.Join(sd.RunDir("ante-faux", m.ID), "sortie.json")); err != nil || string(raw2) != string(raw) {
-		t.Errorf("sortie.json = %q, %v", raw2, err)
+	if raw2, err := os.ReadFile(filepath.Join(sd.RunDir("ante-faux", m.ID), "output.json")); err != nil || string(raw2) != string(raw) {
+		t.Errorf("output.json = %q, %v", raw2, err)
+	}
+	if _, err := os.Stat(filepath.Join(sd.RunDir("ante-faux", m.ID), "output.json")); err != nil {
+		t.Errorf("output.json: %v", err)
 	}
 }
 
@@ -334,7 +337,7 @@ func TestExecute_launchesThroughPreparedPath(t *testing.T) {
 		t.Fatalf("meta = %+v, err = %v", m, err)
 	}
 	if rep, err := sd.ReadReport("pi-prepare", m.ID); err != nil || string(rep) != "rapport ok" {
-		t.Errorf("rapport.md = %q, %v", rep, err)
+		t.Errorf("report.md = %q, %v", rep, err)
 	}
 }
 
@@ -384,7 +387,7 @@ func TestExecute_createsAMissingHomeCwd(t *testing.T) {
 		t.Fatalf("the folder was not created: %v", err)
 	}
 	if rep, err := sd.ReadReport("dossier", m.ID); err != nil || strings.TrimSpace(string(rep)) != want {
-		t.Errorf("rapport.md = %q, %v; want %q", rep, err, want)
+		t.Errorf("report.md = %q, %v; want %q", rep, err, want)
 	}
 }
 

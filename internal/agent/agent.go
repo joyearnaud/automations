@@ -41,7 +41,7 @@ var homePathDirs = []string{
 // passed to command agents through AUTOMATION_PROMPT_FILE; prompt agents get
 // the prompt inline as their last argument.
 func Build(a registry.Automation, promptFile string) (Plan, error) {
-	stdoutFile := "rapport.md"
+	stdoutFile := "report.md"
 	var argv []string
 	switch a.Agent {
 	case registry.AgentPi:
@@ -51,7 +51,7 @@ func Build(a registry.Automation, promptFile string) (Plan, error) {
 		}
 		argv = append(argv, a.Prompt)
 	case registry.AgentAnte:
-		stdoutFile = "sortie.json"
+		stdoutFile = "output.json"
 		argv = []string{"ante", "-p", a.Prompt, "--output-format", "json"}
 		if a.Model != "" {
 			argv = append(argv, "--model", a.Model)

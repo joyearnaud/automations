@@ -285,6 +285,32 @@ func TestVerdict(t *testing.T) {
 	}
 }
 
+// A run recorded before the English names still has its report read.
+func TestReadReport_bothGenerations(t *testing.T) {
+	d := state.Dir{Root: t.TempDir()}
+	legacy := state.RunMeta{Slug: "old", StartedAt: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	id, err := d.StartRun(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := d.RunDir("old", id)
+	if _, err := d.ReadReport("old", id); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("no report at all: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "rapport.md"), []byte("ancien"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := d.ReadReport("old", id); err != nil || string(b) != "ancien" {
+		t.Errorf("legacy rapport.md: %q, %v", b, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "report.md"), []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := d.ReadReport("old", id); err != nil || string(b) != "new" {
+		t.Errorf("both present: %q, %v; want the English one", b, err)
+	}
+}
+
 // ReadJournal returns the run's journal.log and wraps fs.ErrNotExist when
 // the run has none, as a missed run.
 func TestDir_ReadJournal(t *testing.T) {

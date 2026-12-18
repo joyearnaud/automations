@@ -64,7 +64,7 @@ func TestLastRun_colorsTheGlyphOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 		if report != "" {
-			if err := os.WriteFile(sd.RunDir(slug, id)+"/rapport.md", []byte(report), 0o644); err != nil {
+			if err := os.WriteFile(sd.RunDir(slug, id)+"/report.md", []byte(report), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}

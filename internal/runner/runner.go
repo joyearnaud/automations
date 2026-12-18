@@ -33,7 +33,7 @@ import (
 // Files of a run directory, next to meta.json.
 const (
 	promptFile  = "prompt.txt"
-	reportFile  = "rapport.md"
+	reportFile  = "report.md"
 	journalFile = "journal.log"
 )
 

@@ -158,7 +158,7 @@ func RunID(t time.Time) string {
 	return t.Format("20060102T150405")
 }
 
-// RunDir is the directory holding one run's meta.json and rapport.md.
+// RunDir is the directory holding one run's meta.json and report.md.
 func (d Dir) RunDir(slug, id string) string {
 	return filepath.Join(d.Root, slug, "runs", id)
 }
@@ -282,9 +282,10 @@ func (d Dir) ReadMeta(slug, id string) (RunMeta, error) {
 	return m, nil
 }
 
-// ReadReport reads the rapport.md written by a run.
+// ReadReport reads the report.md written by a run, rapport.md for the
+// runs recorded before the English name.
 func (d Dir) ReadReport(slug, id string) ([]byte, error) {
-	b, err := os.ReadFile(filepath.Join(d.RunDir(slug, id), "rapport.md"))
+	b, err := d.readArtifact(d.RunDir(slug, id), "report.md", "rapport.md")
 	if err != nil {
 		return nil, fmt.Errorf("lecture du rapport du run « %s » impossible (%w)", id, err)
 	}
@@ -294,11 +295,24 @@ func (d Dir) ReadReport(slug, id string) ([]byte, error) {
 // ReadJournal reads the journal.log written by a run, the precheck's output
 // and the agent's stderr; a missed run has none, which wraps fs.ErrNotExist.
 func (d Dir) ReadJournal(slug, id string) ([]byte, error) {
-	b, err := os.ReadFile(filepath.Join(d.RunDir(slug, id), "journal.log"))
+	b, err := d.readArtifact(d.RunDir(slug, id), "journal.log", "journal.log")
 	if err != nil {
 		return nil, fmt.Errorf("lecture du journal du run « %s » impossible (%w)", id, err)
 	}
 	return b, nil
+}
+
+// readArtifact reads one artifact of a run directory under its English
+// name, then under the French name the runs recorded before it carry.
+// The returned error is the read's own, of the file it concerns:
+// fs.ErrNotExist only when both names are missing. ReadReport and
+// ReadJournal wrap it in the French sentence the interface shows.
+func (d Dir) readArtifact(runDir, english, french string) ([]byte, error) {
+	b, err := os.ReadFile(filepath.Join(runDir, english))
+	if errors.Is(err, fs.ErrNotExist) {
+		b, err = os.ReadFile(filepath.Join(runDir, french))
+	}
+	return b, err
 }
 
 // LatestRun returns the slug's most recent run (same order as ListRuns);

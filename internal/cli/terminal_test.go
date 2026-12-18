@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -38,5 +39,23 @@ func TestIsTerminal(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "\x1b[") {
 		t.Error("NO_COLOR set but list emitted a sequence")
+	}
+}
+
+// A run recorded before the English artifact names still has its
+// rapport.md printed by report.
+func TestReport_legacyRun(t *testing.T) {
+	_, sd := freshDirs(t)
+	started := time.Date(2026, 12, 1, 9, 0, 0, 0, paris)
+	recordRun(t, sd, state.RunMeta{Slug: "ancien", StartedAt: started, Status: state.StatusCompleted, Trigger: state.TriggerManual})
+	if err := os.WriteFile(filepath.Join(sd.RunDir("ancien", state.RunID(started)), "rapport.md"), []byte("ancien rapport"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := cli.Run([]string{"report", "ancien"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s%s", code, out.String(), errb.String())
+	}
+	if out.String() != "ancien rapport" {
+		t.Errorf("report = %q, want %q", out.String(), "ancien rapport")
 	}
 }
