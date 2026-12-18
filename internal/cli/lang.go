@@ -77,16 +77,24 @@ func defaultsLanguages() []string {
 	return parseAppleLanguages(string(out))
 }
 
-// quotedItem matches one double-quoted item of a defaults read listing,
-// whichever of the two shapes the command prints.
-var quotedItem = regexp.MustCompile(`"([^"]*)"`)
+// appleLanguagesItem matches one language tag of a defaults read listing,
+// whichever of the two shapes the command prints: a double-quoted string
+// or a bare word of letters, digits, underscores and hyphens starting
+// with a letter — some machines print the tags unquoted.
+var appleLanguagesItem = regexp.MustCompile(`"([^"]*)"|[A-Za-z][A-Za-z0-9_-]*`)
 
-// parseAppleLanguages keeps every quoted item of out, in order: the
-// command prints ("fr", "en") or { "fr"; "en"; } depending on the format.
+// parseAppleLanguages keeps every language tag of out, in order — the
+// quoted strings and the bare words alike — ignoring the punctuation,
+// the whitespace and the brackets around them. i18n.Parse filters the
+// unsupported tokens downstream.
 func parseAppleLanguages(out string) []string {
 	var items []string
-	for _, m := range quotedItem.FindAllStringSubmatch(out, -1) {
-		items = append(items, m[1])
+	for _, m := range appleLanguagesItem.FindAllStringSubmatch(out, -1) {
+		if m[0][0] == '"' {
+			items = append(items, m[1])
+		} else {
+			items = append(items, m[0])
+		}
 	}
 	return items
 }

@@ -90,13 +90,35 @@ func TestLang_order(t *testing.T) {
 	}
 }
 
+// TestLang_defaultDirFails: when neither AUTOMATIONS_CONFIG_DIR nor $HOME
+// is set, registry.DefaultDir fails and the preference step is skipped —
+// silently, without a panic — and the detection falls through to the next
+// sources, English last. The test never runs in parallel: it replaces
+// systemLanguages.
+func TestLang_defaultDirFails(t *testing.T) {
+	t.Setenv("AUTOMATIONS_CONFIG_DIR", "")
+	t.Setenv("HOME", "")
+	for _, n := range []string{"AUTOMATION_LANG", "LANG", "LC_ALL", "LC_MESSAGES"} {
+		t.Setenv(n, "")
+	}
+	orig := systemLanguages
+	t.Cleanup(func() { systemLanguages = orig })
+	systemLanguages = func() []string { return nil }
+	if got := lang(); got != i18n.English {
+		t.Errorf("DefaultDir failed, nothing set: %q", got)
+	}
+}
+
 // TestParseAppleLanguages: defaults read prints two shapes — ("fr", "en")
 // and { "fr"; "en"; } — and parseAppleLanguages keeps the quoted items of
-// both, in order.
+// both, in order; some machines print the tags unquoted, and those bare
+// words are kept too, in order, in and out of the quoted ones.
 func TestParseAppleLanguages(t *testing.T) {
 	for out, want := range map[string][]string{
 		"(\n    \"fr\",\n    \"en\"\n)\n":  {"fr", "en"},
 		"{\n    \"fr\";\n    \"en\";\n}\n": {"fr", "en"},
+		"(\n    fr\n)\n":                   {"fr"},
+		"(\n    \"fr\",\n    en\n)\n":      {"fr", "en"},
 		"":                                 nil,
 	} {
 		if got := parseAppleLanguages(out); strings.Join(got, ",") != strings.Join(want, ",") {
