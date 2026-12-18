@@ -288,17 +288,20 @@ export async function checkMobile({ distDir, chrome }) {
   }
 }
 
+// A missing prerequisite skips locally but fails under CI: a green run there must mean
+// the pages were measured.
 async function main() {
+  const ci = Boolean(process.env.CI);
   const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 
   if (!isDirectory(distDir)) {
     console.log('check-mobile: skipped (dist/ not found, run pnpm build first)');
-    return 0;
+    return ci ? 1 : 0;
   }
   const chrome = findChrome(process.env.CHROME);
   if (!chrome) {
     console.log('check-mobile: skipped (no Chrome found, set CHROME to a Chrome or Chromium binary)');
-    return 0;
+    return ci ? 1 : 0;
   }
 
   const results = await checkMobile({ distDir, chrome });
