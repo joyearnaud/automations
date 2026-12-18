@@ -84,22 +84,22 @@ func TestForm_validationErrorsNameTheField(t *testing.T) {
 	}
 	setField(t, f, "nom", "Libre")
 	setField(t, f, "heure", "9:00")
-	if _, err := f.value(); err == nil || !strings.Contains(err.Error(), "heure") {
+	if _, err := f.value(); err == nil || !strings.Contains(err.Error(), "schedule \"daily 9:00\" invalid") {
 		t.Errorf("heure err = %v", err)
 	}
 	setField(t, f, "heure", "09:00")
 	setField(t, f, "fuseau", "Mars/Olympos")
-	if _, err := f.value(); err == nil || !strings.Contains(err.Error(), "fuseau") {
+	if _, err := f.value(); err == nil || !strings.Contains(err.Error(), "unknown timezone \"Mars/Olympos\"") {
 		t.Errorf("fuseau err = %v", err)
 	}
 	setField(t, f, "fuseau", "Europe/Paris")
 	setField(t, f, "agent", "command")
-	if _, err := f.value(); err == nil || !strings.Contains(err.Error(), "commande") {
+	if _, err := f.value(); err == nil || !strings.Contains(err.Error(), "the command is required for the \"command\" agent") {
 		t.Errorf("commande err = %v", err)
 	}
 	setField(t, f, "commande", "echo ok")
 	setField(t, f, "dossier", "relatif")
-	if _, err := f.value(); err == nil || !strings.Contains(err.Error(), "dossier") {
+	if _, err := f.value(); err == nil || !strings.Contains(err.Error(), "path \"relatif\" is relative") {
 		t.Errorf("dossier err = %v", err)
 	}
 	setField(t, f, "dossier", "~/x")

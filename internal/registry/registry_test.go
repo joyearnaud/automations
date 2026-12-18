@@ -9,13 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 )
 
 func sample() registry.Automation {
 	return registry.Automation{
 		Slug:                   "backup",
-		Name:                   "Sauvegarde de documents",
+		Name:                   "Document backup",
 		Enabled:                true,
 		Agent:                  "pi",
 		Cwd:                    "~/.local/share/automations/backup",
@@ -24,7 +25,7 @@ func sample() registry.Automation {
 		GraceMinutes:           720,
 		TimeoutMinutes:         60,
 		PrecheckTimeoutSeconds: 60,
-		Prompt:                 "Tu es la sauvegarde du stock « demo ».\nCLEF=\"$(cat ~/.config/demo/clef)\" -H \"Authorization: Bearer $CLEF\"\nChemin C:\\x et l'apostrophe. Onglet:\tfin 🟢\n",
+		Prompt:                 "You are the backup of the \"demo\" stock.\nKEY=\"$(cat ~/.config/demo/key)\" -H \"Authorization: Bearer $KEY\"\nPath C:\\x and the apostrophe. Tab:\tend 🟢\n",
 	}
 }
 
@@ -34,7 +35,7 @@ func TestEncodeDecode_roundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
-	if !strings.Contains(string(data), "prompt = '''\nTu es la sauvegarde") || !strings.Contains(string(data), "\n'''") {
+	if !strings.Contains(string(data), "prompt = '''\nYou are the backup") || !strings.Contains(string(data), "\n'''") {
 		t.Errorf("prompt not written as a literal multi-line string:\n%s", data)
 	}
 	b, err := registry.Decode("backup", data)
@@ -117,7 +118,7 @@ func TestDecode_refusesAnUnknownKey(t *testing.T) {
 		"the first of two":   {"grace = 1\ntimeout_minute = 5\n", "grace"},
 	} {
 		_, err := registry.Decode("x", []byte(ok+tc.body))
-		if err == nil || err.Error() != "fichier « x »: clé inconnue « "+tc.key+" »" {
+		if err == nil || err.Error() != "file \"x\": unknown key \""+tc.key+"\"" {
 			t.Errorf("%s: err = %v, want the file and the key named", name, err)
 		}
 	}
@@ -189,7 +190,7 @@ func TestValidate_errors(t *testing.T) {
 }
 
 func TestValidate_refusesPromptThatBreaksLiteralString(t *testing.T) {
-	for _, p := range []string{"avant ''' après", "ligne un\r\nligne deux"} {
+	for _, p := range []string{"before ''' after", "ligne un\r\nligne deux"} {
 		a := sample()
 		a.Prompt = p
 		if err := registry.Validate(a); err == nil {
@@ -200,10 +201,10 @@ func TestValidate_refusesPromptThatBreaksLiteralString(t *testing.T) {
 
 func TestSlugify(t *testing.T) {
 	cases := map[string]string{
-		"Sauvegarde de documents": "sauvegarde-de-documents",
-		"Inventaire hebdomadaire": "inventaire-hebdomadaire",
-		"  À vélo!!  ":            "a-velo",
-		"!!!":                     "",
+		"Document backup":  "document-backup",
+		"Weekly inventory": "weekly-inventory",
+		"  Ångström!!  ":   "angstrom",
+		"!!!":              "",
 	}
 	for in, want := range cases {
 		if got := registry.Slugify(in); got != want {
@@ -278,11 +279,30 @@ func TestStore_listNamesTheFileOfAnUnknownKey(t *testing.T) {
 	if len(list) != 1 || list[0].Slug != "good" {
 		t.Errorf("List = %+v, want the valid automation alone", list)
 	}
-	if err == nil || !strings.Contains(err.Error(), "fichier « typo.toml »: fichier « typo »: clé inconnue « timeout_minute »") {
+	if err == nil || !strings.Contains(err.Error(), "file \"typo.toml\" (file \"typo\": unknown key \"timeout_minute\")") {
 		t.Errorf("List error = %v, want the file and the key named", err)
 	}
-	if _, err := s.Load("typo"); err == nil || !strings.Contains(err.Error(), "clé inconnue « timeout_minute »") {
+	if _, err := s.Load("typo"); err == nil || !strings.Contains(err.Error(), "unknown key \"timeout_minute\"") {
 		t.Errorf("Load = %v, want the key named", err)
+	}
+}
+
+// preferences.toml holds the user's language preference (read by the cli,
+// never by the registry): the directory listing skips it, whatever it holds.
+func TestList_skipsPreferencesFile(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("alpha.toml", "name = \"Alpha\"\nagent = \"command\"\ncommand = \"true\"\ncwd = \"/tmp\"\nschedule = \"daily 09:00\"\nprompt = \"x\"\n")
+	for _, content := range []string{"lang = \"fr\"\n", "", "not toml ["} {
+		write("preferences.toml", content)
+		autos, err := registry.Store{Dir: dir}.List()
+		if err != nil || len(autos) != 1 || autos[0].Slug != "alpha" {
+			t.Errorf("preferences.toml %q: List = %+v, %v; want alpha only, no error", content, autos, err)
+		}
 	}
 }
 
@@ -299,7 +319,27 @@ func TestStore_listOnAMissingFolderIsEmpty(t *testing.T) {
 	if err := os.WriteFile(notDir, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if list, err := (registry.Store{Dir: notDir}).List(); err == nil || len(list) != 0 || !strings.Contains(err.Error(), "lecture du dossier") {
+	if list, err := (registry.Store{Dir: notDir}).List(); err == nil || len(list) != 0 || !strings.Contains(err.Error(), "cannot read the directory") {
 		t.Errorf("non-directory List = %+v, %v; want unreadable directory error", list, err)
+	}
+}
+
+// TestFrenchMessages asserts the user-facing strings of the package once,
+// in French; every other test of the package asserts English.
+func TestFrenchMessages(t *testing.T) {
+	i18n.SetDefault(i18n.French)
+	t.Cleanup(func() { i18n.SetDefault(i18n.English) })
+	if err := registry.Validate(registry.Automation{}); err == nil || !strings.HasPrefix(err.Error(), "identifiant «  » invalide: ") {
+		t.Errorf("Validate(zero) = %v", err)
+	}
+	if err := registry.Validate(registry.Automation{Slug: "ok"}); err == nil || err.Error() != "le nom est obligatoire" {
+		t.Errorf("name required = %v", err)
+	}
+	_, err := registry.Decode("x", []byte("timeout_minute = 5\n"))
+	if err == nil || err.Error() != "fichier « x »: clé inconnue « timeout_minute »" {
+		t.Errorf("Decode unknown key = %v", err)
+	}
+	if _, err := registry.ExpandPath("relative/path"); err == nil || err.Error() != "chemin « relative/path » relatif: un chemin absolu est requis" {
+		t.Errorf("ExpandPath = %v", err)
 	}
 }

@@ -177,7 +177,7 @@ func TestList_registryErrors(t *testing.T) {
 	t.Setenv("AUTOMATIONS_CONFIG_DIR", notDir)
 	out.Reset()
 	errb.Reset()
-	if code := cli.Run([]string{"list"}, &out, &errb); code != 1 || out.Len() != 0 || !strings.Contains(errb.String(), "lecture du dossier") {
+	if code := cli.Run([]string{"list"}, &out, &errb); code != 1 || out.Len() != 0 || !strings.Contains(errb.String(), "cannot read the directory") {
 		t.Errorf("unreadable registry: exit = %d, stdout = %q, stderr = %q", code, out.String(), errb.String())
 	}
 }
@@ -213,12 +213,12 @@ func TestList_unknownKeyIsABrokenFile(t *testing.T) {
 	if rows := strings.Split(strings.TrimRight(out.String(), "\n"), "\n"); len(rows) != 2 || !strings.HasPrefix(rows[0], "SLUG  ") || !strings.HasPrefix(rows[1], "backup  ") {
 		t.Errorf("output:\n%s", out.String())
 	}
-	if log := errb.String(); !strings.Contains(log, "fichier invalide: fichier « typo.toml »: fichier « typo »: clé inconnue « timeout_minute »") {
+	if log := errb.String(); !strings.Contains(log, "fichier invalide: file \"typo.toml\" (file \"typo\": unknown key \"timeout_minute\")") {
 		t.Errorf("stderr = %q, want the file and the key named", log)
 	}
 	out.Reset()
 	errb.Reset()
-	if code := cli.Run([]string{"run", "typo"}, &out, &errb); code != 1 || out.Len() != 0 || !strings.Contains(errb.String(), "clé inconnue « timeout_minute »") {
+	if code := cli.Run([]string{"run", "typo"}, &out, &errb); code != 1 || out.Len() != 0 || !strings.Contains(errb.String(), "unknown key \"timeout_minute\"") {
 		t.Errorf("run of the faulty file: exit = %d, stdout = %q, stderr = %q", code, out.String(), errb.String())
 	}
 }

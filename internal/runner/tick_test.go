@@ -368,7 +368,7 @@ func TestTick_unknownKeyDoesNotBlockOthers(t *testing.T) {
 	if len(rec.spawned) != 1 {
 		t.Errorf("healthy automation not spawned: %v", rec.spawned)
 	}
-	if logOut := buf.String(); !strings.Contains(logOut, "fichier invalide: fichier « typo.toml »: fichier « typo »: clé inconnue « timeout_minute »") {
+	if logOut := buf.String(); !strings.Contains(logOut, "fichier invalide: file \"typo.toml\" (file \"typo\": unknown key \"timeout_minute\")") {
 		t.Errorf("log = %q, want the file and the key named", logOut)
 	}
 }
@@ -443,7 +443,7 @@ func TestTick_logLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustTick(t, r)
-	logged("fichier invalide: fichier « broken.toml »")
+	logged("fichier invalide: file \"broken.toml\"")
 }
 
 func TestTick_stateWithoutNextAtStartsFromNow(t *testing.T) {

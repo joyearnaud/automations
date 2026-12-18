@@ -694,7 +694,7 @@ func TestModel_formRoundTrip(t *testing.T) {
 	for range len("Sauvegarde de documents") {
 		m.Update(key(tea.KeyDelete))
 	}
-	if _, cmd := m.Update(key(tea.KeyCtrlS)); cmd != nil || !strings.Contains(m.View(), "nom : le nom est obligatoire") {
+	if _, cmd := m.Update(key(tea.KeyCtrlS)); cmd != nil || !strings.Contains(m.View(), "the name is required") {
 		t.Errorf("empty name: cmd %v, view:\n%s", cmd, m.View())
 	}
 	// An empty list offers nothing to edit or delete, but n still creates.

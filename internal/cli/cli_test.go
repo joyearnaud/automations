@@ -428,7 +428,7 @@ func TestRun_tick(t *testing.T) {
 	}
 	t.Setenv("AUTOMATIONS_CONFIG_DIR", notDir)
 	errb.Reset()
-	if code := cli.Run([]string{"tick"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "lecture du dossier") {
+	if code := cli.Run([]string{"tick"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "cannot read the directory") {
 		t.Errorf("unreadable registry: exit = %d, stderr = %q", code, errb.String())
 	}
 }
