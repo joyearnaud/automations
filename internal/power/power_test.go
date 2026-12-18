@@ -47,7 +47,7 @@ func TestCaffeinate_acquirePassesFlagsAndReleaseStopsChild(t *testing.T) {
 	stub := writeStub(t, "caffeinate", `
 printf '%s\n' "$*" > "`+argsFile+`"
 printf '%s\n' "$$" > "`+pidFile+`"
-exec sleep 30
+exec sleep 600
 `)
 
 	c := power.Caffeinate{Path: stub}
