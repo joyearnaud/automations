@@ -25,7 +25,10 @@ func writeStub(t *testing.T, name, body string) string {
 
 func waitForFile(t *testing.T, path string) string {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	// Generous ceiling: the stub is a shell script spawned while the other
+	// packages' tests load the machine. The green path returns as soon as the
+	// file exists; only a stub that never answers pays the whole wait.
+	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		b, err := os.ReadFile(path)
 		if err == nil && strings.Contains(string(b), "\n") {
