@@ -4,9 +4,10 @@
 // (tick.state). DefaultRoot lays this under ~/.local/state/automations
 // (AUTOMATIONS_STATE_DIR otherwise).
 //
-// Error strings produced by this package are in French: they reach the user
-// through the CLI and the TUI. Wrapped errors from os keep the French
-// sentence first, with the original English detail in parentheses.
+// Error strings produced by this package are in the user's language through
+// internal/i18n, the language being i18n.Default(). Wrapped errors from os
+// keep the translated sentence first, with the original detail in
+// parentheses.
 package state
 
 import (
@@ -20,6 +21,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/joyearnaud/automations/internal/i18n"
 )
 
 // Launchd agent label and plist filename under ~/Library/LaunchAgents.
@@ -123,7 +126,7 @@ func DefaultRoot() (string, error) {
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("dossier personnel introuvable (%w)", err)
+		return "", fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.homeDir"), err)
 	}
 	return filepath.Join(home, ".local", "state", "automations"), nil
 }
@@ -169,7 +172,7 @@ func (d Dir) RunDir(slug, id string) string {
 func (d Dir) StartRun(m RunMeta) (string, error) {
 	base := RunID(m.StartedAt)
 	if err := os.MkdirAll(filepath.Dir(d.RunDir(m.Slug, base)), 0o755); err != nil {
-		return "", fmt.Errorf("création du dossier des runs de « %s » impossible (%w)", m.Slug, err)
+		return "", fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.runDirCreate", m.Slug), err)
 	}
 	id := base
 	for i := 2; ; i++ {
@@ -179,7 +182,7 @@ func (d Dir) StartRun(m RunMeta) (string, error) {
 		// gets fs.ErrExist and takes the next suffix.
 		if err := os.Mkdir(dir, 0o755); err != nil {
 			if !errors.Is(err, fs.ErrExist) {
-				return "", fmt.Errorf("création du dossier du run « %s » impossible (%w)", id, err)
+				return "", fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.runDirClaim", id), err)
 			}
 			id = fmt.Sprintf("%s-%d", base, i)
 			continue
@@ -233,7 +236,7 @@ func (d Dir) ListRunsBetween(slug string, from, to time.Time) ([]RunMeta, error)
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("lecture des runs de « %s » impossible (%w)", slug, err)
+		return nil, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.runsRead", slug), err)
 	}
 	// Parse the base before the first "-" suffix: a -2/-3 collision id
 	// carries the same start second as the unsuffixed one.
@@ -273,10 +276,10 @@ func (d Dir) ReadMeta(slug, id string) (RunMeta, error) {
 	var m RunMeta
 	b, err := os.ReadFile(filepath.Join(d.RunDir(slug, id), "meta.json"))
 	if err != nil {
-		return m, fmt.Errorf("méta du run « %s » de « %s » illisible (%w)", id, slug, err)
+		return m, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.metaRead", id, slug), err)
 	}
 	if err := json.Unmarshal(b, &m); err != nil {
-		return m, fmt.Errorf("méta du run « %s » de « %s » corrompue (%w)", id, slug, err)
+		return m, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.metaCorrupt", id, slug), err)
 	}
 	m.ID = id
 	return m, nil
@@ -287,7 +290,7 @@ func (d Dir) ReadMeta(slug, id string) (RunMeta, error) {
 func (d Dir) ReadReport(slug, id string) ([]byte, error) {
 	b, err := d.readArtifact(d.RunDir(slug, id), "report.md", "rapport.md")
 	if err != nil {
-		return nil, fmt.Errorf("lecture du rapport du run « %s » impossible (%w)", id, err)
+		return nil, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.reportRead", id), err)
 	}
 	return b, nil
 }
@@ -297,7 +300,7 @@ func (d Dir) ReadReport(slug, id string) ([]byte, error) {
 func (d Dir) ReadJournal(slug, id string) ([]byte, error) {
 	b, err := d.readArtifact(d.RunDir(slug, id), "journal.log", "journal.log")
 	if err != nil {
-		return nil, fmt.Errorf("lecture du journal du run « %s » impossible (%w)", id, err)
+		return nil, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.journalRead", id), err)
 	}
 	return b, nil
 }
@@ -306,7 +309,7 @@ func (d Dir) ReadJournal(slug, id string) ([]byte, error) {
 // name, then under the French name the runs recorded before it carry.
 // The returned error is the read's own, of the file it concerns:
 // fs.ErrNotExist only when both names are missing. ReadReport and
-// ReadJournal wrap it in the French sentence the interface shows.
+// ReadJournal wrap it in the sentence the interface shows.
 func (d Dir) readArtifact(runDir, english, french string) ([]byte, error) {
 	b, err := os.ReadFile(filepath.Join(runDir, english))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -356,7 +359,7 @@ func (d Dir) Reconcile(slug string) (int, error) {
 			continue
 		}
 		e.meta.Status = StatusInterrupted
-		e.meta.Error = "interrompue (pid mort)"
+		e.meta.Error = i18n.T(i18n.Default(), "error.state.deadPid")
 		e.meta.FinishedAt = e.meta.StartedAt
 		if err := d.writeMeta(slug, e.id, e.meta); err != nil {
 			return n, err
@@ -377,10 +380,10 @@ func (d Dir) LoadTickState() (TickState, error) {
 	var ts TickState
 	b, err := os.ReadFile(filepath.Join(d.Root, "tick.state"))
 	if err != nil {
-		return ts, fmt.Errorf("tick.state illisible (%w)", err)
+		return ts, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.tickStateRead"), err)
 	}
 	if err := json.Unmarshal(b, &ts); err != nil {
-		return ts, fmt.Errorf("tick.state corrompu (%w)", err)
+		return ts, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.tickStateCorrupt"), err)
 	}
 	return ts, nil
 }
@@ -388,7 +391,7 @@ func (d Dir) LoadTickState() (TickState, error) {
 // SaveTickState writes tick.state.
 func (d Dir) SaveTickState(ts TickState) error {
 	if err := os.MkdirAll(d.Root, 0o755); err != nil {
-		return fmt.Errorf("création du dossier d'état impossible (%w)", err)
+		return fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.stateDirCreate"), err)
 	}
 	return writeJSON(filepath.Join(d.Root, "tick.state"), ts)
 }
@@ -411,10 +414,10 @@ func (d Dir) LoadAutomationState(slug string) (AutomationState, error) {
 	var st AutomationState
 	b, err := os.ReadFile(filepath.Join(d.Root, slug, "state.json"))
 	if err != nil {
-		return st, fmt.Errorf("état de « %s » illisible (%w)", slug, err)
+		return st, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.automationStateRead", slug), err)
 	}
 	if err := json.Unmarshal(b, &st); err != nil {
-		return st, fmt.Errorf("état de « %s » corrompu (%w)", slug, err)
+		return st, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.automationStateCorrupt", slug), err)
 	}
 	return st, nil
 }
@@ -422,7 +425,7 @@ func (d Dir) LoadAutomationState(slug string) (AutomationState, error) {
 // SaveAutomationState writes <slug>/state.json.
 func (d Dir) SaveAutomationState(slug string, st AutomationState) error {
 	if err := os.MkdirAll(filepath.Join(d.Root, slug), 0o755); err != nil {
-		return fmt.Errorf("création du dossier de « %s » impossible (%w)", slug, err)
+		return fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.automationDirCreate", slug), err)
 	}
 	return writeJSON(filepath.Join(d.Root, slug, "state.json"), st)
 }
@@ -431,7 +434,7 @@ func (d Dir) SaveAutomationState(slug string, st AutomationState) error {
 // and runs included) to <newSlug>/.
 func (d Dir) RenameAutomationState(oldSlug, newSlug string) error {
 	if err := os.Rename(filepath.Join(d.Root, oldSlug), filepath.Join(d.Root, newSlug)); err != nil {
-		return fmt.Errorf("renommage de « %s » vers « %s » impossible (%w)", oldSlug, newSlug, err)
+		return fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.rename", oldSlug, newSlug), err)
 	}
 	return nil
 }
@@ -439,7 +442,7 @@ func (d Dir) RenameAutomationState(oldSlug, newSlug string) error {
 // DeleteAutomationState removes the whole <slug>/ directory, runs included.
 func (d Dir) DeleteAutomationState(slug string) error {
 	if err := os.RemoveAll(filepath.Join(d.Root, slug)); err != nil {
-		return fmt.Errorf("suppression de « %s » impossible (%w)", slug, err)
+		return fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.delete", slug), err)
 	}
 	return nil
 }
@@ -458,7 +461,7 @@ func (d Dir) runEntries(slug string) ([]runEntry, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("lecture des runs de « %s » impossible (%w)", slug, err)
+		return nil, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.runsRead", slug), err)
 	}
 	var out []runEntry
 	for _, e := range entries {
@@ -498,16 +501,16 @@ func pidAlive(pid int) bool {
 func writeJSON(path string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
-		return fmt.Errorf("sérialisation de « %s » impossible (%w)", filepath.Base(path), err)
+		return fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.serialize", filepath.Base(path)), err)
 	}
 	b = append(b, '\n')
 	tmp := fmt.Sprintf("%s.tmp-%d", path, os.Getpid())
 	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return fmt.Errorf("écriture de « %s » impossible (%w)", filepath.Base(path), err)
+		return fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.write", filepath.Base(path)), err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp)
-		return fmt.Errorf("mise en place de « %s » impossible (%w)", filepath.Base(path), err)
+		return fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.renameIntoPlace", filepath.Base(path)), err)
 	}
 	return nil
 }
@@ -515,7 +518,7 @@ func writeJSON(path string, v any) error {
 // DeleteRun removes one run's directory with its files.
 func (d Dir) DeleteRun(slug, id string) error {
 	if err := os.RemoveAll(d.RunDir(slug, id)); err != nil {
-		return fmt.Errorf("suppression du run « %s » de « %s » impossible (%w)", id, slug, err)
+		return fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.deleteRun", id, slug), err)
 	}
 	return nil
 }

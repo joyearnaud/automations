@@ -5,9 +5,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/state"
 )
 
@@ -73,7 +75,7 @@ func TestRunLifecycle(t *testing.T) {
 	if m.Status != state.StatusCompleted || m.DurationSeconds != 240 {
 		t.Errorf("FinishRun not persisted: %+v", m)
 	}
-	if err := os.WriteFile(filepath.Join(d.RunDir("backup", id), "rapport.md"), []byte("rapport"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(d.RunDir("backup", id), "report.md"), []byte("rapport"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	rep, err := d.ReadReport("backup", id)
@@ -158,8 +160,8 @@ func TestReconcile(t *testing.T) {
 	if runs[0].Status != state.StatusRunning {
 		t.Errorf("runs[0].Status = %q, want %q", runs[0].Status, state.StatusRunning)
 	}
-	if runs[1].Status != state.StatusInterrupted || runs[1].Error != "interrompue (pid mort)" {
-		t.Errorf("runs[1] = %+v; want status %q, error %q", runs[1], state.StatusInterrupted, "interrompue (pid mort)")
+	if runs[1].Status != state.StatusInterrupted || runs[1].Error != "interrupted (dead pid)" {
+		t.Errorf("runs[1] = %+v; want status %q, error %q", runs[1], state.StatusInterrupted, "interrupted (dead pid)")
 	}
 }
 
@@ -411,5 +413,31 @@ func TestDir_DeleteRun(t *testing.T) {
 	}
 	if len(runs) != 1 || runs[0].ID != id2 {
 		t.Errorf("runs after delete = %+v, want only %s", runs, id2)
+	}
+}
+
+// TestFrenchMessages asserts the user-facing strings of the package once,
+// in French; every other test of the package asserts English.
+func TestFrenchMessages(t *testing.T) {
+	i18n.SetDefault(i18n.French)
+	t.Cleanup(func() { i18n.SetDefault(i18n.English) })
+	d := state.Dir{Root: t.TempDir()}
+	id, err := d.StartRun(state.RunMeta{Slug: "x", StartedAt: time.Now(), Status: state.StatusRunning, PID: 1 << 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := d.Reconcile("x"); err != nil || n != 1 {
+		t.Fatalf("Reconcile = %d, %v", n, err)
+	}
+	m, err := d.ReadMeta("x", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Status != state.StatusInterrupted || m.Error != "interrompue (pid mort)" {
+		t.Errorf("reconciled meta: %q, %q", m.Status, m.Error)
+	}
+	_, err = d.ReadMeta("x", "absent")
+	if err == nil || !strings.HasPrefix(err.Error(), "méta du run « absent » de « x » illisible (") || !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("ReadMeta error = %v", err)
 	}
 }
