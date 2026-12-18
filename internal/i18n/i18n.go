@@ -24,8 +24,8 @@ var (
 	defaultLang Language
 )
 
-// Default returns the process-wide language, English while never set or
-// after SetDefault("").
+// Default returns the process-wide language, English while never set,
+// after SetDefault(""), or when set to a language without messages.
 func Default() Language {
 	defaultMu.RLock()
 	defer defaultMu.RUnlock()
@@ -37,13 +37,4 @@ func SetDefault(lang Language) {
 	defaultMu.Lock()
 	defer defaultMu.Unlock()
 	defaultLang = lang
-}
-
-// orEnglish maps the zero language to English: an unset language always
-// means English.
-func orEnglish(lang Language) Language {
-	if lang == "" {
-		return English
-	}
-	return lang
 }

@@ -47,6 +47,11 @@ func TestWeekdayAbbrAndDateFormat(t *testing.T) {
 			t.Errorf("WeekdayAbbr(zero, %v) = %q", d, got)
 		}
 	}
+	// An unsupported language has no message table and renders English
+	// everywhere, never a blank weekday.
+	if got := WeekdayAbbr("de", time.Thursday); got != "Thu" {
+		t.Errorf("WeekdayAbbr(de, Thursday) = %q, want Thu", got)
+	}
 	jan2 := time.Date(2026, 1, 2, 15, 4, 0, 0, time.UTC)
 	if short, day, clock := DateFormat(English); jan2.Format(short) != "01/02" || jan2.Format(day) != "02" || jan2.Format(clock) != "15:04" {
 		t.Errorf("DateFormat(en) = %q %q %q", short, day, clock)
@@ -80,6 +85,36 @@ func TestDelay(t *testing.T) {
 		}
 		if got := Delay("", c.d); got != c.en {
 			t.Errorf("Delay(zero, %v) = %q, want %q", c.d, got, c.en)
+		}
+	}
+}
+
+func TestT(t *testing.T) {
+	if got := T(English, "status.completed"); got != "completed" {
+		t.Errorf("T(en) = %q", got)
+	}
+	if got := T(French, "status.completed"); got != "réussie" {
+		t.Errorf("T(fr) = %q", got)
+	}
+	if T("", "status.completed") != T(English, "status.completed") {
+		t.Errorf("zero language is not English")
+	}
+	if got := T(French, "nope.missing"); got != "nope.missing" {
+		t.Errorf("missing key: %q", got)
+	}
+	if got := T(English, "tui.agenda.slots.other", 3); got != "3 slots due" {
+		t.Errorf("T with args = %q", got)
+	}
+}
+
+func TestCount(t *testing.T) {
+	for _, c := range []struct {
+		lang Language
+		n    int
+		want string
+	}{{English, 1, "1 slot due"}, {English, 3, "3 slots due"}, {French, 1, "1 slot dû"}, {French, 3, "3 slots dus"}, {"", 0, "0 slots due"}} {
+		if got := Count(c.lang, c.n, "tui.agenda.slots"); got != c.want {
+			t.Errorf("Count(%q, %d) = %q, want %q", c.lang, c.n, got, c.want)
 		}
 	}
 }
