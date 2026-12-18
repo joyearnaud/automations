@@ -157,4 +157,9 @@ func TestFrenchMessages(t *testing.T) {
 	if err == nil || !strings.HasPrefix(err.Error(), "osascript a échoué (") {
 		t.Errorf("Notify = %v", err)
 	}
+	// One helper error pinned verbatim: the missing-app one, the first a
+	// helper without a bundle returns.
+	if err := (notify.Helper{Path: ""}).Notify(context.Background(), notify.Notification{Title: "t", Message: "m"}); err == nil || err.Error() != "notificateur: application absente" {
+		t.Errorf("Helper.Notify = %v", err)
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/notify"
 	"github.com/joyearnaud/automations/internal/state"
 )
@@ -39,7 +40,7 @@ func TestBuildNotifier_writesCommandFileAndApp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("notifier Info.plist missing: %v", err)
 	}
-	if string(plist) != notify.HelperPlist {
+	if string(plist) != notify.HelperPlist(i18n.T(i18n.Default(), "notify.helper.usageDescription")) {
 		t.Errorf("Info.plist = %q, want the helper plist", plist)
 	}
 }

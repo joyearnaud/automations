@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/joyearnaud/automations/internal/i18n"
 )
 
 // The zero Timeout is the ten-second guard delay, as for osascript; an
@@ -45,12 +47,29 @@ func TestHelperSource_containsTheCommandPathAndHandlers(t *testing.T) {
 	}
 }
 
-// The plist names the Automation bundle and its identifier; plutil will
-// validate it in the install tests.
+// The plist names the Automation bundle and its identifier, and carries
+// the usage description — the consent sentence macOS shows the user — as
+// its NSAppleEventsUsageDescription.
 func TestHelperPlist_namesTheBundle(t *testing.T) {
-	for _, want := range []string{HelperBundleID, HelperExecutable, "<string>Automation</string>", "<key>LSUIElement</key>"} {
-		if !strings.Contains(HelperPlist, want) {
-			t.Errorf("plist lacks %q:\n%s", want, HelperPlist)
+	desc := i18n.T(i18n.Default(), "notify.helper.usageDescription")
+	plist := HelperPlist(desc)
+	for _, want := range []string{HelperBundleID, HelperExecutable, "<string>Automation</string>", "<key>LSUIElement</key>", "<string>" + desc + "</string>"} {
+		if !strings.Contains(plist, want) {
+			t.Errorf("plist lacks %q:\n%s", want, plist)
 		}
+	}
+}
+
+// The usage description is XML-escaped, so a sentence holding markup
+// characters keeps the plist valid XML.
+func TestHelperPlist_escapesTheUsageDescription(t *testing.T) {
+	plist := HelperPlist(`Tom & Jerry <3`)
+	for _, want := range []string{"Tom &amp; Jerry", "&lt;3"} {
+		if !strings.Contains(plist, want) {
+			t.Errorf("plist lacks %q:\n%s", want, plist)
+		}
+	}
+	if strings.Contains(plist, "Tom & Jerry") {
+		t.Errorf("plist holds the raw ampersand:\n%s", plist)
 	}
 }

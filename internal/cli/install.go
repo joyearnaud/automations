@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/notify"
 	"github.com/joyearnaud/automations/internal/state"
 )
@@ -80,7 +81,10 @@ func buildNotifier(root, binaryPath string) error {
 	if err := os.MkdirAll(macOS, 0o755); err != nil {
 		return fmt.Errorf("écriture de « %s » impossible (%v)", appPath, err)
 	}
-	if err := os.WriteFile(filepath.Join(tmpApp, "Contents", "Info.plist"), []byte(notify.HelperPlist), 0o644); err != nil {
+	// The usage description is the process default language — today English;
+	// cli.Run will set it from the user's language.
+	if err := os.WriteFile(filepath.Join(tmpApp, "Contents", "Info.plist"),
+		[]byte(notify.HelperPlist(i18n.T(i18n.Default(), "notify.helper.usageDescription"))), 0o644); err != nil {
 		return fmt.Errorf("écriture de « %s » impossible (%v)", appPath, err)
 	}
 	src, err := os.CreateTemp(root, "notifier-*.swift")

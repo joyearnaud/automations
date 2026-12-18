@@ -232,8 +232,18 @@ func ShellQuote(s string) string {
 
 // HelperPlist is the Info.plist of the helper bundle: an accessory app (no
 // Dock icon, launchable and activatable by a notification click) named
-// Automation, under HelperBundleID.
-const HelperPlist = `<?xml version="1.0" encoding="UTF-8"?>
+// Automation, under HelperBundleID. usageDescription fills the
+// NSAppleEventsUsageDescription — the sentence macOS shows the user in the
+// consent dialog of the helper's Apple event — XML-escaped; the caller
+// passes it in the user's language.
+func HelperPlist(usageDescription string) string {
+	return strings.ReplaceAll(helperPlistTemplate, "__USAGE_DESCRIPTION__", xmlText(usageDescription))
+}
+
+// helperPlistTemplate is the plist of HelperPlist with a
+// __USAGE_DESCRIPTION__ placeholder for the usage description; the two
+// constants it interpolates hold no user text.
+const helperPlistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -250,10 +260,20 @@ const HelperPlist = `<?xml version="1.0" encoding="UTF-8"?>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Automation opens a Ghostty window on the interface when a notification is clicked.</string>
+	<string>__USAGE_DESCRIPTION__</string>
 </dict>
 </plist>
 `
+
+// xmlText is s as the text of an XML element — the ampersand and the angle
+// brackets escaped — so a usage description holding them keeps the plist
+// valid XML.
+func xmlText(s string) string {
+	s = strings.ReplaceAll(s, "&", "&amp;")
+	s = strings.ReplaceAll(s, "<", "&lt;")
+	s = strings.ReplaceAll(s, ">", "&gt;")
+	return s
+}
 
 // HelperExecutablePath is the Mach-O binary inside the helper bundle at app.
 func HelperExecutablePath(app string) string {

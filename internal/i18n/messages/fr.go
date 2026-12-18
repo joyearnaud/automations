@@ -97,4 +97,9 @@ var French = map[string]string{
 	"error.notify.helperFailed":          "notificateur a échoué (%s)",
 	"error.notify.helperResponseMissing": "notificateur: réponse de l'application introuvable (%s)",
 	"error.notify.emptyRefusal":          "refus sans message",
+
+	// notify.<what>: localized text of internal/notify that is not an error
+	// — the usage description of the helper app, the sentence macOS shows
+	// the user in the consent dialog of its Apple event.
+	"notify.helper.usageDescription": "Automation ouvre une fenêtre Ghostty sur l'interface au clic sur une notification.",
 }
