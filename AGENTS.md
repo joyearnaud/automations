@@ -22,8 +22,8 @@ Repo-specific guardrails for `github.com/joyearnaud/automations`.
   reference check, snapshots check, build, dist check, mobile check), stopping at the first
   failure. Run it before every push; the `pre-push` hook in `.githooks/` runs it on every push once
   `git config core.hooksPath .githooks` is set (one time per clone; `git push --no-verify`
-  bypasses it). Docs need Node `>=22.23.4` and `pnpm@12.29.0`; the script wraps pnpm with
-  `mise exec node@22 --` when host Node differs.
+  bypasses it). Docs need Node `>=22.23.4` and `pnpm@12.29.0`; when the host Node is older, the
+  script runs pnpm with Node 22 from mise and stops when mise cannot provide it.
 
 ## Documentation — five surfaces, every time
 

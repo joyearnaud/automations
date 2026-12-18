@@ -63,6 +63,10 @@ The tool's messages are in French; the documentation translates every label it s
 
 `automation help` prints the commands.
 
+## Development
+
+Run `scripts/verify` before pushing: it runs the Go and docs gates and stops at the first failure. `git config core.hooksPath .githooks` (once per clone) makes the `pre-push` hook run it on every push.
+
 ## Repository layout
 
 ```text
@@ -77,7 +81,7 @@ examples/
     io.github.joyearnaud.automations.plist  launchd agent reference template
 docs/                                  Astro Starlight documentation site
 scripts/verify                        Go and docs gates, stops at the first failure
-.githooks/pre-push                    runs scripts/verify before a push (opt in: git config core.hooksPath .githooks)
+.githooks/pre-push                    runs scripts/verify before a push (see Development)
 ```
 
 ## License

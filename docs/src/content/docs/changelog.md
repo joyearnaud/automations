@@ -11,7 +11,7 @@ description: Release history for automation.
 
 ### Internal
 
-- `scripts/verify` runs the Go and docs gates and stops at the first failure; a `pre-push` hook in `.githooks/` runs it once enabled per clone. CI validates the release config on every push (snapshot release, tag stamped into both binaries, formula licence) and checks that no documentation page scrolls sideways at 390 px.
+- `scripts/verify` runs the Go and docs gates and stops at the first failure; a `pre-push` hook in `.githooks/` runs it once enabled per clone. CI validates the release config on every push and pull request (snapshot release, tag stamped into both binaries, formula license) and checks that no documentation page scrolls sideways at 390 px.
 
 ## v0.2.0
 
