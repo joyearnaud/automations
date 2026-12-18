@@ -68,7 +68,7 @@ func TestNewTUIRunner_discardsLogsAndWiresCaffeinate(t *testing.T) {
 	// Replace with a failing inhibitor so no host binary runs, and verify
 	// warnings go to journal.log without leaking to log.Default() (os.Stderr),
 	// which would corrupt the Bubble Tea alternate screen.
-	r.SetInhibitor(failingInhibitor{err: errors.New("caffeinate impossible (stub)")})
+	r.SetInhibitor(failingInhibitor{err: errors.New("cannot run caffeinate (stub)")})
 	var defaultLog bytes.Buffer
 	prevOut := log.Writer()
 	log.SetOutput(&defaultLog)
@@ -103,7 +103,7 @@ func TestNewTUIRunner_discardsLogsAndWiresCaffeinate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(journal), "avertissement : caffeinate impossible (stub)") {
+	if !strings.Contains(string(journal), "warning: cannot run caffeinate (stub)") {
 		t.Errorf("journal.log = %q, want caffeinate warning", string(journal))
 	}
 }

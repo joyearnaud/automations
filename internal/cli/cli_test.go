@@ -256,7 +256,7 @@ func TestRun_reportsFailure(t *testing.T) {
 	if code := cli.Run([]string{"run", "vide"}, &out, &errb); code != 1 {
 		t.Errorf("empty report exit = %d, stderr = %q", code, errb.String())
 	}
-	if out.Len() != 0 || !strings.Contains(errb.String(), "rapport vide") {
+	if out.Len() != 0 || !strings.Contains(errb.String(), "empty report") {
 		t.Errorf("empty report: stdout = %q, stderr = %q", out.String(), errb.String())
 	}
 	out.Reset()
@@ -278,7 +278,7 @@ func TestRun_exitsWithTheRunsCode(t *testing.T) {
 	if out.String() != "partiel\n" {
 		t.Errorf("report = %q, want what the run wrote before failing", out.String())
 	}
-	if !strings.Contains(errb.String(), "code de sortie 3") {
+	if !strings.Contains(errb.String(), "exit code 3") {
 		t.Errorf("stderr = %q, want the failure named", errb.String())
 	}
 }
@@ -314,7 +314,7 @@ func TestRun_interruptedExits130(t *testing.T) {
 	if code := <-done; code != 130 {
 		t.Errorf("exit = %d, stderr = %q", code, errb.String())
 	}
-	if !strings.Contains(errb.String(), "annulée") || out.Len() != 0 {
+	if !strings.Contains(errb.String(), "cancelled") || out.Len() != 0 {
 		t.Errorf("stdout = %q, stderr = %q; want the interruption named on stderr only", out.String(), errb.String())
 	}
 	runs, err := sd.ListRuns("longue")
@@ -402,7 +402,7 @@ func TestRun_tick(t *testing.T) {
 		t.Errorf("tick wrote on stdout: %q", out.String())
 	}
 	// The tick's log goes to stderr, where launchd keeps it.
-	if logOut := errb.String(); !strings.Contains(logOut, "fichier invalide") || !strings.Contains(logOut, "broken.toml") {
+	if logOut := errb.String(); !strings.Contains(logOut, "invalid file") || !strings.Contains(logOut, "broken.toml") {
 		t.Errorf("tick log = %q, want the broken file named", logOut)
 	}
 	ts, err := sd.LoadTickState()
@@ -487,7 +487,7 @@ func TestRun_wiresPowerInhibitorAndChecker(t *testing.T) {
 	if chk.calls != 1 {
 		t.Errorf("checker calls = %d, want 1", chk.calls)
 	}
-	if !strings.Contains(errb.String(), "reportée (capot fermé sur batterie") {
+	if !strings.Contains(errb.String(), "deferred (lid closed on battery") {
 		t.Errorf("tick stderr = %q, want battery deferral log", errb.String())
 	}
 	if stt, err := sd.LoadAutomationState("ok"); err != nil || !stt.NextAt.Equal(due) {

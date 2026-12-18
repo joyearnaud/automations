@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/joyearnaud/automations/internal/agent"
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/runner"
 	"github.com/joyearnaud/automations/internal/state"
@@ -41,7 +42,7 @@ func commandAutomation(t *testing.T, slug, command string) registry.Automation {
 	t.Helper()
 	return registry.Automation{
 		Slug:                   slug,
-		Name:                   "Faux " + slug,
+		Name:                   "Fake " + slug,
 		Enabled:                true,
 		Agent:                  "command",
 		Command:                command,
@@ -51,7 +52,7 @@ func commandAutomation(t *testing.T, slug, command string) registry.Automation {
 		GraceMinutes:           720,
 		TimeoutMinutes:         60,
 		PrecheckTimeoutSeconds: 60,
-		Prompt:                 "fais",
+		Prompt:                 "do it",
 	}
 }
 
@@ -64,12 +65,12 @@ func mustSave(t *testing.T, st registry.Store, a registry.Automation) {
 
 func TestExecute_completed(t *testing.T) {
 	r, st, sd := newTestRunner(t)
-	mustSave(t, st, commandAutomation(t, "ok", "printf 'rapport ok'"))
+	mustSave(t, st, commandAutomation(t, "ok", "printf 'report ok'"))
 	m, err := r.Execute(context.Background(), "ok", state.TriggerManual)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Status != state.StatusCompleted || m.ExitCode != 0 || m.Trigger != state.TriggerManual || m.Agent != "command" || m.Name != "Faux ok" || m.DurationSeconds < 0 {
+	if m.Status != state.StatusCompleted || m.ExitCode != 0 || m.Trigger != state.TriggerManual || m.Agent != "command" || m.Name != "Fake ok" || m.DurationSeconds < 0 {
 		t.Errorf("meta = %+v", m)
 	}
 	if m.ID != "20261203T100000" {
@@ -79,11 +80,11 @@ func TestExecute_completed(t *testing.T) {
 		t.Errorf("meta.json = %+v, %v", onDisk, err)
 	}
 	rep, err := sd.ReadReport("ok", m.ID)
-	if err != nil || string(rep) != "rapport ok" {
+	if err != nil || string(rep) != "report ok" {
 		t.Errorf("report.md = %q, %v", rep, err)
 	}
 	prompt, err := os.ReadFile(filepath.Join(sd.RunDir("ok", m.ID), "prompt.txt"))
-	if err != nil || string(prompt) != "fais" {
+	if err != nil || string(prompt) != "do it" {
 		t.Errorf("prompt.txt = %q, %v", prompt, err)
 	}
 }
@@ -92,19 +93,19 @@ func TestExecute_emptyReportFails(t *testing.T) {
 	r, st, _ := newTestRunner(t)
 	mustSave(t, st, commandAutomation(t, "vide", "true"))
 	m, err := r.Execute(context.Background(), "vide", state.TriggerManual)
-	if err != nil || m.Status != state.StatusFailed || m.Error != "rapport vide" {
+	if err != nil || m.Status != state.StatusFailed || m.Error != "empty report" {
 		t.Errorf("meta = %+v, err = %v", m, err)
 	}
 }
 
 func TestExecute_nonZeroExit(t *testing.T) {
 	r, st, sd := newTestRunner(t)
-	mustSave(t, st, commandAutomation(t, "ko", "printf 'partiel'; exit 3"))
+	mustSave(t, st, commandAutomation(t, "ko", "printf 'partial'; exit 3"))
 	m, err := r.Execute(context.Background(), "ko", state.TriggerManual)
 	if err != nil || m.Status != state.StatusFailed || m.ExitCode != 3 {
 		t.Errorf("meta = %+v, err = %v", m, err)
 	}
-	if rep, _ := sd.ReadReport("ko", m.ID); string(rep) != "partiel" {
+	if rep, _ := sd.ReadReport("ko", m.ID); string(rep) != "partial" {
 		t.Errorf("partial report not kept: %q", rep)
 	}
 }
@@ -186,7 +187,7 @@ func TestExecute_cancelledContextIsInterrupted(t *testing.T) {
 	start := time.Now()
 	m, err := r.Execute(ctx, "annulee", state.TriggerManual)
 	cancel()
-	if err != nil || m.Status != state.StatusInterrupted || m.ExitCode != -1 || m.Error != "annulée" {
+	if err != nil || m.Status != state.StatusInterrupted || m.ExitCode != -1 || m.Error != "cancelled" {
 		t.Errorf("meta = %+v, err = %v", m, err)
 	}
 	if elapsed := time.Since(start); elapsed > 10*time.Second {
@@ -211,7 +212,7 @@ func TestExecute_cancelledContextIsInterrupted(t *testing.T) {
 
 	// An already cancelled context interrupts before the agent even starts.
 	m, err = r.Execute(ctx, "annulee", state.TriggerManual)
-	if err != nil || m.Status != state.StatusInterrupted || m.ExitCode != -1 || m.Error != "annulée" {
+	if err != nil || m.Status != state.StatusInterrupted || m.ExitCode != -1 || m.Error != "cancelled" {
 		t.Errorf("meta = %+v, err = %v", m, err)
 	}
 	if out, err := exec.Command("pgrep", "-f", "sleep 30").Output(); err == nil {
@@ -321,7 +322,7 @@ func TestExecute_launchesThroughPreparedPath(t *testing.T) {
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(bin, "pi"), []byte("#!/bin/sh\nprintf 'rapport ok'\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "pi"), []byte("#!/bin/sh\nprintf 'report ok'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
@@ -336,7 +337,7 @@ func TestExecute_launchesThroughPreparedPath(t *testing.T) {
 	if err != nil || m.Status != state.StatusCompleted {
 		t.Fatalf("meta = %+v, err = %v", m, err)
 	}
-	if rep, err := sd.ReadReport("pi-prepare", m.ID); err != nil || string(rep) != "rapport ok" {
+	if rep, err := sd.ReadReport("pi-prepare", m.ID); err != nil || string(rep) != "report ok" {
 		t.Errorf("report.md = %q, %v", rep, err)
 	}
 }
@@ -348,7 +349,7 @@ func TestExecute_refusesConcurrentRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := r.Execute(context.Background(), "occupe", state.TriggerManual)
-	if err == nil || !strings.Contains(err.Error(), "déjà en cours") {
+	if err == nil || !strings.Contains(err.Error(), "already in progress") {
 		t.Errorf("err = %v, want refusal", err)
 	}
 	runs, _ := sd.ListRuns("occupe")
@@ -499,7 +500,7 @@ func TestExecute_caffeinateAcquireFailureDegradesGracefully(t *testing.T) {
 	r, st, sd := newTestRunner(t)
 	var logBuf bytes.Buffer
 	r.Log = log.New(&logBuf, "", 0)
-	inh := &fakeInhibitor{err: errors.New("caffeinate impossible (absent)")}
+	inh := &fakeInhibitor{err: errors.New("cannot run caffeinate (absent)")}
 	r.SetInhibitor(inh)
 	a := commandAutomation(t, "degrade", "printf 'ok'")
 	a.Caffeinate = true
@@ -513,10 +514,10 @@ func TestExecute_caffeinateAcquireFailureDegradesGracefully(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(journal), "avertissement : caffeinate impossible (absent)") {
+	if !strings.Contains(string(journal), "warning: cannot run caffeinate (absent)") {
 		t.Errorf("journal.log = %q, want warning", string(journal))
 	}
-	if !strings.Contains(logBuf.String(), "degrade: caffeinate impossible (absent)") {
+	if !strings.Contains(logBuf.String(), "degrade: cannot run caffeinate (absent)") {
 		t.Errorf("runner log = %q, want warning", logBuf.String())
 	}
 }
@@ -574,4 +575,59 @@ func TestExecute_caffeinateReleasedOnPrecheckSkipTimeoutAndCancel(t *testing.T) 
 			t.Errorf("calls=%d released=%d, want 1/1", inh.calls, inh.released)
 		}
 	})
+}
+
+// TestFrenchMessages asserts the user-facing strings of the package once,
+// in French; every other test of the package asserts English. The language
+// is the receiver's, so the process default stays English.
+func TestFrenchMessages(t *testing.T) {
+	st, sd, clk := frenchFixture(t) // one command automation, a recording notifier, a fake executor exiting 1
+	r := runner.New(st, sd, clk)
+	r.SetLanguage(i18n.French)
+	rec := &fakeNotifier{}
+	r.SetNotifier(rec)
+	r.SetExecutor(exitOne{})
+	m, err := r.Execute(context.Background(), "status", state.TriggerSchedule)
+	if err != nil || m.Error != "code de sortie 1" {
+		t.Fatalf("Execute: %+v, %v", m, err)
+	}
+	if len(rec.posted) != 2 || !strings.HasPrefix(rec.posted[0].Subtitle, "exécution lancée à ") || rec.posted[1].Subtitle != "✗ échec" {
+		t.Errorf("notifications: %+v", rec.posted)
+	}
+	// A due slot past grace is recorded missed with the French reason and line.
+	r.SetExecutor(nil)
+	var logb bytes.Buffer
+	r.Log = log.New(&logb, "", 0)
+	if err := r.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	runs, err := sd.ListRuns("status")
+	if err != nil || len(runs) != 2 || runs[1].Status != state.StatusMissed || runs[1].Error != "manquée : 13 h de retard, délai 12 h" {
+		t.Errorf("missed record = %+v, %v", runs, err)
+	}
+	if !strings.Contains(logb.String(), "manquée (") {
+		t.Errorf("tick log: %q", logb.String())
+	}
+}
+
+// frenchFixture builds the French test's setup: the command automation
+// "status" due at 09:00 in Paris on 2026-12-03, its state pinned to that
+// slot, and the clock fixed at 22:00 that day — 13 h past the slot, past
+// the 12 h grace, so the tick records it missed.
+func frenchFixture(t *testing.T) (registry.Store, state.Dir, fakeClock) {
+	t.Helper()
+	st := registry.Store{Dir: t.TempDir()}
+	sd := state.Dir{Root: t.TempDir()}
+	clk := fakeClock{t: time.Date(2026, 12, 3, 22, 0, 0, 0, paris)}
+	a := dailyAt("status", clk.t)
+	mustSave(t, st, a)
+	mustSaveState(t, sd, a, time.Date(2026, 12, 3, 9, 0, 0, 0, paris))
+	return st, sd, clk
+}
+
+// exitOne is the French test's fake executor: no report, exit code 1.
+type exitOne struct{}
+
+func (exitOne) Run(context.Context, agent.Plan, string, io.Writer, io.Writer) (int, error) {
+	return 1, nil
 }

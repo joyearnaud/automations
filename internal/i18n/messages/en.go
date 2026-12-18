@@ -16,6 +16,39 @@ var English = map[string]string{
 	"tui.agenda.slots.one":   "%d slot due",
 	"tui.agenda.slots.other": "%d slots due",
 
+	// runner.<what>: the refusals before a run and the outcomes the runner
+	// writes to meta.json's error, in the runner's language (SetLanguage).
+	"runner.alreadyRunning":     "run of \"%s\" already in progress",
+	"runner.warning":            "warning: %s",
+	"runner.timeout":            "cap of %d min reached",
+	"runner.cancelled":          "cancelled",
+	"runner.exitCode":           "exit code %d",
+	"runner.emptyReport":        "empty report",
+	"runner.precheckTimeout":    "precheck: cap of %d s reached",
+	"runner.precheckFailed":     "precheck: %s",
+	"runner.precheckExit":       "precheck: exit code %d",
+	"runner.executableNotFound": "current executable not found",
+	"runner.launch":             "cannot start \"%s\"",
+
+	// io.<what>: the file failures of a run and of the spawner, shared by
+	// runner.go and tick.go.
+	"io.write": "cannot write \"%s\"",
+	"io.read":  "cannot read \"%s\"",
+	"io.open":  "cannot open \"%s\"",
+	"io.mkdir": "cannot create the directory \"%s\"",
+
+	// tick.<what>: the launchd.log lines of one tick pass.
+	"tick.invalidFile":    "invalid file: %v",
+	"tick.powerCheck":     "power check failed (%v)",
+	"tick.noOccurrence":   "schedule without a next occurrence",
+	"tick.missedDetail":   "%s late, window %s",
+	"tick.missedReason":   "missed: %s",
+	"tick.missed":         "missed (%s)",
+	"tick.alreadyRunning": "run already in progress",
+	"tick.deferred":       "deferred (lid closed on battery, scheduled %s)",
+	"tick.launched":       "launched (scheduled %s, %s late)",
+	"tick.notifyFailed":   "notification failed (%v)",
+
 	// error.state.<what>: the user-facing errors of internal/state, built
 	// with i18n.Default() by the package.
 	"error.state.homeDir":                "home directory not found",
@@ -98,8 +131,17 @@ var English = map[string]string{
 	"error.notify.helperResponseMissing": "notifier: application response not found (%s)",
 	"error.notify.emptyRefusal":          "refusal without a message",
 
-	// notify.<what>: localized text of internal/notify that is not an error
-	// — the usage description of the helper app, the sentence macOS shows
-	// the user in the consent dialog of its Apple event.
+	// notify.<what>: localized text that is not an error — the runner's
+	// notification banners (notify.<event>.<subtitle|message> and the agent
+	// label) and the usage description of internal/notify's helper app, the
+	// sentence macOS shows the user in the consent dialog of its Apple event.
+	"notify.start.subtitle":          "run started at %s",
+	"notify.start.message":           "%s · at most %d min",
+	"notify.missed.subtitle":         "missed slot",
+	"notify.missed.message":          "scheduled on %s at %s · %s late",
+	"notify.missed.grace":            ", catch-up window %s",
+	"notify.agent.command":           "shell command",
+	"notify.agent.pi":                "pi agent",
+	"notify.agent.other":             "%s agent",
 	"notify.helper.usageDescription": "Automation opens a Ghostty window on the interface when a notification is clicked.",
 }

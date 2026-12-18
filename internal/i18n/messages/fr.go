@@ -17,6 +17,41 @@ var French = map[string]string{
 	"tui.agenda.slots.one":   "%d slot dû",
 	"tui.agenda.slots.other": "%d slots dus",
 
+	// runner.<what>: the refusals before a run and the outcomes the runner
+	// writes to meta.json's error, in the runner's language (SetLanguage) —
+	// today's French, kept verbatim.
+	"runner.alreadyRunning":     "exécution de « %s » déjà en cours",
+	"runner.warning":            "avertissement : %s",
+	"runner.timeout":            "plafond de %d min atteint",
+	"runner.cancelled":          "annulée",
+	"runner.exitCode":           "code de sortie %d",
+	"runner.emptyReport":        "rapport vide",
+	"runner.precheckTimeout":    "pré-vérification: plafond de %d s atteint",
+	"runner.precheckFailed":     "pré-vérification: %s",
+	"runner.precheckExit":       "pré-vérification: code de sortie %d",
+	"runner.executableNotFound": "exécutable actuel introuvable",
+	"runner.launch":             "lancement de « %s » impossible",
+
+	// io.<what>: the file failures of a run and of the spawner, shared by
+	// runner.go and tick.go — today's French, kept verbatim.
+	"io.write": "écriture de « %s » impossible",
+	"io.read":  "lecture de « %s » impossible",
+	"io.open":  "ouverture de « %s » impossible",
+	"io.mkdir": "création du dossier « %s » impossible",
+
+	// tick.<what>: the launchd.log lines of one tick pass — today's French,
+	// kept verbatim.
+	"tick.invalidFile":    "fichier invalide: %v",
+	"tick.powerCheck":     "vérification alimentation impossible (%v)",
+	"tick.noOccurrence":   "horaire sans prochaine occurrence",
+	"tick.missedDetail":   "%s de retard, délai %s",
+	"tick.missedReason":   "manquée : %s",
+	"tick.missed":         "manquée (%s)",
+	"tick.alreadyRunning": "exécution déjà en cours",
+	"tick.deferred":       "reportée (capot fermé sur batterie, planifiée %s)",
+	"tick.launched":       "lancée (planifiée %s, %s de retard)",
+	"tick.notifyFailed":   "notification impossible (%v)",
+
 	// error.state.<what>: the user-facing errors of internal/state, verbatim
 	// from the package's former literals.
 	"error.state.homeDir":                "dossier personnel introuvable",
@@ -98,8 +133,17 @@ var French = map[string]string{
 	"error.notify.helperResponseMissing": "notificateur: réponse de l'application introuvable (%s)",
 	"error.notify.emptyRefusal":          "refus sans message",
 
-	// notify.<what>: localized text of internal/notify that is not an error
-	// — the usage description of the helper app, the sentence macOS shows
-	// the user in the consent dialog of its Apple event.
+	// notify.<what>: localized text that is not an error — the runner's
+	// notification banners (notify.<event>.<subtitle|message> and the agent
+	// label) and the usage description of internal/notify's helper app, the
+	// sentence macOS shows the user in the consent dialog of its Apple event.
+	"notify.start.subtitle":          "exécution lancée à %s",
+	"notify.start.message":           "%s · au plus %d min",
+	"notify.missed.subtitle":         "créneau manqué",
+	"notify.missed.message":          "prévue le %s à %s · %s de retard",
+	"notify.missed.grace":            ", délai de rattrapage %s",
+	"notify.agent.command":           "commande shell",
+	"notify.agent.pi":                "agent pi",
+	"notify.agent.other":             "agent %s",
 	"notify.helper.usageDescription": "Automation ouvre une fenêtre Ghostty sur l'interface au clic sur une notification.",
 }

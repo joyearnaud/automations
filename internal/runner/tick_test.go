@@ -138,7 +138,7 @@ func TestResetState_andAfterSave(t *testing.T) {
 	old := time.Date(2026, 12, 1, 9, 0, 0, 0, paris)
 	mustSaveState(t, sd, a, old)
 	renamed := a
-	renamed.Name = "renommée"
+	renamed.Name = "renamed"
 	if err := r.AfterSave(a, renamed); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestTick_longSleepRecordsOneMissedAndAdvances(t *testing.T) {
 	// The whole sleep is one record, for the first slot missed.
 	runs, _ := sd.ListRuns("a")
 	if len(runs) != 1 || runs[0].Status != state.StatusMissed || runs[0].Trigger != state.TriggerSchedule ||
-		!runs[0].StartedAt.Equal(time.Date(2026, 12, 3, 9, 0, 0, 0, paris)) || runs[0].Error != "manquée : 4 j de retard, délai 12 h" {
+		!runs[0].StartedAt.Equal(time.Date(2026, 12, 3, 9, 0, 0, 0, paris)) || runs[0].Error != "missed: 4 d late, window 12 h" {
 		t.Errorf("missed record = %+v", runs)
 	}
 	stt, _ := sd.LoadAutomationState("a")
@@ -289,7 +289,7 @@ func TestTick_hourlySeveralSlotsDueLaunchesOnce(t *testing.T) {
 	if !stt.NextAt.Equal(time.Date(2026, 12, 3, 15, 0, 0, 0, paris)) {
 		t.Errorf("next_at = %s, want 2026-12-03 15:00", stt.NextAt)
 	}
-	if want := "a: lancée (planifiée 09:00, 5 h 5 min de retard)"; !strings.Contains(buf.String(), want) {
+	if want := "a: launched (scheduled 09:00, 5 h 5 min late)"; !strings.Contains(buf.String(), want) {
 		t.Errorf("log lacks %q:\n%s", want, buf.String())
 	}
 }
@@ -368,7 +368,7 @@ func TestTick_unknownKeyDoesNotBlockOthers(t *testing.T) {
 	if len(rec.spawned) != 1 {
 		t.Errorf("healthy automation not spawned: %v", rec.spawned)
 	}
-	if logOut := buf.String(); !strings.Contains(logOut, "fichier invalide: file \"typo.toml\" (file \"typo\": unknown key \"timeout_minute\")") {
+	if logOut := buf.String(); !strings.Contains(logOut, "invalid file: file \"typo.toml\" (file \"typo\": unknown key \"timeout_minute\")") {
 		t.Errorf("log = %q, want the file and the key named", logOut)
 	}
 }
@@ -416,7 +416,7 @@ func TestTick_logLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustTick(t, r)
-	logged("a: exécution déjà en cours\n")
+	logged("a: run already in progress\n")
 
 	// Two minutes late, within the 12 h grace.
 	if err := sd.FinishRun("a", id, state.RunMeta{Slug: "a", StartedAt: clk.t, FinishedAt: clk.t, Status: state.StatusCompleted, PID: os.Getpid()}); err != nil {
@@ -424,14 +424,14 @@ func TestTick_logLines(t *testing.T) {
 	}
 	clk.t = time.Date(2026, 12, 4, 9, 2, 0, 0, paris)
 	mustTick(t, r)
-	logged("a: lancée (planifiée 09:00, 2 min de retard)\n")
+	logged("a: launched (scheduled 09:00, 2 min late)\n")
 
 	// Thirteen hours late: missed, the record says why.
 	clk.t = time.Date(2026, 12, 5, 22, 0, 0, 0, paris)
 	mustTick(t, r)
-	logged("a: manquée (13 h de retard, délai 12 h)\n")
+	logged("a: missed (13 h late, window 12 h)\n")
 	runs, _ := sd.ListRuns("a")
-	if len(runs) != 2 || runs[0].Status != state.StatusMissed || runs[0].Error != "manquée : 13 h de retard, délai 12 h" || !runs[0].StartedAt.Equal(time.Date(2026, 12, 5, 9, 0, 0, 0, paris)) {
+	if len(runs) != 2 || runs[0].Status != state.StatusMissed || runs[0].Error != "missed: 13 h late, window 12 h" || !runs[0].StartedAt.Equal(time.Date(2026, 12, 5, 9, 0, 0, 0, paris)) {
 		t.Errorf("missed record = %+v", runs)
 	}
 	if len(rec.spawned) != 1 {
@@ -443,7 +443,7 @@ func TestTick_logLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustTick(t, r)
-	logged("fichier invalide: file \"broken.toml\"")
+	logged("invalid file: file \"broken.toml\"")
 }
 
 func TestTick_stateWithoutNextAtStartsFromNow(t *testing.T) {
@@ -542,8 +542,8 @@ func TestTick_missedSlotNotifies(t *testing.T) {
 		grace   int
 		message string
 	}{
-		"hours late":   {time.Date(2026, 12, 3, 22, 0, 0, 0, paris), 720, "prévue le 03/12 à 09:00 · 13 h de retard, délai de rattrapage 12 h"},
-		"minutes late": {time.Date(2026, 12, 3, 14, 5, 0, 0, paris), 60, "prévue le 03/12 à 09:00 · 5 h 5 min de retard, délai de rattrapage 1 h"},
+		"hours late":   {time.Date(2026, 12, 3, 22, 0, 0, 0, paris), 720, "scheduled on 12/03 at 09:00 · 13 h late, catch-up window 12 h"},
+		"minutes late": {time.Date(2026, 12, 3, 14, 5, 0, 0, paris), 60, "scheduled on 12/03 at 09:00 · 5 h 5 min late, catch-up window 1 h"},
 	}
 	for name, tc := range cases {
 		r, st, sd, _, _ := tickRunner(t, tc.now)
@@ -554,7 +554,7 @@ func TestTick_missedSlotNotifies(t *testing.T) {
 		mustSave(t, st, a)
 		mustSaveState(t, sd, a, slot)
 		mustTick(t, r)
-		want := []notify.Notification{{Title: "a", Subtitle: "⊘ créneau manqué", Message: tc.message}}
+		want := []notify.Notification{{Title: "a", Subtitle: "⊘ missed slot", Message: tc.message}}
 		if !reflect.DeepEqual(nf.posted, want) {
 			t.Errorf("%s: posted =\n%+v\nwant\n%+v", name, nf.posted, want)
 		}
@@ -669,7 +669,7 @@ func TestTick_defersClosedLidBatteryWithoutConsumingNextAtAndCatchesUp(t *testin
 	if runs, err := sd.ListRuns("a"); err != nil || len(runs) != 0 {
 		t.Errorf("runs = %+v, %v; want none", runs, err)
 	}
-	if got, want := logBuf.String(), "a: reportée (capot fermé sur batterie, planifiée 09:00)\n"; got != want {
+	if got, want := logBuf.String(), "a: deferred (lid closed on battery, scheduled 09:00)\n"; got != want {
 		t.Errorf("log = %q, want %q", got, want)
 	}
 
@@ -766,7 +766,7 @@ func TestTick_powerCheckErrorFailsOpenAndLogsOnce(t *testing.T) {
 	r, st, sd, rec, clk := tickRunner(t, time.Date(2026, 12, 4, 9, 1, 0, 0, paris))
 	var logBuf bytes.Buffer
 	r.Log = log.New(&logBuf, "", 0)
-	pc := &fakePowerChecker{closed: false, err: errors.New("pmset a échoué")}
+	pc := &fakePowerChecker{closed: false, err: errors.New("pmset failed")}
 	r.SetPowerChecker(pc)
 	for _, slug := range []string{"a", "b"} {
 		a := dailyAt(slug, clk.t)
@@ -782,7 +782,7 @@ func TestTick_powerCheckErrorFailsOpenAndLogsOnce(t *testing.T) {
 	if pc.calls != 1 {
 		t.Errorf("power checker calls = %d, want 1", pc.calls)
 	}
-	if n := strings.Count(logBuf.String(), "vérification alimentation impossible (pmset a échoué)"); n != 1 {
+	if n := strings.Count(logBuf.String(), "power check failed (pmset failed)"); n != 1 {
 		t.Errorf("probe error logged %d times, want 1:\n%s", n, logBuf.String())
 	}
 }
