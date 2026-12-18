@@ -30,8 +30,17 @@ step() {
   "$@"
 }
 
+gofmt_check() {
+  local unformatted
+  unformatted="$(gofmt -l .)"
+  if [[ -n $unformatted ]]; then
+    printf 'not gofmt-formatted:\n%s\n' "$unformatted" >&2
+    return 1
+  fi
+}
+
 go_gate() {
-  step gofmt test -z "$(gofmt -l .)"
+  step gofmt gofmt_check
   step "go vet" go vet ./...
   step "go test" go test -count=1 ./...
   step "go build" go build ./...
@@ -46,14 +55,15 @@ node_is_new_enough() {
   (( number >= 22 * 1000000 + 23 * 1000 + 4 ))
 }
 
-# Set by docs_gate when the default node is too old, or missing, for docs/.
-wrap_node=false
+# Set by docs_gate to mise's Node 22 bin directory when the default node is too old, or
+# missing, for docs/: `mise exec` alone does not pin the node that pnpm's scripts spawn when
+# an older node comes first on PATH. Resolved as an assignment, so an absent mise or an
+# uninstalled node@22 stops the script instead of silently running the old node.
+node22_bin=""
 
-# Runs pnpm in docs/ with Node 22 from mise first on PATH in that case: `mise exec` alone
-# does not pin the node that pnpm's scripts spawn when an older node comes first on PATH.
 run_pnpm() {
-  if [[ $wrap_node == true ]]; then
-    PATH="$(mise where node@22)/bin:$PATH" pnpm "$@"
+  if [[ -n $node22_bin ]]; then
+    PATH="$node22_bin:$PATH" pnpm "$@"
   else
     pnpm "$@"
   fi
@@ -62,8 +72,12 @@ run_pnpm() {
 docs_gate() {
   cd docs
   if ! node_is_new_enough; then
-    wrap_node=true
-    echo "node $(node --version 2>/dev/null || echo 'not found') is not >= 22.23.4: running pnpm with Node 22 from mise (mise where node@22)"
+    echo "node $(node --version 2>/dev/null || echo 'not found') is not >= 22.23.4: running pnpm with Node 22 from mise"
+    node22_bin="$(mise where node@22)/bin"
+    if [[ ! -x $node22_bin/node ]]; then
+      echo "scripts/verify: no node under $node22_bin; install Node 22 (or mise, then: mise install node@22)" >&2
+      exit 1
+    fi
   fi
   if [[ ! -d node_modules ]]; then
     step "pnpm install --frozen-lockfile" run_pnpm install --frozen-lockfile
@@ -73,9 +87,7 @@ docs_gate() {
   step "pnpm snapshots:check" run_pnpm snapshots:check
   step "pnpm build" run_pnpm build
   step "pnpm check:dist" run_pnpm check:dist
-  if [[ -f scripts/check-mobile.mjs ]]; then
-    step "pnpm test:mobile" run_pnpm test:mobile
-  fi
+  step "pnpm test:mobile" run_pnpm test:mobile
 }
 
 main() {
