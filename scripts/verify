@@ -49,10 +49,11 @@ node_is_new_enough() {
 # Set by docs_gate when the default node is too old, or missing, for docs/.
 wrap_node=false
 
-# Runs pnpm in docs/, through `mise exec node@22 --` in that case.
+# Runs pnpm in docs/ with Node 22 from mise first on PATH in that case: `mise exec` alone
+# does not pin the node that pnpm's scripts spawn when an older node comes first on PATH.
 run_pnpm() {
   if [[ $wrap_node == true ]]; then
-    mise exec node@22 -- pnpm "$@"
+    PATH="$(mise where node@22)/bin:$PATH" pnpm "$@"
   else
     pnpm "$@"
   fi
@@ -62,7 +63,7 @@ docs_gate() {
   cd docs
   if ! node_is_new_enough; then
     wrap_node=true
-    echo "node $(node --version 2>/dev/null || echo 'not found') is not >= 22.23.4: running pnpm through mise exec node@22 --"
+    echo "node $(node --version 2>/dev/null || echo 'not found') is not >= 22.23.4: running pnpm with Node 22 from mise (mise where node@22)"
   fi
   if [[ ! -d node_modules ]]; then
     step "pnpm install --frozen-lockfile" run_pnpm install --frozen-lockfile
