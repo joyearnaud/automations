@@ -329,6 +329,10 @@ func TestExecute_launchesThroughPreparedPath(t *testing.T) {
 	a.Agent, a.Command = "pi", ""
 	mustSave(t, st, a)
 	r.SetExecutor(nil) // production executor
+	// The test runner counts a timeout minute as 20 ms (1.2 s here): too tight for a
+	// real process spawn under load. One second per minute keeps a wrong PATH
+	// failing in a minute instead of an hour.
+	r.SetTimeoutUnit(time.Second)
 	m, err := r.Execute(context.Background(), "pi-prepare", state.TriggerManual)
 	if err != nil || m.Status != state.StatusCompleted {
 		t.Fatalf("meta = %+v, err = %v", m, err)
