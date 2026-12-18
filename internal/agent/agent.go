@@ -6,11 +6,12 @@ package agent
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 )
 
@@ -59,7 +60,7 @@ func Build(a registry.Automation, promptFile string) (Plan, error) {
 	case registry.AgentCommand:
 		argv = []string{"sh", "-c", a.Command}
 	default:
-		return Plan{}, fmt.Errorf("agent « %s » inconnu: choisir parmi pi, ante, command", a.Agent)
+		return Plan{}, errors.New(i18n.T(i18n.Default(), "error.agent.unknown", a.Agent))
 	}
 	env := PrepareEnv(os.Environ())
 	if a.Agent == registry.AgentCommand {
@@ -159,7 +160,7 @@ func addIfExisting(dir string, add func(string)) {
 // Resolve finds an executable like exec.LookPath, but searching the PATH of
 // env instead of the process one.
 func Resolve(name string, env []string) (string, error) {
-	notFound := fmt.Errorf("« %s » introuvable ou non exécutable dans le PATH", name)
+	notFound := errors.New(i18n.T(i18n.Default(), "error.agent.notFound", name))
 	if strings.ContainsRune(name, '/') {
 		if err := findExecutable(name); err != nil {
 			return "", notFound
@@ -190,10 +191,10 @@ func findExecutable(file string) error {
 		return err
 	}
 	if info.IsDir() {
-		return fmt.Errorf("%s est un répertoire", file)
+		return errors.New(i18n.T(i18n.Default(), "error.agent.isDir", file))
 	}
 	if info.Mode()&0o111 == 0 {
-		return fmt.Errorf("%s n'est pas exécutable", file)
+		return errors.New(i18n.T(i18n.Default(), "error.agent.notExecutable", file))
 	}
 	return nil
 }

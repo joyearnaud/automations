@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/joyearnaud/automations/internal/agent"
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 )
 
@@ -129,5 +130,19 @@ func TestResolve(t *testing.T) {
 	}
 	if _, err := agent.Resolve("definitely-missing-xyz", env); err == nil || !strings.Contains(err.Error(), "definitely-missing-xyz") {
 		t.Errorf("Resolve error = %v, want it to name the binary", err)
+	}
+}
+
+// TestFrenchMessages asserts the user-facing strings of the package once,
+// in French; every other test of the package asserts English.
+func TestFrenchMessages(t *testing.T) {
+	i18n.SetDefault(i18n.French)
+	t.Cleanup(func() { i18n.SetDefault(i18n.English) })
+	_, err := agent.Build(registry.Automation{Agent: "zzz"}, "")
+	if err == nil || err.Error() != "agent « zzz » inconnu: choisir parmi pi, ante, command" {
+		t.Errorf("Build = %v", err)
+	}
+	if _, err := agent.Resolve("nope-xyz", nil); err == nil || err.Error() != "« nope-xyz » introuvable ou non exécutable dans le PATH" {
+		t.Errorf("Resolve = %v", err)
 	}
 }

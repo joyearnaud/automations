@@ -67,4 +67,34 @@ var English = map[string]string{
 	"error.registry.delete":               "cannot delete \"%s\"",
 	"error.registry.tomlUnreadable":       "file \"%s\": unreadable TOML",
 	"error.registry.unknownKey":           "file \"%s\": unknown key \"%s\"",
+
+	// error.agent.<what>: the user-facing errors of internal/agent, built
+	// with i18n.Default() by the package.
+	"error.agent.unknown":       "unknown agent \"%s\": choose among pi, ante, command",
+	"error.agent.notFound":      "\"%s\" not found or not executable in the PATH",
+	"error.agent.isDir":         "%s is a directory",
+	"error.agent.notExecutable": "%s is not executable",
+
+	// error.power.<what>: the user-facing errors of internal/power, built
+	// with i18n.Default() by the package; the caffeinate ones wrap their
+	// cause.
+	"error.power.caffeinate":            "cannot run caffeinate",
+	"error.power.caffeinate.invalidPid": "cannot run caffeinate (invalid pid)",
+	"error.power.probeTimeout":          "%s: guard delay exceeded",
+	"error.power.probeCancelled":        "%s: call cancelled (%s)",
+	"error.power.probeFailed":           "%s failed (%s)",
+
+	// error.notify.<what>: the user-facing errors of internal/notify, built
+	// with i18n.Default() by the package — the osascript poster and the
+	// helper app.
+	"error.notify.timeout":               "osascript: guard delay of %s exceeded",
+	"error.notify.cancelled":             "osascript: call cancelled (%s)",
+	"error.notify.failed":                "osascript failed (%s)",
+	"error.notify.helperAppMissing":      "notifier: application missing",
+	"error.notify.helperStatusFile":      "notifier: cannot create the status file (%s)",
+	"error.notify.helperTimeout":         "notifier: guard delay of %s exceeded",
+	"error.notify.helperCancelled":       "notifier: call cancelled (%s)",
+	"error.notify.helperFailed":          "notifier failed (%s)",
+	"error.notify.helperResponseMissing": "notifier: application response not found (%s)",
+	"error.notify.emptyRefusal":          "refusal without a message",
 }

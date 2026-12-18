@@ -204,7 +204,7 @@ func TestExecute_missingAgentNotifiesTheFailureOnly(t *testing.T) {
 	t.Setenv("PATH", "/nonexistent")
 	r.SetExecutor(nil) // the production executor, as a scheduled run has it
 	m, err := r.Execute(context.Background(), "sans-agent", state.TriggerSchedule)
-	if err != nil || m.Status != state.StatusFailed || !strings.Contains(m.Error, "« pi » introuvable") {
+	if err != nil || m.Status != state.StatusFailed || !strings.Contains(m.Error, `"pi" not found`) {
 		t.Fatalf("meta = %+v, err = %v", m, err)
 	}
 	want := []notify.Notification{{Title: "Faux sans-agent", Subtitle: "✗ échec", Message: m.Error}}

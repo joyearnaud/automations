@@ -38,9 +38,9 @@ func fakeOpen(t *testing.T, status string, body string) (notify.Helper, string) 
 func TestHelper_passesClippedArgumentsAndReadsOk(t *testing.T) {
 	h, argsFile := fakeOpen(t, "ok", "")
 	n := notify.Notification{
-		Title:    `Contrôle "SAUVEGARDE"`,
+		Title:    `Control "BACKUP"`,
 		Subtitle: strings.Repeat("s", 81),
-		Message:  "ligne 1\nligne 2",
+		Message:  "line 1\nline 2",
 	}
 	if err := h.Notify(context.Background(), n); err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestHelper_passesClippedArgumentsAndReadsOk(t *testing.T) {
 	if !strings.HasSuffix(lines[4], ".status") {
 		t.Errorf("status file = %q, want a temp .status file", lines[4])
 	}
-	want := []string{"ligne 1 ligne 2", `Contrôle "SAUVEGARDE"`, strings.Repeat("s", 80) + "…"}
+	want := []string{"line 1 line 2", `Control "BACKUP"`, strings.Repeat("s", 80) + "…"}
 	for i, w := range want {
 		if lines[5+i] != w {
 			t.Errorf("argument %d = %q, want %q", 6+i, lines[5+i], w)
@@ -70,14 +70,14 @@ func TestHelper_passesClippedArgumentsAndReadsOk(t *testing.T) {
 // A helper that reports a refusal — an empty file, or the message macOS
 // gave — makes Notify fail with that message.
 func TestHelper_refusalIsAnError(t *testing.T) {
-	h, _ := fakeOpen(t, "notifications refusées pour Automation", "")
+	h, _ := fakeOpen(t, "notifications denied for Automation", "")
 	err := h.Notify(context.Background(), notify.Notification{Title: "N", Message: "m"})
-	if err == nil || !strings.Contains(err.Error(), "notifications refusées pour Automation") {
+	if err == nil || !strings.Contains(err.Error(), "notifications denied for Automation") {
 		t.Errorf("err = %v, want the refusal text in it", err)
 	}
 	h, _ = fakeOpen(t, "", "")
 	err = h.Notify(context.Background(), notify.Notification{Title: "N", Message: "m"})
-	if err == nil || !strings.Contains(err.Error(), "refus sans message") {
+	if err == nil || !strings.Contains(err.Error(), "refusal without a message") {
 		t.Errorf("err = %v, want the empty refusal named", err)
 	}
 }
@@ -99,7 +99,7 @@ func TestHelper_guardDelayAndOpenFailure(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Errorf("the call lasted %s: the guard delay did not cut it", elapsed)
 	}
-	if err == nil || err.Error() != "notificateur: délai de garde de 1 s dépassé" {
+	if err == nil || err.Error() != "notifier: guard delay of 1 s exceeded" {
 		t.Errorf("err = %v, want the guard delay named", err)
 	}
 	raw, err := os.ReadFile(pidFile)

@@ -3,12 +3,14 @@
 // /usr/bin/pmset + /usr/sbin/ioreg to detect a closed MacBook lid on battery
 // so scheduled ticks can defer launches until a real wake.
 //
-// Error strings produced by this package are in French: they reach
-// journal.log and launchd.log through the runner.
+// Error strings produced by this package are in the user's language through
+// internal/i18n, the language being i18n.Default(). The caffeinate errors
+// keep the translated sentence first, with the cause in parentheses.
 package power
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"strconv"
@@ -16,6 +18,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/joyearnaud/automations/internal/i18n"
 )
 
 // Production paths and guard timeouts for macOS power utilities.
@@ -60,16 +64,16 @@ func (c Caffeinate) releaseGrace() time.Duration {
 // and returns an idempotent release function that terminates and reaps it.
 func (c Caffeinate) Acquire(ctx context.Context, pid int) (func(), error) {
 	if pid <= 0 {
-		return nil, fmt.Errorf("caffeinate impossible (pid invalide)")
+		return nil, errors.New(i18n.T(i18n.Default(), "error.power.caffeinate.invalidPid"))
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("caffeinate impossible (%w)", err)
+		return nil, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.power.caffeinate"), err)
 	}
 	cmd := exec.Command(c.path(), "-i", "-s", "-w", strconv.Itoa(pid))
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("caffeinate impossible (%w)", err)
+		return nil, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.power.caffeinate"), err)
 	}
 	pgid := cmd.Process.Pid
 	done := make(chan struct{})
@@ -167,14 +171,14 @@ func (m MacOSChecker) runProbe(ctx context.Context, name, bin string, args ...st
 	out, err := cmd.CombinedOutput()
 	switch {
 	case probeCtx.Err() != nil && ctx.Err() == nil:
-		return nil, fmt.Errorf("%s : délai de garde dépassé", name)
+		return nil, errors.New(i18n.T(i18n.Default(), "error.power.probeTimeout", name))
 	case ctx.Err() != nil:
-		return nil, fmt.Errorf("%s : appel annulé (%v)", name, ctx.Err())
+		return nil, errors.New(i18n.T(i18n.Default(), "error.power.probeCancelled", name, ctx.Err()))
 	case err != nil:
 		if detail := strings.TrimSpace(string(out)); detail != "" {
-			return nil, fmt.Errorf("%s a échoué (%s)", name, detail)
+			return nil, errors.New(i18n.T(i18n.Default(), "error.power.probeFailed", name, detail))
 		}
-		return nil, fmt.Errorf("%s a échoué (%v)", name, err)
+		return nil, errors.New(i18n.T(i18n.Default(), "error.power.probeFailed", name, err))
 	}
 	return out, nil
 }

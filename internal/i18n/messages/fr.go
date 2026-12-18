@@ -68,4 +68,33 @@ var French = map[string]string{
 	"error.registry.delete":               "suppression de « %s » impossible",
 	"error.registry.tomlUnreadable":       "fichier « %s »: TOML illisible",
 	"error.registry.unknownKey":           "fichier « %s »: clé inconnue « %s »",
+
+	// error.agent.<what>: the user-facing errors of internal/agent, verbatim
+	// from the package's former literals.
+	"error.agent.unknown":       "agent « %s » inconnu: choisir parmi pi, ante, command",
+	"error.agent.notFound":      "« %s » introuvable ou non exécutable dans le PATH",
+	"error.agent.isDir":         "%s est un répertoire",
+	"error.agent.notExecutable": "%s n'est pas exécutable",
+
+	// error.power.<what>: the user-facing errors of internal/power, verbatim
+	// from the package's former literals.
+	"error.power.caffeinate":            "caffeinate impossible",
+	"error.power.caffeinate.invalidPid": "caffeinate impossible (pid invalide)",
+	"error.power.probeTimeout":          "%s : délai de garde dépassé",
+	"error.power.probeCancelled":        "%s : appel annulé (%s)",
+	"error.power.probeFailed":           "%s a échoué (%s)",
+
+	// error.notify.<what>: the user-facing errors of internal/notify, verbatim
+	// from the package's former literals — the osascript poster and the
+	// helper app.
+	"error.notify.timeout":               "osascript: délai de garde de %s dépassé",
+	"error.notify.cancelled":             "osascript: appel annulé (%s)",
+	"error.notify.failed":                "osascript a échoué (%s)",
+	"error.notify.helperAppMissing":      "notificateur: application absente",
+	"error.notify.helperStatusFile":      "notificateur: fichier d'état impossible (%s)",
+	"error.notify.helperTimeout":         "notificateur: délai de garde de %s dépassé",
+	"error.notify.helperCancelled":       "notificateur: appel annulé (%s)",
+	"error.notify.helperFailed":          "notificateur a échoué (%s)",
+	"error.notify.helperResponseMissing": "notificateur: réponse de l'application introuvable (%s)",
+	"error.notify.emptyRefusal":          "refus sans message",
 }
