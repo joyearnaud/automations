@@ -76,6 +76,8 @@ examples/
   launchd/
     io.github.joyearnaud.automations.plist  launchd agent reference template
 docs/                                  Astro Starlight documentation site
+scripts/verify                        Go and docs gates, stops at the first failure
+.githooks/pre-push                    runs scripts/verify before a push (opt in: git config core.hooksPath .githooks)
 ```
 
 ## License

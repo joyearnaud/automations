@@ -9,6 +9,10 @@ description: Release history for automation.
 
 - The install page gives the Homebrew route in three steps and folds every other explanation (Go install and its `PATH` step, tap trust, what `automation install` does, the notifications check, uninstall, update) into sections closed by default. Long inline code now wraps on phones instead of running off-screen.
 
+### Internal
+
+- `scripts/verify` runs the Go and docs gates and stops at the first failure; a `pre-push` hook in `.githooks/` runs it once enabled per clone. CI validates the release config on every push (snapshot release, tag stamped into both binaries, formula licence) and checks that no documentation page scrolls sideways at 390 px.
+
 ## v0.2.0
 
 ### Removed
