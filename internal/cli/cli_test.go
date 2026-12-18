@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/joyearnaud/automations/internal/cli"
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/notify"
 	"github.com/joyearnaud/automations/internal/power"
 	"github.com/joyearnaud/automations/internal/registry"
@@ -183,9 +184,10 @@ func TestRun_noArgsOpensTheInterface(t *testing.T) {
 	var opened int
 	var gotSt registry.Store
 	var gotSd state.Dir
-	cli.OpenTUI = func(_ context.Context, s registry.Store, d state.Dir) error {
+	var gotLang i18n.Language
+	cli.OpenTUI = func(_ context.Context, s registry.Store, d state.Dir, lang i18n.Language) error {
 		opened++
-		gotSt, gotSd = s, d
+		gotSt, gotSd, gotLang = s, d, lang
 		return nil
 	}
 	var out, errb bytes.Buffer
@@ -195,7 +197,11 @@ func TestRun_noArgsOpensTheInterface(t *testing.T) {
 	if gotSt.Dir != st.Dir || gotSd.Root != sd.Root {
 		t.Errorf("interface opened on %q / %q, want the production registry and state", gotSt.Dir, gotSd.Root)
 	}
-	cli.OpenTUI = func(context.Context, registry.Store, state.Dir) error {
+	// TestMain pins the language to English, so the interface opens in it.
+	if gotLang != i18n.English {
+		t.Errorf("interface language = %q, want en", gotLang)
+	}
+	cli.OpenTUI = func(context.Context, registry.Store, state.Dir, i18n.Language) error {
 		return errors.New("lancement de l'interface impossible")
 	}
 	if code := cli.Run([]string{}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "lancement de l'interface impossible") {

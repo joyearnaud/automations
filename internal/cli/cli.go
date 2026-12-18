@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/notify"
 	"github.com/joyearnaud/automations/internal/power"
 	"github.com/joyearnaud/automations/internal/registry"
@@ -47,8 +48,12 @@ Commandes :
 // notification `notify` could not post, 130 for a run interrupted with
 // ctrl+c (run and execute), 2 on a usage error (help,
 // an unknown command, a wrong number of arguments). No argument opens the
-// terminal interface.
+// terminal interface. Run resolves the user's language first and makes it
+// the process default, so every message of the command that follows,
+// including a usage or version error, is in it.
 func Run(args []string, stdout, stderr io.Writer) int {
+	current = lang()
+	i18n.SetDefault(current)
 	if len(args) == 0 {
 		return openTUI(stderr)
 	}
@@ -122,8 +127,11 @@ func usage(stderr io.Writer) int {
 }
 
 // OpenTUI opens the terminal interface over the production registry and
-// state; a test replaces it, since the real one needs a terminal.
-var OpenTUI = tui.Run
+// state, in the language Run resolved; a test replaces it, since the real
+// one needs a terminal. The language is ignored until tui.Run carries one.
+var OpenTUI = func(ctx context.Context, st registry.Store, sd state.Dir, _ i18n.Language) error {
+	return tui.Run(ctx, st, sd)
+}
 
 // NewInhibitor, NewPowerChecker and NewNotifier construct the macOS power
 // utilities and the osascript notifier wired into the CLI runner; tests
@@ -160,7 +168,7 @@ func openTUI(stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if err := OpenTUI(context.Background(), e.st, e.sd); err != nil {
+	if err := OpenTUI(context.Background(), e.st, e.sd, current); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
@@ -240,14 +248,17 @@ func exitCode(m state.RunMeta) int {
 	return m.ExitCode
 }
 
-// env is the production registry and state tree the subcommands act on.
+// env is the production registry and state tree the subcommands act on,
+// in the language Run resolved for the process.
 type env struct {
-	st registry.Store
-	sd state.Dir
+	st   registry.Store
+	sd   state.Dir
+	lang i18n.Language
 }
 
 // prodEnv resolves the production registry and state directories from the
-// environment (registry.DefaultDir, state.DefaultRoot).
+// environment (registry.DefaultDir, state.DefaultRoot), with the language
+// Run resolved.
 func prodEnv() (env, error) {
 	cfgDir, err := registry.DefaultDir()
 	if err != nil {
@@ -257,7 +268,7 @@ func prodEnv() (env, error) {
 	if err != nil {
 		return env{}, err
 	}
-	return env{st: registry.Store{Dir: cfgDir}, sd: state.Dir{Root: root}}, nil
+	return env{st: registry.Store{Dir: cfgDir}, sd: state.Dir{Root: root}, lang: current}, nil
 }
 
 // runner builds the production runner over e, the one that posts the
@@ -266,6 +277,7 @@ func prodEnv() (env, error) {
 // own: its manual runs never notify.
 func (e env) runner() *runner.Runner {
 	r := runner.New(e.st, e.sd, runner.SystemClock())
+	r.SetLanguage(e.lang)
 	r.SetNotifier(NewNotifier())
 	if NewInhibitor != nil {
 		r.SetInhibitor(NewInhibitor())

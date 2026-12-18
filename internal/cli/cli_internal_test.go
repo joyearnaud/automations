@@ -1,8 +1,13 @@
 package cli
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/notify"
 )
 
@@ -19,5 +24,111 @@ func TestEnv_runnerCarriesANotifier(t *testing.T) {
 	n, ok := e.runner().Notifier().(notify.OsaScript)
 	if !ok || n != (notify.OsaScript{}) {
 		t.Errorf("Notifier() = %#v, want the zero notify.OsaScript", e.runner().Notifier())
+	}
+}
+
+// TestLang_order walks the detection order: preferences.toml beats
+// AUTOMATION_LANG, which beats the locale environment, which beats
+// AppleLanguages; an unsupported or broken source at any step falls
+// through to the next one, silently — the tool never refuses to start over
+// a language. The test never runs in parallel: it replaces systemLanguages
+// and the environment.
+func TestLang_order(t *testing.T) {
+	t.Setenv("AUTOMATIONS_CONFIG_DIR", t.TempDir())
+	for _, n := range []string{"AUTOMATION_LANG", "LANG", "LC_ALL", "LC_MESSAGES"} {
+		t.Setenv(n, "")
+	}
+	orig := systemLanguages
+	t.Cleanup(func() { systemLanguages = orig })
+	systemLanguages = func() []string { return nil }
+	if got := lang(); got != i18n.English {
+		t.Errorf("nothing set: %q", got)
+	}
+	// 3. An unsupported LANG is skipped, not fatal: AppleLanguages decides.
+	t.Setenv("LANG", "de_DE.UTF-8")
+	systemLanguages = func() []string { return []string{"fr", "en-US"} }
+	if got := lang(); got != i18n.French {
+		t.Errorf("unsupported LANG + AppleLanguages (fr, en-US): %q", got)
+	}
+	t.Setenv("LANG", "fr_FR.UTF-8")
+	systemLanguages = func() []string { return []string{"en"} }
+	if got := lang(); got != i18n.French {
+		t.Errorf("LANG beats AppleLanguages: %q", got)
+	}
+	t.Setenv("LANG", "C")
+	if got := lang(); got != i18n.English {
+		t.Errorf("LANG=C: %q", got)
+	}
+	// 2. AUTOMATION_LANG beats the system; unsupported is ignored.
+	t.Setenv("AUTOMATION_LANG", "en")
+	t.Setenv("LANG", "fr_FR.UTF-8")
+	if got := lang(); got != i18n.English {
+		t.Errorf("AUTOMATION_LANG beats LANG: %q", got)
+	}
+	t.Setenv("AUTOMATION_LANG", "xx")
+	if got := lang(); got != i18n.French {
+		t.Errorf("AUTOMATION_LANG=xx falls to LANG: %q", got)
+	}
+	// 1. preferences.toml beats everything; broken ones fall through silently.
+	path := filepath.Join(os.Getenv("AUTOMATIONS_CONFIG_DIR"), "preferences.toml")
+	t.Setenv("AUTOMATION_LANG", "en")
+	for content, want := range map[string]i18n.Language{"lang = \"fr\"\n": i18n.French} {
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := lang(); got != want {
+			t.Errorf("preferences.toml %q: %q, want %q", content, got, want)
+		}
+	}
+	for _, content := range []string{"", "other = 1\n", "lang = \"xx\"\n", "not toml ["} {
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := lang(); got != i18n.English {
+			t.Errorf("preferences.toml %q: %q, want English", content, got)
+		}
+	}
+}
+
+// TestParseAppleLanguages: defaults read prints two shapes — ("fr", "en")
+// and { "fr"; "en"; } — and parseAppleLanguages keeps the quoted items of
+// both, in order.
+func TestParseAppleLanguages(t *testing.T) {
+	for out, want := range map[string][]string{
+		"(\n    \"fr\",\n    \"en\"\n)\n":  {"fr", "en"},
+		"{\n    \"fr\";\n    \"en\";\n}\n": {"fr", "en"},
+		"":                                 nil,
+	} {
+		if got := parseAppleLanguages(out); strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("parseAppleLanguages(%q) = %v", out, got)
+		}
+	}
+}
+
+// TestRun_setsTheDefault: Run resolves the language once, before the
+// dispatch, and makes it the process default the leaf packages build their
+// messages in; prodEnv copies it into every environment it hands down.
+// The test never runs in parallel: it changes the process-wide default.
+func TestRun_setsTheDefault(t *testing.T) {
+	t.Setenv("AUTOMATIONS_CONFIG_DIR", t.TempDir())
+	t.Setenv("AUTOMATIONS_STATE_DIR", t.TempDir())
+	t.Setenv("AUTOMATION_LANG", "fr")
+	t.Cleanup(func() { i18n.SetDefault(i18n.English) })
+	var out, errb bytes.Buffer
+	if code := Run([]string{"version"}, &out, &errb); code != 0 {
+		t.Fatalf("version exit = %d, stderr = %q", code, errb.String())
+	}
+	if current != i18n.French {
+		t.Errorf("current = %q, want fr", current)
+	}
+	if i18n.Default() != i18n.French {
+		t.Errorf("i18n.Default() = %q, want fr", i18n.Default())
+	}
+	e, err := prodEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.lang != i18n.French {
+		t.Errorf("prodEnv().lang = %q, want fr", e.lang)
 	}
 }

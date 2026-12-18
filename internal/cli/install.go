@@ -81,8 +81,8 @@ func buildNotifier(root, binaryPath string) error {
 	if err := os.MkdirAll(macOS, 0o755); err != nil {
 		return fmt.Errorf("écriture de « %s » impossible (%v)", appPath, err)
 	}
-	// The usage description is the process default language — today English;
-	// cli.Run will set it from the user's language.
+	// The usage description is in the process default language, which
+	// Run set from the user's language.
 	if err := os.WriteFile(filepath.Join(tmpApp, "Contents", "Info.plist"),
 		[]byte(notify.HelperPlist(i18n.T(i18n.Default(), "notify.helper.usageDescription"))), 0o644); err != nil {
 		return fmt.Errorf("écriture de « %s » impossible (%v)", appPath, err)

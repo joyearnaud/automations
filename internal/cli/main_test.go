@@ -9,7 +9,11 @@ import (
 // TestMain stubs swiftc, codesign and lsregister for the whole package:
 // installCmd builds the notifier app on every install, and go test must not
 // compile it on the host for each test. The fake writes the executable at
-// the path swiftc was given.
+// the path swiftc was given. It also pins the language resolution for the
+// whole test binary: the system languages are empty, AUTOMATION_LANG is
+// English and the registry directory a fresh one, so no test ever reads
+// the host's locale or its ~/.config/automations/preferences.toml; a test
+// that needs another language or directory sets it with t.Setenv.
 func TestMain(m *testing.M) {
 	swiftc = func(args ...string) (string, error) {
 		if len(args) < 3 {
@@ -31,5 +35,15 @@ func TestMain(m *testing.M) {
 	}
 	codesign = func(args ...string) (string, error) { return "", nil }
 	lsregister = func(args ...string) (string, error) { return "", nil }
-	os.Exit(m.Run())
+	systemLanguages = func() []string { return nil }
+	os.Setenv("AUTOMATION_LANG", "en")
+	cfgDir, err := os.MkdirTemp("", "automations-cli-")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "test configuration directory: %v\n", err)
+		os.Exit(1)
+	}
+	os.Setenv("AUTOMATIONS_CONFIG_DIR", cfgDir)
+	code := m.Run()
+	os.RemoveAll(cfgDir)
+	os.Exit(code)
 }
