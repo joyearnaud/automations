@@ -62,59 +62,59 @@ func toolDetail(out string, err error) string {
 // it with LaunchServices: macOS validates a notification client by its
 // application identity, so the app must be built, signed (ad hoc) and
 // registered before it can post. The app is built in a temporary bundle and
-// swapped in, so a failed build leaves a previous one intact. Errors are
-// French: install prints them as a warning and keeps osascript as the
-// notifier.
+// swapped in, so a failed build leaves a previous one intact. Errors are in
+// the user's language: install prints them as a warning and keeps osascript
+// as the notifier.
 func buildNotifier(root, binaryPath string) error {
 	commandFile := filepath.Join(root, notify.HelperCommandName)
 	body := "#!/bin/sh\nexec " + notify.ShellQuote(binaryPath) + "\n"
 	if err := os.WriteFile(commandFile, []byte(body), 0o755); err != nil {
-		return fmt.Errorf("écriture de « %s » impossible (%v)", commandFile, err)
+		return errors.New(i18n.T(current, "cli.install.write", commandFile, err))
 	}
 	appPath := filepath.Join(root, notify.HelperName)
 	tmpApp := appPath + ".tmp"
 	if err := os.RemoveAll(tmpApp); err != nil {
-		return fmt.Errorf("écriture de « %s » impossible (%v)", appPath, err)
+		return errors.New(i18n.T(current, "cli.install.write", appPath, err))
 	}
 	defer os.RemoveAll(tmpApp)
 	macOS := filepath.Join(tmpApp, "Contents", "MacOS")
 	if err := os.MkdirAll(macOS, 0o755); err != nil {
-		return fmt.Errorf("écriture de « %s » impossible (%v)", appPath, err)
+		return errors.New(i18n.T(current, "cli.install.write", appPath, err))
 	}
 	// The usage description is in the process default language, which
 	// Run set from the user's language.
 	if err := os.WriteFile(filepath.Join(tmpApp, "Contents", "Info.plist"),
 		[]byte(notify.HelperPlist(i18n.T(i18n.Default(), "notify.helper.usageDescription"))), 0o644); err != nil {
-		return fmt.Errorf("écriture de « %s » impossible (%v)", appPath, err)
+		return errors.New(i18n.T(current, "cli.install.write", appPath, err))
 	}
 	src, err := os.CreateTemp(root, "notifier-*.swift")
 	if err != nil {
-		return fmt.Errorf("écriture de l'application impossible (%v)", err)
+		return errors.New(i18n.T(current, "cli.install.writeApp", err))
 	}
 	srcPath := src.Name()
 	defer os.Remove(srcPath)
 	if _, err := src.WriteString(notify.HelperSource(commandFile, binaryPath)); err != nil {
 		src.Close()
-		return fmt.Errorf("écriture de l'application impossible (%v)", err)
+		return errors.New(i18n.T(current, "cli.install.writeApp", err))
 	}
 	if err := src.Close(); err != nil {
-		return fmt.Errorf("écriture de l'application impossible (%v)", err)
+		return errors.New(i18n.T(current, "cli.install.writeApp", err))
 	}
 	exe := filepath.Join(macOS, notify.HelperExecutable)
 	if out, err := swiftc("-O", srcPath, "-o", exe, "-framework", "UserNotifications"); err != nil {
-		return fmt.Errorf("swiftc a échoué (%s)", toolDetail(out, err))
+		return errors.New(i18n.T(current, "cli.install.swiftcFailed", toolDetail(out, err)))
 	}
 	if out, err := codesign("--force", "--sign", "-", tmpApp); err != nil {
-		return fmt.Errorf("codesign a échoué (%s)", toolDetail(out, err))
+		return errors.New(i18n.T(current, "cli.install.codesignFailed", toolDetail(out, err)))
 	}
 	if err := os.RemoveAll(appPath); err != nil {
-		return fmt.Errorf("écriture de « %s » impossible (%v)", appPath, err)
+		return errors.New(i18n.T(current, "cli.install.write", appPath, err))
 	}
 	if err := os.Rename(tmpApp, appPath); err != nil {
-		return fmt.Errorf("écriture de « %s » impossible (%v)", appPath, err)
+		return errors.New(i18n.T(current, "cli.install.write", appPath, err))
 	}
 	if out, err := lsregister("-f", appPath); err != nil {
-		return fmt.Errorf("enregistrement de « %s » impossible (%s)", appPath, toolDetail(out, err))
+		return errors.New(i18n.T(current, "cli.install.register", appPath, toolDetail(out, err)))
 	}
 	return nil
 }
@@ -222,8 +222,8 @@ func launchctlDetail(out string, err error) string {
 // binary path only in that branch); an existing plist is left untouched.
 // The state root is created for the tick and launchd's log, then launchd is
 // asked to bootstrap the agent. An agent that is already loaded is kickstarted
-// instead, so the configured binary is the one running. Exit 0 with "horloge
-// installée" once the agent is bootstrapped, or kickstarted after a refused
+// instead, so the configured binary is the one running. Exit 0 with "clock
+// installed" once the agent is bootstrapped, or kickstarted after a refused
 // bootstrap; 1 when generating or writing the plist fails, when launchctl
 // refuses the bootstrap, or when the kickstart that follows is refused as
 // well: then nothing runs the agent, and both answers are reported.
@@ -235,38 +235,38 @@ func installCmd(stdout, stderr io.Writer, plistPath, label, pathEnv string, reso
 	}
 	binaryPath, err := resolveBinary()
 	if err != nil {
-		fmt.Fprintf(stderr, "chemin du binaire introuvable (%v)\n", err)
+		fmt.Fprintln(stderr, i18n.T(current, "cli.install.binaryPath", err))
 		return 1
 	}
 	if _, err := os.Stat(plistPath); errors.Is(err, fs.ErrNotExist) {
 		if pathEnv == "" {
 			home, err := os.UserHomeDir()
 			if err != nil {
-				fmt.Fprintf(stderr, "dossier personnel introuvable (%v)\n", err)
+				fmt.Fprintln(stderr, i18n.T(current, "cli.install.homeDir", err))
 				return 1
 			}
 			pathEnv = defaultLaunchdPath(home)
 		}
 		data, err := renderLaunchdPlist(label, binaryPath, pathEnv, filepath.Join(root, "launchd.log"))
 		if err != nil {
-			fmt.Fprintf(stderr, "écriture du plist « %s » impossible (%v)\n", plistPath, err)
+			fmt.Fprintln(stderr, i18n.T(current, "cli.install.plistWrite", plistPath, err))
 			return 1
 		}
 		if err := os.MkdirAll(filepath.Dir(plistPath), 0o755); err != nil {
-			fmt.Fprintf(stderr, "écriture du plist « %s » impossible (%v)\n", plistPath, err)
+			fmt.Fprintln(stderr, i18n.T(current, "cli.install.plistWrite", plistPath, err))
 			return 1
 		}
 		if err := os.WriteFile(plistPath, data, 0o644); err != nil {
-			fmt.Fprintf(stderr, "écriture du plist « %s » impossible (%v)\n", plistPath, err)
+			fmt.Fprintln(stderr, i18n.T(current, "cli.install.plistWrite", plistPath, err))
 			return 1
 		}
-		fmt.Fprintf(stdout, "plist généré : %s — ajustable à la main\n", plistPath)
+		fmt.Fprintln(stdout, i18n.T(current, "cli.install.plistGenerated", plistPath))
 	} else if err != nil {
-		fmt.Fprintf(stderr, "écriture du plist « %s » impossible (%v)\n", plistPath, err)
+		fmt.Fprintln(stderr, i18n.T(current, "cli.install.plistWrite", plistPath, err))
 		return 1
 	}
 	if err := os.MkdirAll(root, 0o755); err != nil {
-		fmt.Fprintf(stderr, "création du dossier d'état « %s » impossible (%v)\n", root, err)
+		fmt.Fprintln(stderr, i18n.T(current, "cli.install.stateDirCreate", root, err))
 		return 1
 	}
 	domain := launchdDomain()
@@ -275,13 +275,13 @@ func installCmd(stdout, stderr io.Writer, plistPath, label, pathEnv string, reso
 		// Already loaded: launchctl says so, or answers with its code 5
 		// ("Bootstrap failed: 5: Input/output error").
 		if !says(out, err, "already") && !says(out, err, ": 5: ") {
-			fmt.Fprintf(stderr, "chargement de l'horloge refusé par launchctl (%s)\n", launchctlDetail(out, err))
+			fmt.Fprintln(stderr, i18n.T(current, "cli.install.loadRefused", launchctlDetail(out, err)))
 			return 1
 		}
 		if ksOut, ksErr := run("launchctl", "kickstart", "-k", domain+"/"+label); ksErr != nil {
 			// Neither loaded nor restarted from the current binary: a failure,
 			// not a warning.
-			fmt.Fprintf(stderr, "chargement de l'horloge refusé par launchctl (%s), redémarrage impossible (%s)\n", launchctlDetail(out, err), launchctlDetail(ksOut, ksErr))
+			fmt.Fprintln(stderr, i18n.T(current, "cli.install.loadRefusedNoRestart", launchctlDetail(out, err), launchctlDetail(ksOut, ksErr)))
 			return 1
 		}
 	}
@@ -289,29 +289,29 @@ func installCmd(stdout, stderr io.Writer, plistPath, label, pathEnv string, reso
 	// when it cannot be built, osascript still posts the notifications, so
 	// the clock stays installed and the warning names the fallback.
 	if err := buildNotifier(root, binaryPath); err != nil {
-		fmt.Fprintf(stderr, "notificateur indisponible (%v) : les notifications gardent l'identité d'osascript\n", err)
+		fmt.Fprintln(stderr, i18n.T(current, "cli.install.notifierUnavailable", err))
 	} else {
-		fmt.Fprintf(stdout, "notificateur installé : %s\n", filepath.Join(root, notify.HelperName))
+		fmt.Fprintln(stdout, i18n.T(current, "cli.install.notifierInstalled", filepath.Join(root, notify.HelperName)))
 	}
-	fmt.Fprintln(stdout, "horloge installée")
+	fmt.Fprintln(stdout, i18n.T(current, "cli.install.installed"))
 	return 0
 }
 
 // uninstallCmd unloads the launchd agent label with launchctl bootout. An
-// agent that is not loaded is as good as uninstalled ("horloge déjà
-// absente"), so the command can be repeated. Exit 0 with "horloge
-// désinstallée", 1 when launchctl refuses otherwise.
+// agent that is not loaded is as good as uninstalled ("clock already
+// absent"), so the command can be repeated. Exit 0 with "clock
+// uninstalled", 1 when launchctl refuses otherwise.
 func uninstallCmd(stdout, stderr io.Writer, label string, run func(name string, args ...string) (string, error)) int {
 	out, err := run("launchctl", "bootout", launchdDomain()+"/"+label)
 	if err != nil {
 		if !says(out, err, "could not find service") {
-			fmt.Fprintf(stderr, "déchargement de l'horloge refusé par launchctl (%s)\n", launchctlDetail(out, err))
+			fmt.Fprintln(stderr, i18n.T(current, "cli.uninstall.unloadRefused", launchctlDetail(out, err)))
 			return 1
 		}
-		fmt.Fprintln(stdout, "horloge déjà absente")
+		fmt.Fprintln(stdout, i18n.T(current, "cli.uninstall.alreadyAbsent"))
 		return 0
 	}
-	fmt.Fprintln(stdout, "horloge désinstallée")
+	fmt.Fprintln(stdout, i18n.T(current, "cli.uninstall.uninstalled"))
 	return 0
 }
 
@@ -320,7 +320,7 @@ func uninstallCmd(stdout, stderr io.Writer, label string, run func(name string, 
 func install(stdout, stderr io.Writer) int {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		fmt.Fprintf(stderr, "dossier personnel introuvable (%v)\n", err)
+		fmt.Fprintln(stderr, i18n.T(current, "cli.install.homeDir", err))
 		return 1
 	}
 	plistPath := filepath.Join(home, "Library", "LaunchAgents", state.LaunchdPlistName)
