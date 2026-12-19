@@ -464,9 +464,15 @@ func viewReport(m *model) string {
 	return b.String()
 }
 
-// viewForm is the create or edit form over the status line and the keys.
+// viewForm is the create or edit form over the status line and the keys;
+// the footer's lines are left out of the height the fields may take.
 func viewForm(m *model) string {
-	return m.form.View() + "\n" + m.footer()
+	footer := m.footer()
+	body := m.form.View()
+	if !m.form.helpOpen() {
+		body = m.form.viewFields(max(m.height-lipgloss.Height(footer), 1))
+	}
+	return body + "\n" + footer
 }
 
 // rule is a title followed by a rule filling width; a title wider than

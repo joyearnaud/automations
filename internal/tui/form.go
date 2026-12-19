@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	bkey "github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/viewport"
@@ -226,11 +227,11 @@ func (fl *formField) vertical(d int) bool {
 func cursorText(line string, col int) string {
 	rs := []rune(line)
 	col = min(col, len(rs))
-	at := " "
+	at, rest := " ", ""
 	if col < len(rs) {
-		at = string(rs[col])
+		at, rest = string(rs[col]), string(rs[col+1:])
 	}
-	return string(rs[:col]) + cursorStyle.Render(at) + string(rs[col:])
+	return string(rs[:col]) + cursorStyle.Render(at) + rest
 }
 
 // lines is the field as the view shows it, one string per line.
@@ -266,7 +267,8 @@ type form struct {
 	original registry.Automation // the automation being edited, with the creation defaults applied at creation
 	err      string              // why the last submit was refused
 	width    int
-	height   int // the terminal's; the help keeps to it
+	height   int // the terminal's; the help and the field window keep to it
+	top      int // the first line of the form shown; the focused field stays in view
 
 	lister ModelsLister // pi's models for the help; the model sets it
 
@@ -652,11 +654,63 @@ func (fl *formField) choose(msg tea.KeyMsg) {
 
 // View renders the form: with the help open, its panel; otherwise the
 // title, the fields with the focused one's label in colour and the ones
-// that do not apply dimmed, then the error of the last submit.
+// that do not apply dimmed, then the error of the last submit. When the
+// fields are taller than the room left by the footer, a window of them is
+// shown, scrolled so that the focused field — the cursor line of the prompt
+// — stays in view.
 func (f *form) View() string {
 	if f.help {
 		return f.viewHelp()
 	}
+	return f.viewFields(max(f.height-formFooterLines, 1))
+}
+
+// expandTabs replaces the tabs of a rendered field line with spaces up to
+// the next tab stop of tabWidth columns, counting from the column start.
+// The terminal would expand them beyond the width Bubble Tea measured, wrap
+// the line and shift every line under it; spaces measure the same everywhere.
+// ANSI sequences are copied through without counting as columns.
+func expandTabs(s string, start int) string {
+	if !strings.Contains(s, "\t") {
+		return s
+	}
+	const tabWidth = 8
+	var b strings.Builder
+	col := start
+	for i := 0; i < len(s); {
+		if s[i] == '\x1b' {
+			j := i + 1
+			if j < len(s) && s[j] == '[' {
+				j++
+				for j < len(s) && (s[j] < 0x40 || s[j] > 0x7e) {
+					j++
+				}
+				if j < len(s) {
+					j++
+				}
+			}
+			b.WriteString(s[i:j])
+			i = j
+			continue
+		}
+		if s[i] == '\t' {
+			n := tabWidth - col%tabWidth
+			b.WriteString(strings.Repeat(" ", n))
+			col += n
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		b.WriteString(s[i : i+size])
+		col += lipgloss.Width(string(r))
+		i += size
+	}
+	return b.String()
+}
+
+// viewFields renders the form's fields inside the given number of lines:
+// the whole form when it fits, else a window that follows the focus.
+func (f *form) viewFields(avail int) string {
 	title := "Modification — " + f.original.Name
 	if f.creating {
 		title = "Nouvelle automatisation"
@@ -668,6 +722,9 @@ func (f *form) View() string {
 		labelWidth = max(labelWidth, lipgloss.Width(fl.label))
 	}
 	labelWidth += 2
+	first := make([]int, len(f.fields))
+	last := make([]int, len(f.fields))
+	line := 1
 	for i, fl := range f.fields {
 		style := lipgloss.NewStyle()
 		switch {
@@ -676,18 +733,62 @@ func (f *form) View() string {
 		case i == f.focus:
 			style = selectedStyle
 		}
-		b.WriteString(style.Render(cell(fl.label, labelWidth)))
-		for j, line := range fl.lines() {
-			if j > 0 {
-				b.WriteString(strings.Repeat(" ", labelWidth))
+		first[i] = line
+		for j, text := range fl.lines() {
+			prefix := strings.Repeat(" ", labelWidth)
+			if j == 0 {
+				prefix = style.Render(cell(fl.label, labelWidth))
 			}
-			b.WriteString(line + "\n")
+			b.WriteString(prefix + expandTabs(text, labelWidth) + "\n")
+			line++
 		}
+		last[i] = line - 1
 	}
+	errLine := -1
 	if f.err != "" {
 		b.WriteString("\n" + alertStyle.Render("✗ "+f.err) + "\n")
+		errLine = line + 1
+		line += 2
 	}
-	return strings.TrimSuffix(b.String(), "\n")
+	lines := strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
+	// The focused field stays in view: whole when it fits, else around the
+	// prompt's cursor line; the error of the last submit is kept at the end.
+	follow := last[f.focus]
+	own := last[f.focus] - first[f.focus] + 1
+	if f.fields[f.focus].kind == fieldPrompt && own > avail {
+		cl, _ := f.fields[f.focus].position()
+		follow = first[f.focus] + cl
+	}
+	if own > avail {
+		if follow < f.top {
+			f.top = follow
+		}
+		if follow >= f.top+avail {
+			f.top = follow - avail + 1
+		}
+	} else {
+		if first[f.focus] < f.top {
+			f.top = first[f.focus]
+		}
+		if last[f.focus] >= f.top+avail {
+			f.top = last[f.focus] - avail + 1
+		}
+	}
+	if first[f.focus] == 1 && last[f.focus] < avail {
+		// The first field carries the title in view when both fit.
+		f.top = 0
+	}
+	if errLine >= 0 && avail > 0 {
+		if errLine >= f.top+avail {
+			f.top = errLine - avail + 1
+		}
+		if errLine < f.top {
+			f.top = errLine
+		}
+	}
+	f.top = max(min(f.top, max(len(lines)-avail, 0)), 0)
+	end := min(f.top+avail, len(lines))
+	return strings.Join(lines[f.top:end], "\n")
 }
 
 // viewHelp is the help panel: its title names the focused field, its text

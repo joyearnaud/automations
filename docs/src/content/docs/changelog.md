@@ -5,6 +5,10 @@ description: Release history for automation.
 
 ## Unreleased
 
+### Fixed
+
+- The edit form scrolls with the focused field when its fields, above all a long prompt, are taller than the terminal: the field being edited stays in view, the top fields come back with shift+tab, and tabs in a prompt are expanded to spaces so lines never wrap and shift the screen. The cursor highlights the character under it without drawing it twice.
+
 ### Documentation
 
 - The install page gives the Homebrew route in three steps and folds every other explanation (Go install and its `PATH` step, tap trust, what `automation install` does, the notifications check, uninstall, update) into sections closed by default. Long inline code now wraps on phones instead of running off-screen.

@@ -238,3 +238,64 @@ func TestModel_stackedLayoutKeepsTheDetailTitle(t *testing.T) {
 		t.Errorf("raw markdown in the view:\n%s", v)
 	}
 }
+
+// A form whose fields are taller than the terminal scrolls with the focus:
+// the focused field stays inside the height left by the footer, the top
+// fields stay reachable from the prompt and the error line is kept in view.
+func TestForm_scrollsToTheFocusedField(t *testing.T) {
+	items := twoAutomations()
+	items[0].Prompt = strings.Repeat("ligne de prompt\n", 30)
+	m := newModelWith(items, latestOf("backup", backupRun()), tickFresh(), false)
+	m.width, m.height = 100, 24
+	m.resize()
+	m.openForm(items[0], false)
+	v := m.View()
+	if n := RenderedLines(v); n > m.height {
+		t.Fatalf("edit form renders %d lines at height %d:\n%s", n, m.height, Strip(v))
+	}
+	if s := Strip(v); !strings.Contains(s, "Modification — ") || !strings.Contains(s, "nom") {
+		t.Errorf("the top fields must show when the form opens:\n%s", s)
+	}
+	for m.form.focusLabel() != labelPrompt {
+		m.Update(key(tea.KeyTab))
+	}
+	v = m.View()
+	if n := RenderedLines(v); n > m.height {
+		t.Errorf("prompt focused: %d lines at height %d", n, m.height)
+	}
+	if s := Strip(v); strings.Contains(s, "Modification — ") || !strings.Contains(s, "ligne de prompt") {
+		t.Errorf("the prompt must be in view, its top fields scrolled away:\n%s", s)
+	}
+	for m.form.focusLabel() != labelNom {
+		m.Update(key(tea.KeyShiftTab))
+	}
+	v = m.View()
+	if n := RenderedLines(v); n > m.height {
+		t.Errorf("top field focused: %d lines at height %d", n, m.height)
+	}
+	if s := Strip(v); !strings.Contains(s, "Modification — ") || !strings.Contains(s, "nom") {
+		t.Errorf("the top fields must come back with shift+tab:\n%s", s)
+	}
+}
+
+// A prompt may carry tabs and very long lines read from the TOML file: the
+// view replaces tabs with spaces so the terminal never wraps a line Bubble
+// Tea measured at the width, which would shift every line under it.
+func TestForm_tabsInPromptAreExpanded(t *testing.T) {
+	items := twoAutomations()
+	items[0].Prompt = "avant\tapres\n" + strings.Repeat("x", 300)
+	m := newModelWith(items, latestOf("backup", backupRun()), tickFresh(), false)
+	m.width, m.height = 80, 20
+	m.resize()
+	m.openForm(items[0], false)
+	for m.form.focusLabel() != labelPrompt {
+		m.Update(key(tea.KeyTab))
+	}
+	v := Strip(m.View())
+	if strings.Contains(v, "\t") {
+		t.Errorf("the view keeps a raw tab:\n%s", v)
+	}
+	if !strings.Contains(v, "avant apres") {
+		t.Errorf("the tab is not expanded to its stop:\n%s", v)
+	}
+}

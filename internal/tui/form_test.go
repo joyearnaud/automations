@@ -341,3 +341,23 @@ func TestForm_caffeinateDefaultAndEditRoundTrip(t *testing.T) {
 		t.Fatalf("edit untouched submit = (%+v, %v), want Caffeinate=false", got, err)
 	}
 }
+
+// The cursor highlights the character under it once, never draws it twice:
+// the text around the cursor stays exactly the field's value.
+func TestForm_cursorDoesNotDuplicateTheCharacter(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		col  int
+	}{
+		{"Logseq", 1}, {"Logseq", 0}, {"Logseq", 5}, {"Logseq", 6}, {"", 0}, {"a", 0},
+	} {
+		got := Strip(cursorText(tc.line, tc.col))
+		want := tc.line
+		if tc.col == len([]rune(tc.line)) {
+			want += " "
+		}
+		if got != want {
+			t.Errorf("cursorText(%q, %d) = %q, want %q", tc.line, tc.col, got, want)
+		}
+	}
+}
