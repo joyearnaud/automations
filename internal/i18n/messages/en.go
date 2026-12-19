@@ -120,10 +120,254 @@ Settings → Notifications.
 A click on the banner or on "Show" opens the default terminal, the one macOS
 associates with .command files, on the automation interface.`,
 
-	// tui.<view>.<what>: the agenda summary, a plural pair chosen with
-	// i18n.Count.
-	"tui.agenda.slots.one":   "%d slot due",
-	"tui.agenda.slots.other": "%d slots due",
+	// tui.key.<what>: the footer's key hints — the text of a hint
+	// (tui.key.up: monter) and the name of a special key a hint shows
+	// (tui.key.enter: entrée).
+	"tui.key.up":         "up",
+	"tui.key.down":       "down",
+	"tui.key.left":       "prev day",
+	"tui.key.right":      "next day",
+	"tui.key.enter":      "enter",
+	"tui.key.report":     "report",
+	"tui.key.run":        "run",
+	"tui.key.toggle":     "toggle",
+	"tui.key.history":    "history",
+	"tui.key.agenda":     "agenda",
+	"tui.key.graph":      "graph",
+	"tui.key.today":      "today",
+	"tui.key.new":        "new",
+	"tui.key.edit":       "edit",
+	"tui.key.delete":     "delete",
+	"tui.key.scroll":     "scroll",
+	"tui.key.detail":     "detail",
+	"tui.key.prevWeek":   "prev week",
+	"tui.key.nextWeek":   "next week",
+	"tui.key.prevWindow": "prev window",
+	"tui.key.nextWindow": "next window",
+	"tui.key.esc":        "esc",
+	"tui.key.back":       "back",
+	"tui.key.quit":       "quit",
+	"tui.key.nextField":  "next field",
+	"tui.key.save":       "save",
+	"tui.key.help":       "help",
+	"tui.key.keep":       "keep",
+	"tui.key.entry":      "entry",
+	"tui.key.grid":       "grid",
+	"tui.key.helpOrEsc":  "ctrl+h or esc",
+	"tui.key.backToForm": "back to the form",
+
+	// tui.list.<what>: the list view — its title and the schedule cell of a
+	// row; tui.noAutomations is the line saying the registry is empty.
+	"tui.list.title":    "Automations",
+	"tui.list.hourly":   "hourly",
+	"tui.list.weekdays": "%02d:%02d (d)",
+	"tui.noAutomations": "no automations",
+
+	// tui.banner.<what>: the line warning that the clock looks stopped.
+	"tui.banner.stopped":  "clock stopped? —",
+	"tui.banner.noTick":   "no tick yet",
+	"tui.banner.lastTick": "last tick: %s ago",
+
+	// tui.footer.<what>: the status line under the screen — the outcome of
+	// the last action, a run in flight, and the refusal to quit meanwhile.
+	"tui.footer.running":     "run in progress…",
+	"tui.footer.quitRefused": "run in progress… — wait for its end (ctrl-c to abandon)",
+	"tui.footer.failed":      "✗ failed: %s",
+	"tui.footer.completed":   "✓ ran in %s",
+	"tui.footer.saved":       "%s saved",
+	"tui.footer.created":     "%s created",
+	"tui.footer.enabled":     "%s enabled",
+	"tui.footer.disabled":    "%s disabled",
+	"tui.footer.deleted":     "%s deleted",
+
+	// tui.detail.<what>: the detail pane — its labels, the values of its
+	// flags, the schedule in words and the next slot relative to now.
+	"tui.detail.agent":        "agent %s · %s · %s",
+	"tui.detail.state":        "state:",
+	"tui.detail.enabled":      "enabled",
+	"tui.detail.disabled":     "disabled",
+	"tui.detail.model":        "model:",
+	"tui.detail.folder":       "folder:",
+	"tui.detail.next":         "next:",
+	"tui.detail.today":        "today %s",
+	"tui.detail.tomorrow":     "tomorrow %s",
+	"tui.detail.weekday":      "%s %s %s",
+	"tui.detail.late":         " (late)",
+	"tui.detail.precheck":     "precheck:",
+	"tui.detail.noPrecheck":   "none",
+	"tui.detail.caffeinate":   "caffeinate:",
+	"tui.detail.yes":          "yes",
+	"tui.detail.no":           "no",
+	"tui.detail.last":         "last:",
+	"tui.detail.neverRun":     "∅ never ran",
+	"tui.detail.verdict":      "verdict:",
+	"tui.detail.report":       "report",
+	"tui.detail.reportScroll": "report · ↑↓ scroll · tab list",
+	"tui.detail.hourly":       "hourly",
+	"tui.detail.daily":        "daily %s",
+	"tui.detail.weekdays":     "weekdays %s",
+	"tui.detail.weekly":       "every %s %s",
+
+	// tui.history.<what>: the history view — its title, its column headers
+	// and the names of the two triggers.
+	"tui.history.title":     "History — %s",
+	"tui.history.id":        "identifier",
+	"tui.history.status":    "status",
+	"tui.history.trigger":   "trigger",
+	"tui.history.duration":  "duration",
+	"tui.history.empty":     "no run",
+	"tui.history.scheduled": "scheduled",
+	"tui.history.manual":    "manual",
+
+	// tui.report.<what>: the report view and the lines that stand in for a
+	// missing report — tui.report.outcome is a run's glyph, status and
+	// error on one line.
+	"tui.report.title":      "Report — %s",
+	"tui.report.unreadable": "Unreadable report:",
+	"tui.report.outcome":    "%s %s: %s",
+	"tui.report.journal":    "journal:",
+	"tui.report.missed":     "Missed run: the agent was not launched, there is no report.",
+	"tui.report.running":    "Run in progress: the report is not written yet.",
+
+	// tui.agenda.<what>: the agenda view — its title, the lines of its detail
+	// panel and the plural pairs of its summary, chosen with i18n.Count.
+	"tui.agenda.title":           "Agenda — week %d · %s %s · %s",
+	"tui.agenda.slots.one":       "%d slot due",
+	"tui.agenda.slots.other":     "%d slots due",
+	"tui.agenda.completed.one":   "completed",
+	"tui.agenda.completed.other": "completed",
+	"tui.agenda.failed.one":      "failed",
+	"tui.agenda.failed.other":    "failed",
+	"tui.agenda.missed.one":      "missed",
+	"tui.agenda.missed.other":    "missed",
+	"tui.agenda.skipped.one":     "skipped",
+	"tui.agenda.skipped.other":   "skipped",
+	"tui.agenda.running.one":     "%d running",
+	"tui.agenda.running.other":   "%d running",
+	"tui.agenda.noRun":           "no run that day",
+	"tui.agenda.noReport":        "this entry has no report",
+	"tui.agenda.waiting":         "waiting",
+	"tui.agenda.omitted":         "slots left out",
+	"tui.agenda.others.one":      "… 1 other",
+	"tui.agenda.others.other":    "… %d others",
+
+	// tui.graph.<what>: the graph view — its title, its two chart titles, its
+	// stats lines and the rate of a row of its compact list.
+	"tui.graph.title":         "Graph — %s → %s · %s",
+	"tui.graph.successTitle":  "success / failure · %d d",
+	"tui.graph.durationTitle": "duration · %d d",
+	"tui.graph.success":       "success %d %% · %d d",
+	"tui.graph.successNone":   "success — · 0 d",
+	"tui.graph.duration":      "longest %s · average %s · %s",
+	"tui.graph.noDuration":    "no duration",
+	"tui.graph.runs.one":      "%d run",
+	"tui.graph.runs.other":    "%d runs",
+	"tui.graph.rate":          "%3d %% · %d d",
+
+	// tui.openFailed: why the interface could not open.
+	"tui.openFailed": "cannot open the interface",
+
+	// confirm.<what>: the confirmation before deleting an automation.
+	"confirm.title": "Delete \"%s\"?",
+	"confirm.body":  "The automation and the history of its runs will be deleted.",
+
+	// form.label.<field>: the label of each field of the form, as the view
+	// shows it and as a validation error names the field to fix.
+	"form.label.name":       "name",
+	"form.label.agent":      "agent",
+	"form.label.model":      "model",
+	"form.label.command":    "command",
+	"form.label.frequency":  "frequency",
+	"form.label.time":       "time",
+	"form.label.weekday":    "weekday",
+	"form.label.cron":       "cron",
+	"form.label.timezone":   "timezone",
+	"form.label.folder":     "folder",
+	"form.label.grace":      "grace (min)",
+	"form.label.timeout":    "timeout (min)",
+	"form.label.precheck":   "precheck",
+	"form.label.caffeinate": "caffeinate",
+	"form.label.prompt":     "prompt",
+
+	// form.option.<what>: how the frequency field shows each shape of the
+	// schedule; the value kept is the spec's keyword.
+	"form.option.daily":    "daily",
+	"form.option.weekdays": "weekdays",
+	"form.option.weekly":   "weekly",
+	"form.option.hourly":   "hourly",
+	"form.option.cron":     "cron",
+
+	// form.title.<what>: the titles of the form — an edit, a creation and
+	// the help of a field.
+	"form.title.edit": "Edit — %s",
+	"form.title.new":  "New automation",
+	"form.title.help": "Help — %s",
+
+	// form.error.<what>: the refusals of the form itself — form.error.field
+	// prefixes a validation error with the label of the field that caused
+	// it.
+	"form.error.field":     "%s: %s",
+	"form.error.number":    "%s: \"%s\" is not a whole number",
+	"form.error.noSlug":    "%s: the name gives no slug (letters and digits)",
+	"form.error.slugTaken": "%s: the slug \"%s\" is already taken, change the name",
+
+	// form.help.<what>: what the help of the form says of pi's and ante's
+	// models, under the paragraph of the model field.
+	"form.help.modelsHeading":  "pi's models on this machine (pi --list-models):",
+	"form.help.modelsLoading":  "listing the models…",
+	"form.help.modelsFallback": "list unavailable: pi --list-models",
+	"form.help.anteCatalogue":  "see ante's catalogue (ante catalog)",
+
+	// form.help.<field>: the help of each field, in form order. Each entry
+	// is preceded by the code it is written from: keep the two in step.
+
+	// registry.Validate: the name is required. form.value: at a creation
+	// the slug is registry.Slugify(name) and must be free; an edition keeps
+	// the original slug. registry.Slugify: lowercase, accents stripped,
+	// letters and digits kept, runs of other signs to a dash.
+	"form.help.name": "The name shown in the list and as the detail's title; required. At a creation, it gives the automation's slug, the name of its file: lowercase, accents stripped, letters and digits kept, the rest replaced with dashes. A name without a letter or a digit, or whose slug is already taken, is refused. On an edit, the slug does not change. Example: Nightly document backup, hence \"nightly-document-backup\".",
+
+	// agent.Build: pi runs `pi -p --no-session`, ante `ante -p … --output-format json` whose last assistant message becomes the report, command `sh -c` over the command field. registry.Validate: only these three agents.
+	"form.help.agent": "The program that runs the prompt: pi (non-interactive, with no session recorded), ante (non-interactive, its output in JSON, whose last assistant message becomes the report) or command (a shell command, see \"command\"). The choice decides which fields count: \"model\" for pi and ante, \"command\" for command. Example: pi.",
+
+	// agent.Build: --model carries the model to pi and ante as written, only when it is set. form.value: command drops the model. registry.Validate: the model is not checked.
+	"form.help.model": "The agent's \"provider/model\" identifier, passed as is by --model; empty, the agent takes its default model. Counts for pi and ante only: for command, the form clears it. Nothing is checked when saving. It is shown in the automation's detail. Example: google/gemini-2.5-flash.",
+
+	// agent.Build: command runs `sh -c <command>` with AUTOMATION_PROMPT_FILE and AUTOMATION_SLUG, its standard output captured as the report. registry.Validate: the command is required for command. runner.run: an empty report or a non-zero exit code fails the run.
+	"form.help.command": "The shell command run by sh -c in the folder, with AUTOMATION_PROMPT_FILE (the prompt's file) and AUTOMATION_SLUG in the environment. Required for command, ignored for pi and ante (the form clears it). Its standard output is the report: empty, or with a non-zero exit code, the run fails. Example: uptime.",
+
+	// schedule.Parse: the five forms — daily and weekdays take HH:MM, weekly ddd HH:MM, hourly takes no time, cron an expression; Next: hourly is the next full hour. form.applies: the clock, the weekday and the cron spec count for their forms only.
+	"form.help.frequency": "The shape of the schedule: daily (every day at the time), weekdays (Monday to Friday at the time), weekly (the chosen day, at the time), hourly (at every full hour) or cron (a cron expression). The \"time\", \"weekday\" and \"cron\" fields count only for the shapes that use them. Example: daily, with 09:00 as the time.",
+
+	// schedule.parseClock: a strict two-digit HH:MM (time.Parse "15:04"). schedule.Next: evaluated in the schedule's location. form.applies: not for hourly and cron.
+	"form.help.time": "The time of the pass, HH:MM on two digits, from 00:00 to 23:59; 9:00 is refused. For daily, weekdays and weekly; ignored for hourly and cron. Evaluated in the automation's timezone. Example: 09:00.",
+
+	// form.dayOptions: the seven weekdays, Monday first, shown abbreviated, the spec's keyword as value. schedule.Parse: weekly expects ddd HH:MM, ddd among mon, tue, wed, thu, fri, sat, sun.
+	"form.help.weekday": "The day of the week, from Monday to Sunday, chosen with ← →; the value written is mon, tue, wed, thu, fri, sat or sun. For weekly only. Example: Mon.",
+
+	// schedule.Parse: cron expects exactly 5 fields, parsed by cron.ParseStandard in the automation's location. form.schedule: the spec is written \"cron\" then the expression.
+	"form.help.cron": "A five-field cron expression (minute hour day-of-month month day-of-week), without seconds or descriptors, written as is after \"cron\" in the file. For the cron shape only; evaluated in the automation's timezone. Example: 0 9 * * 1-5, Monday to Friday at 9:00.",
+
+	// registry.Location: time.LoadLocation of the name, empty meaning time.Local. registry.Decode and form.newForm: Europe/Paris by default. runner.AfterSave: a new timezone resets the next slot.
+	"form.help.timezone": "The timezone, an IANA database name; an unknown name is refused. The schedule is evaluated in it and the detail shows the dates in it; changing it recalculates the next run. Empty: the machine's time. Example: Europe/Paris, the proposed value.",
+
+	// registry.ExpandPath: a leading ~ is expanded, the path must be absolute. runner.run: the folder is created if missing and is where the precheck, the agent and the command run.
+	"form.help.folder": "The folder where the agent, the command and the precheck run: an absolute path, where ~ stands for the home folder; a relative path is refused. The folder is created when missing. Example: ~/projects/notes.",
+
+	// registry.Validate: grace_minutes is positive or zero; registry.Decode: 720 by default. runner.tickAutomation: a due slot is caught up while the delay since it is at most grace + one minute (the clock's interval), else recorded missed; one launch covers every slot missed.
+	"form.help.grace": "The delay, in minutes, during which a missed run is caught up: past the scheduled time by more than the grace + 1 minute (Mac off or asleep), the run is marked missed and the next one is awaited; otherwise it is launched late, once only for the occurrences missed. A positive or zero integer; 0 catches up the scheduled minute only. Example: 720, that is 12 h, the proposed value.",
+
+	// registry.Validate: timeout_minutes is at least 1; registry.Decode: 60 by default. runner.run: the agent or the command runs under context.WithTimeout of that many minutes; its deadline stops the process and marks the run timeout. runner.precheck: the precheck has its own cap, precheck_timeout_seconds, 60 by default (registry.Decode) and not on the form.
+	"form.help.timeout": "The maximum length, in minutes, of a scheduled or manual run: past it, the process is stopped and the run marked \"timed out\". An integer of at least 1; the precheck has its own cap, 60 s by default, adjustable in the file (precheck_timeout_seconds). Example: 60, the proposed value.",
+
+	// runner.run: the precheck runs before a scheduled run only, never before a manual one. runner.precheck: `sh -c` in the folder, under precheck_timeout_seconds (60 by default, not on the form); any outcome but exit 0 skips the run as skipped_precheck. views.detailLines: \"none\" when empty.
+	"form.help.precheck": "A shell command run by sh -c in the folder before each scheduled run (never before a manual one): exit code 0, the run follows; a non-zero code, an error or the 60 s cap by default exceeded (precheck_timeout_seconds, adjustable in the file), it is skipped and marked \"precheck negative\". Its output goes to the run's journal. Empty: none. Example: test -d /Volumes/Backup.",
+
+	// runner.run: holds /usr/bin/caffeinate -i -s -w <pid> across precheck and agent when caffeinate is true (registry.Decode: true by default). runner.tickAutomation: defers due scheduled slots when the MacBook lid is closed on battery within grace_minutes. views.detailLines: \"yes\" or \"no\".
+	"form.help.caffeinate": "Prevents sleep during the run through caffeinate -i -s (idle sleep and maintenance wake on AC power) and defers the scheduled launches while the lid is closed on battery, within the limit of \"grace (min)\". Without administrator rights, macOS does not keep a MacBook awake with the lid closed on battery. \"no\" disables the block and the deferral. Example: yes, the proposed value.",
+
+	// registry.Validate: the prompt is required and holds neither three consecutive apostrophes nor \r (registry.Encode writes it as a multi-line literal string). form.Update: enter adds a line to the prompt alone. runner.run and agent.Build: command agents get the prompt file through AUTOMATION_PROMPT_FILE, pi and ante get it inline. model.verdict: the first non-empty line of the report (state.Verdict) is the verdict of the detail pane, coloured by its first sign, and the one the glyph of the run is coloured with everywhere — the end of its row in the list, the detail pane, the history — when the run completed (RunColor); a disabled automation's row is dimmed.
+	"form.help.prompt": "The instruction given to the agent, required, on one or several lines (enter adds a line); three consecutive apostrophes and carriage returns are refused. Passed as is to pi or ante; for command, written to the file named by AUTOMATION_PROMPT_FILE. Of that report, the first line is the verdict (🟢, 🟡 or 🔴): it shows in the detail and gives its colour to the row's check mark in the list. Ask the agent to start with that line. Example: Check last night's backup. Start with one line 🟢, 🟡 or 🔴, then give the details.",
 
 	// runner.<what>: the refusals before a run and the outcomes the runner
 	// writes to meta.json's error, in the runner's language (SetLanguage).

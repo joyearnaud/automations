@@ -122,10 +122,239 @@ Pour que la bannière reste à l'écran, choisissez « Alertes » pour
 Un clic sur la bannière ou sur « Afficher » ouvre le terminal par défaut,
 celui que macOS associe aux fichiers .command, sur l'interface d'automation.`,
 
-	// tui.<view>.<what>: the agenda summary, a plural pair chosen with
-	// i18n.Count.
-	"tui.agenda.slots.one":   "%d slot dû",
-	"tui.agenda.slots.other": "%d slots dus",
+	// tui.key.<what>: the footer's key hints — the text of a hint and the
+	// name of a special key a hint shows, verbatim.
+	"tui.key.up":         "monter",
+	"tui.key.down":       "descendre",
+	"tui.key.left":       "jour préc.",
+	"tui.key.right":      "jour suiv.",
+	"tui.key.enter":      "entrée",
+	"tui.key.report":     "rapport",
+	"tui.key.run":        "lancer",
+	"tui.key.toggle":     "(dés)activer",
+	"tui.key.history":    "historique",
+	"tui.key.agenda":     "agenda",
+	"tui.key.graph":      "graphe",
+	"tui.key.today":      "aujourd'hui",
+	"tui.key.new":        "nouveau",
+	"tui.key.edit":       "modifier",
+	"tui.key.delete":     "supprimer",
+	"tui.key.scroll":     "défiler",
+	"tui.key.detail":     "détail",
+	"tui.key.prevWeek":   "semaine préc.",
+	"tui.key.nextWeek":   "semaine suiv.",
+	"tui.key.prevWindow": "fenêtre préc.",
+	"tui.key.nextWindow": "fenêtre suiv.",
+	"tui.key.esc":        "échap",
+	"tui.key.back":       "retour",
+	"tui.key.quit":       "quitter",
+	"tui.key.nextField":  "champ suivant",
+	"tui.key.save":       "enregistrer",
+	"tui.key.help":       "aide",
+	"tui.key.keep":       "conserver",
+	"tui.key.entry":      "entrée",
+	"tui.key.grid":       "grille",
+	"tui.key.helpOrEsc":  "ctrl+h ou échap",
+	"tui.key.backToForm": "retour au formulaire",
+
+	// tui.list.<what>: the list view — its title and the schedule cell of a
+	// row; tui.noAutomations is the line saying the registry is empty,
+	// verbatim.
+	"tui.list.title":    "Automatisations",
+	"tui.list.hourly":   "horaire",
+	"tui.list.weekdays": "%02d:%02d (j)",
+	"tui.noAutomations": "aucune automatisation",
+
+	// tui.banner.<what>: the line warning that the clock looks stopped,
+	// verbatim.
+	"tui.banner.stopped":  "horloge arrêtée ? —",
+	"tui.banner.noTick":   "aucun passage",
+	"tui.banner.lastTick": "dernier passage : il y a %s",
+
+	// tui.footer.<what>: the status line under the screen — the outcome of
+	// the last action, a run in flight, and the refusal to quit meanwhile,
+	// verbatim.
+	"tui.footer.running":     "exécution en cours…",
+	"tui.footer.quitRefused": "exécution en cours… — attendez la fin (ctrl-c pour abandonner)",
+	"tui.footer.failed":      "✗ échec : %s",
+	"tui.footer.completed":   "✓ exécutée en %s",
+	"tui.footer.saved":       "%s enregistrée",
+	"tui.footer.created":     "%s créée",
+	"tui.footer.enabled":     "%s activée",
+	"tui.footer.disabled":    "%s désactivée",
+	"tui.footer.deleted":     "%s supprimée",
+
+	// tui.detail.<what>: the detail pane — its labels, the values of its
+	// flags, the schedule in words and the next slot relative to now, verbatim.
+	"tui.detail.agent":        "agent %s · %s · %s",
+	"tui.detail.state":        "état :",
+	"tui.detail.enabled":      "activée",
+	"tui.detail.disabled":     "désactivée",
+	"tui.detail.model":        "modèle :",
+	"tui.detail.folder":       "dossier :",
+	"tui.detail.next":         "prochaine :",
+	"tui.detail.today":        "aujourd'hui %s",
+	"tui.detail.tomorrow":     "demain %s",
+	"tui.detail.weekday":      "%s %s %s",
+	"tui.detail.late":         " (en retard)",
+	"tui.detail.precheck":     "pré-vérification :",
+	"tui.detail.noPrecheck":   "aucune",
+	"tui.detail.caffeinate":   "caffeinate :",
+	"tui.detail.yes":          "oui",
+	"tui.detail.no":           "non",
+	"tui.detail.last":         "dernière :",
+	"tui.detail.neverRun":     "∅ jamais exécutée",
+	"tui.detail.verdict":      "verdict :",
+	"tui.detail.report":       "rapport",
+	"tui.detail.reportScroll": "rapport · ↑↓ défiler · tab liste",
+	"tui.detail.hourly":       "chaque heure",
+	"tui.detail.daily":        "quotidien %s",
+	"tui.detail.weekdays":     "jours ouvrés %s",
+	"tui.detail.weekly":       "chaque %s %s",
+
+	// tui.history.<what>: the history view — its title, its column headers
+	// and the names of the two triggers, verbatim.
+	"tui.history.title":     "Historique — %s",
+	"tui.history.id":        "identifiant",
+	"tui.history.status":    "statut",
+	"tui.history.trigger":   "déclencheur",
+	"tui.history.duration":  "durée",
+	"tui.history.empty":     "aucune exécution",
+	"tui.history.scheduled": "planifiée",
+	"tui.history.manual":    "manuelle",
+
+	// tui.report.<what>: the report view and the lines that stand in for a
+	// missing report — tui.report.outcome is a run's glyph, status and
+	// error on one line — verbatim.
+	"tui.report.title":      "Rapport — %s",
+	"tui.report.unreadable": "Rapport illisible :",
+	"tui.report.outcome":    "%s %s : %s",
+	"tui.report.journal":    "journal :",
+	"tui.report.missed":     "Exécution manquée : l'agent n'a pas été lancé, il n'y a pas de rapport.",
+	"tui.report.running":    "Exécution en cours : le rapport n'est pas encore écrit.",
+
+	// tui.agenda.<what>: the agenda view — its title, the lines of its detail
+	// panel and the plural pairs of its summary (chosen with i18n.Count),
+	// verbatim.
+	"tui.agenda.title":           "Agenda — semaine %d · %s %s · %s",
+	"tui.agenda.slots.one":       "%d slot dû",
+	"tui.agenda.slots.other":     "%d slots dus",
+	"tui.agenda.completed.one":   "réussi",
+	"tui.agenda.completed.other": "réussis",
+	"tui.agenda.failed.one":      "échec",
+	"tui.agenda.failed.other":    "échecs",
+	"tui.agenda.missed.one":      "manqué",
+	"tui.agenda.missed.other":    "manqués",
+	"tui.agenda.skipped.one":     "ignoré",
+	"tui.agenda.skipped.other":   "ignorés",
+	"tui.agenda.running.one":     "%d en cours",
+	"tui.agenda.running.other":   "%d en cours",
+	"tui.agenda.noRun":           "aucune exécution ce jour",
+	"tui.agenda.noReport":        "cette entrée n'a pas de rapport",
+	"tui.agenda.waiting":         "en attente",
+	"tui.agenda.omitted":         "créneaux omis",
+	"tui.agenda.others.one":      "… 1 autre",
+	"tui.agenda.others.other":    "… %d autres",
+
+	// tui.graph.<what>: the graph view — its title, its two chart titles, its
+	// stats lines and the rate of a row of its compact list, verbatim.
+	"tui.graph.title":         "Graphe — %s → %s · %s",
+	"tui.graph.successTitle":  "réussite / échec · %d j",
+	"tui.graph.durationTitle": "durée · %d j",
+	"tui.graph.success":       "réussite %d %% · %d j",
+	"tui.graph.successNone":   "réussite — · 0 j",
+	"tui.graph.duration":      "durée max %s · moyenne %s · %s",
+	"tui.graph.noDuration":    "aucune durée",
+	"tui.graph.runs.one":      "%d exécution",
+	"tui.graph.runs.other":    "%d exécutions",
+	"tui.graph.rate":          "%3d %% · %d j",
+
+	// tui.openFailed: why the interface could not open, verbatim.
+	"tui.openFailed": "ouverture de l'interface impossible",
+
+	// confirm.<what>: the confirmation before deleting an automation, verbatim.
+	"confirm.title": "Supprimer « %s » ?",
+	"confirm.body":  "L'automatisation et l'historique de ses exécutions seront supprimés.",
+
+	// form.label.<field>: the label of each field of the form, as the view
+	// shows it and as a validation error names the field to fix, verbatim.
+	"form.label.name":       "nom",
+	"form.label.agent":      "agent",
+	"form.label.model":      "modèle",
+	"form.label.command":    "commande",
+	"form.label.frequency":  "fréquence",
+	"form.label.time":       "heure",
+	"form.label.weekday":    "jour",
+	"form.label.cron":       "cron",
+	"form.label.timezone":   "fuseau",
+	"form.label.folder":     "dossier",
+	"form.label.grace":      "rattrapage (min)",
+	"form.label.timeout":    "plafond (min)",
+	"form.label.precheck":   "pré-vérification",
+	"form.label.caffeinate": "caffeinate",
+	"form.label.prompt":     "prompt",
+
+	// form.option.<what>: how the frequency field shows each shape of the
+	// schedule, verbatim; the value kept is the spec's keyword.
+	"form.option.daily":    "quotidien",
+	"form.option.weekdays": "jours ouvrés",
+	"form.option.weekly":   "hebdomadaire",
+	"form.option.hourly":   "horaire",
+	"form.option.cron":     "cron",
+
+	// form.title.<what>: the titles of the form — an edit, a creation and
+	// the help of a field, verbatim.
+	"form.title.edit": "Modification — %s",
+	"form.title.new":  "Nouvelle automatisation",
+	"form.title.help": "Aide — %s",
+
+	// form.error.<what>: the refusals of the form itself — form.error.field
+	// prefixes a validation error with the label of the field that caused
+	// it — verbatim.
+	"form.error.field":     "%s : %s",
+	"form.error.number":    "%s : « %s » n'est pas un nombre entier",
+	"form.error.noSlug":    "%s : le nom ne donne aucun slug (lettres et chiffres)",
+	"form.error.slugTaken": "%s : le slug « %s » est déjà pris, changez le nom",
+
+	// form.help.<what>: what the help of the form says of pi's and ante's
+	// models, under the paragraph of the model field, verbatim.
+	"form.help.modelsHeading":  "Modèles de pi sur cette machine (pi --list-models) :",
+	"form.help.modelsLoading":  "liste des modèles…",
+	"form.help.modelsFallback": "liste indisponible : pi --list-models",
+	"form.help.anteCatalogue":  "voir le catalogue d'ante (ante catalog)",
+
+	// form.help.<field>: the help of each field, in form order, verbatim
+	// from the form's former literals; the comments above the English
+	// texts say the code each paragraph is written from.
+	"form.help.name": "Le nom montré dans la liste et en titre du détail ; obligatoire. À la création, il donne l'identifiant de l'automatisation, le nom de son fichier : minuscules, accents retirés, lettres et chiffres gardés, le reste remplacé par des tirets. Un nom sans lettre ni chiffre, ou dont l'identifiant est déjà pris, est refusé. À la modification, l'identifiant ne change pas. Exemple : Sauvegarde de documents, d'où « sauvegarde-de-documents ».",
+
+	"form.help.agent": "Le programme qui exécute le prompt : pi (en mode non interactif, sans session enregistrée), ante (en mode non interactif, sa sortie en JSON dont le dernier message de l'assistant devient le rapport) ou command (une commande shell, voir « commande »). Le choix décide des champs qui comptent : « modèle » pour pi et ante, « commande » pour command. Exemple : pi.",
+
+	"form.help.model": "L'identifiant « fournisseur/modèle » de l'agent, transmis tel quel par --model ; vide, l'agent prend son modèle par défaut. Compte pour pi et ante seulement : pour command, le formulaire l'efface. Rien n'est vérifié à l'enregistrement. Il est montré dans le détail de l'automatisation. Exemple : google/gemini-2.5-flash.",
+
+	"form.help.command": "La commande shell exécutée par sh -c dans le dossier, avec AUTOMATION_PROMPT_FILE (le fichier du prompt) et AUTOMATION_SLUG dans l'environnement. Obligatoire pour command, ignorée pour pi et ante (le formulaire l'efface). Sa sortie standard est le rapport : vide, ou d'un code de sortie non nul, l'exécution échoue. Exemple : uptime.",
+
+	"form.help.frequency": "La forme de la planification : quotidien (chaque jour à l'heure), jours ouvrés (du lundi au vendredi à l'heure), hebdomadaire (le jour choisi, à l'heure), horaire (à chaque heure pleine) ou cron (une expression cron). Les champs « heure », « jour » et « cron » ne comptent que pour les formes qui les utilisent. Exemple : quotidien, avec 09:00 en heure.",
+
+	"form.help.time": "L'heure du passage, HH:MM sur deux chiffres, de 00:00 à 23:59 ; 9:00 est refusé. Pour quotidien, jours ouvrés et hebdomadaire ; ignorée pour horaire et cron. Évaluée dans le fuseau de l'automatisation. Exemple : 09:00.",
+
+	"form.help.weekday": "Le jour de la semaine, de lundi à dimanche, choisi avec ← → ; la valeur écrite est mon, tue, wed, thu, fri, sat ou sun. Pour hebdomadaire seulement. Exemple : lun.",
+
+	"form.help.cron": "Une expression cron à cinq champs (minute heure jour-du-mois mois jour-de-la-semaine), sans secondes ni descripteur, écrite telle quelle après « cron » dans le fichier. Pour la forme cron seulement ; évaluée dans le fuseau de l'automatisation. Exemple : 0 9 * * 1-5, du lundi au vendredi à 9 h.",
+
+	"form.help.timezone": "Le fuseau horaire, un nom de la base IANA ; un nom inconnu est refusé. L'horaire y est évalué et le détail y affiche les dates ; le changer recalcule la prochaine exécution. Vide : l'heure de la machine. Exemple : Europe/Paris, la valeur proposée.",
+
+	"form.help.folder": "Le dossier d'exécution de l'agent, de la commande et de la pré-vérification : un chemin absolu, où ~ désigne le dossier personnel ; un chemin relatif est refusé. Le dossier est créé s'il manque. Exemple : ~/projects/notes.",
+
+	"form.help.grace": "Le délai, en minutes, pendant lequel une exécution manquée est rattrapée : passée l'heure prévue de plus de rattrapage + 1 minute (Mac éteint ou endormi), l'exécution est marquée manquée et la suivante est attendue ; sinon elle est lancée en retard, une seule fois pour les occurrences manquées. Un entier positif ou nul ; 0 ne rattrape que la minute prévue. Exemple : 720, soit 12 h, la valeur proposée.",
+
+	"form.help.timeout": "La durée maximale, en minutes, d'une exécution planifiée ou manuelle : au-delà, le processus est arrêté et l'exécution marquée « délai dépassé ». Un entier d'au moins 1 ; la pré-vérification a son propre délai, 60 s par défaut, réglable dans le fichier (precheck_timeout_seconds). Exemple : 60, la valeur proposée.",
+
+	"form.help.precheck": "Une commande shell exécutée par sh -c dans le dossier avant chaque exécution planifiée (jamais avant un lancement manuel) : code 0, l'exécution suit ; code non nul, erreur ou délai de 60 s par défaut dépassé (precheck_timeout_seconds, réglable dans le fichier), elle est sautée et marquée « pré-vérification négative ». Sa sortie va dans le journal de l'exécution. Vide : aucune. Exemple : test -d /Volumes/Backup.",
+
+	"form.help.caffeinate": "Empêche la mise en veille pendant l'exécution via caffeinate -i -s (veille d'inactivité et réveil de maintenance sur secteur) et reporte les lancements planifiés tant que le capot est fermé sur batterie, dans la limite de « rattrapage (min) ». Sans droits administrateur, macOS ne maintient pas un MacBook éveillé capot fermé sur batterie. « non » désactive le blocage et le report. Exemple : oui, la valeur proposée.",
+
+	"form.help.prompt": "La consigne donnée à l'agent, obligatoire, sur une ou plusieurs lignes (entrée ajoute une ligne) ; trois apostrophes consécutives et les retours chariot sont refusés. Transmis tel quel à pi ou ante ; pour command, écrit dans le fichier désigné par AUTOMATION_PROMPT_FILE. De ce rapport, la première ligne est le verdict (🟢, 🟡 ou 🔴) : elle s'affiche dans le détail et donne sa couleur à la coche de la ligne dans la liste. Demandez à l'agent de commencer par cette ligne. Exemple : Vérifie la sauvegarde de la nuit. Commence par une ligne 🟢, 🟡 ou 🔴, puis détaille.",
 
 	// runner.<what>: the refusals before a run and the outcomes the runner
 	// writes to meta.json's error, in the runner's language (SetLanguage) —
