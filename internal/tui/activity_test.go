@@ -109,7 +109,7 @@ func newAgendaTestModel(t *testing.T) *model {
 	runs := map[string][]state.RunMeta{
 		"backup": {
 			demoRun(backup, time.Date(2026, 12, 9, 23, 0, 0, 0, paris), 60, state.StatusCompleted, 0, ""),
-			demoRun(backup, time.Date(2026, 12, 8, 23, 0, 0, 0, paris), 60, state.StatusFailed, 23, "code de sortie 23"),
+			demoRun(backup, time.Date(2026, 12, 8, 23, 0, 0, 0, paris), 60, state.StatusFailed, 23, "exit code 23"),
 			demoRun(backup, time.Date(2026, 12, 7, 23, 0, 0, 0, paris), 60, state.StatusCompleted, 0, ""),
 		},
 		"inventory": {

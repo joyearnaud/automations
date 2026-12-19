@@ -43,15 +43,16 @@ type systemClock struct{}
 func (systemClock) Now() time.Time { return time.Now() }
 
 // Run opens the interface over the registry st and the state tree sd until
-// the user quits. A run still in flight when the program ends is cancelled
-// and waited for, so its agent dies with the interface and the run is
-// recorded as interrupted. The error is non-nil when the interface could not
-// run.
-func Run(ctx context.Context, st registry.Store, sd state.Dir) error {
+// the user quits, every message in lang: the views', and the runner's for
+// the errors of the runs it launches. A run still in flight when the program
+// ends is cancelled and waited for, so its agent dies with the interface and
+// the run is recorded as interrupted. The error is non-nil when the
+// interface could not run.
+func Run(ctx context.Context, st registry.Store, sd state.Dir, lang i18n.Language) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	act := newActions(st, sd, newTUIRunner(st, sd))
-	m := newModel(act, ctx, SystemClock().Now, clockInstalled(), i18n.Default())
+	act := newActions(st, sd, newTUIRunner(st, sd, lang))
+	m := newModel(act, ctx, SystemClock().Now, clockInstalled(), lang)
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx))
 	_, err := p.Run()
 	// bubbletea returns without waiting for a command still running: the
@@ -60,18 +61,20 @@ func Run(ctx context.Context, st registry.Store, sd state.Dir) error {
 	cancel()
 	m.waitRun()
 	if err != nil {
-		return fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "tui.openFailed"), err)
+		return fmt.Errorf("%s (%w)", i18n.T(lang, "tui.openFailed"), err)
 	}
 	return nil
 }
 
-// newTUIRunner builds the foreground manual runner used by the TUI: its
-// logger is discarded so auxiliary warnings (already persisted in journal.log)
-// never write raw stderr over Bubble Tea's alternate screen.
-func newTUIRunner(st registry.Store, sd state.Dir) *runner.Runner {
+// newTUIRunner builds the foreground manual runner used by the TUI, its
+// messages in lang: its logger is discarded so auxiliary warnings (already
+// persisted in journal.log) never write raw stderr over Bubble Tea's
+// alternate screen.
+func newTUIRunner(st registry.Store, sd state.Dir, lang i18n.Language) *runner.Runner {
 	r := runner.New(st, sd, runner.SystemClock())
 	r.Log = log.New(io.Discard, "", 0)
 	r.SetInhibitor(power.Caffeinate{})
+	r.SetLanguage(lang)
 	return r
 }
 

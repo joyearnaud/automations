@@ -132,10 +132,8 @@ func usage(stderr io.Writer) int {
 
 // OpenTUI opens the terminal interface over the production registry and
 // state, in the language Run resolved; a test replaces it, since the real
-// one needs a terminal. The language is ignored until tui.Run carries one.
-var OpenTUI = func(ctx context.Context, st registry.Store, sd state.Dir, _ i18n.Language) error {
-	return tui.Run(ctx, st, sd)
-}
+// one needs a terminal.
+var OpenTUI = tui.Run
 
 // NewInhibitor, NewPowerChecker and NewNotifier construct the macOS power
 // utilities and the osascript notifier wired into the CLI runner; tests

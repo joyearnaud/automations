@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/state"
 )
@@ -60,7 +61,7 @@ func (f failingInhibitor) Acquire(context.Context, int) (func(), error) { return
 func TestNewTUIRunner_discardsLogsAndWiresCaffeinate(t *testing.T) {
 	st := registry.Store{Dir: t.TempDir()}
 	sd := state.Dir{Root: t.TempDir()}
-	r := newTUIRunner(st, sd)
+	r := newTUIRunner(st, sd, i18n.English)
 	if r.Inhibitor() == nil {
 		t.Fatal("newTUIRunner did not wire a sleep inhibitor")
 	}

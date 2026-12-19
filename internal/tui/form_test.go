@@ -151,6 +151,23 @@ func TestForm_locateNamesTheFieldWhateverTheRegistryLanguage(t *testing.T) {
 	}
 }
 
+// Every message locate matches is in the catalogue, in both languages: a
+// key the catalogue dropped would silently stop naming its field.
+func TestForm_locateMatchesCatalogueMessages(t *testing.T) {
+	var keys []string
+	for _, v := range validationFields {
+		keys = append(keys, v.key)
+	}
+	keys = append(keys, scheduleMessages...)
+	for _, key := range keys {
+		for _, lang := range i18n.Supported {
+			if got := i18n.T(lang, key); got == key {
+				t.Errorf("%s has no message for %q", lang, key)
+			}
+		}
+	}
+}
+
 func TestForm_editKeepsSlugAndDefaults(t *testing.T) {
 	f := newForm(sampleAutomation("backup"), false, []string{"backup"}, i18n.English)
 	setField(t, f, fieldName, "Other name")
