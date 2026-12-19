@@ -3,7 +3,7 @@ title: Changelog
 description: Release history for automation.
 ---
 
-## Unreleased
+## v0.2.1
 
 ### Fixed
 
