@@ -10,6 +10,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/state"
 	"github.com/joyearnaud/automations/internal/tui"
 )
@@ -20,7 +21,8 @@ import (
 // glyph and start (∅ without a run), the glyph in tui.RunColor's colour
 // for the run on a terminal. A broken registry file leaves the other
 // automations listed and is named on stderr, exit 1; an unreadable registry
-// or state prints no table.
+// or state prints no table. The header, the yes/no of the enabled column,
+// the weekdays and the dates are in the user's language.
 func list(stdout, stderr io.Writer) int {
 	e, err := prodEnv()
 	if err != nil {
@@ -37,7 +39,7 @@ func list(stdout, stderr io.Writer) int {
 			return 1
 		}
 		for _, err := range joined.Unwrap() {
-			fmt.Fprintf(stderr, "fichier invalide: %v\n", err)
+			fmt.Fprintln(stderr, i18n.T(current, "cli.list.invalidFile", err))
 		}
 	}
 	// The colours go to a terminal only, never under NO_COLOR.
@@ -61,9 +63,9 @@ func list(stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, err)
 			return 1
 		}
-		rows = append(rows, strings.Join([]string{a.Slug, a.Name, a.Agent, sched.String(), ouiNon(a.Enabled), next, last}, "  "))
+		rows = append(rows, strings.Join([]string{a.Slug, a.Name, a.Agent, sched.String(), yesNo(a.Enabled), next, last}, "  "))
 	}
-	fmt.Fprintln(stdout, "SLUG  NOM  AGENT  HORAIRE  ACTIVÉE  PROCHAINE  DERNIER")
+	fmt.Fprintln(stdout, i18n.T(current, "cli.list.header"))
 	for _, row := range rows {
 		fmt.Fprintln(stdout, row)
 	}
@@ -73,11 +75,9 @@ func list(stdout, stderr io.Writer) int {
 	return 0
 }
 
-// clockLayout is the date and time of both time cells, in the file's timezone.
-const clockLayout = "02/01 15:04"
-
-// nextSlot renders the state's next_at as "mar. 08/12 09:00" in loc, or —
-// without a state file or before the clock filled it (a zero next_at).
+// nextSlot renders the state's next_at as "Tue 12/08 09:00" in loc, or —
+// without a state file or before the clock filled it (a zero next_at); the
+// weekday and the date layout are the user's language's.
 func nextSlot(sd state.Dir, slug string, loc *time.Location) (string, error) {
 	st, err := sd.LoadAutomationState(slug)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -90,10 +90,11 @@ func nextSlot(sd state.Dir, slug string, loc *time.Location) (string, error) {
 		return "—", nil
 	}
 	t := st.NextAt.In(loc)
-	return state.WeekdayAbbr(t.Weekday()) + " " + t.Format(clockLayout), nil
+	short, _, clock := i18n.DateFormat(current)
+	return i18n.WeekdayAbbr(current, t.Weekday()) + " " + t.Format(short+" "+clock), nil
 }
 
-// lastRun renders the slug's latest run as "✓ 03/12 09:00" in loc, or ∅
+// lastRun renders the slug's latest run as "✓ 12/03 09:00" in loc, or ∅
 // without a run: the status glyph of the run and when it started; with
 // color, the glyph takes tui.RunColor's colour for the run — that of its
 // verdict when it completed with a signed one, else of its status — as the
@@ -107,7 +108,8 @@ func lastRun(sd state.Dir, slug string, loc *time.Location, color bool) (string,
 	if ok {
 		verdict = runVerdict(sd, slug, m)
 		glyph = state.Glyph(m.Status)
-		facts = " " + m.StartedAt.In(loc).Format(clockLayout)
+		short, _, clock := i18n.DateFormat(current)
+		facts = " " + m.StartedAt.In(loc).Format(short+" "+clock)
 	}
 	if color {
 		glyph = lipgloss.NewStyle().Foreground(tui.RunColor(m.Status, verdict)).Render(glyph)
@@ -125,10 +127,10 @@ func runVerdict(sd state.Dir, slug string, m state.RunMeta) string {
 	return state.Verdict(data)
 }
 
-// ouiNon renders a flag for the ACTIVÉE column.
-func ouiNon(b bool) string {
+// yesNo renders a flag for the ENABLED column, in the user's language.
+func yesNo(b bool) string {
 	if b {
-		return "oui"
+		return i18n.T(current, "cli.list.yes")
 	}
-	return "non"
+	return i18n.T(current, "cli.list.no")
 }

@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/joyearnaud/automations/internal/runner"
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/state"
 )
 
@@ -45,8 +45,8 @@ func run(slug string, stdout, stderr io.Writer) int {
 }
 
 // runs prints the slug's runs, newest first, one line each: id, status,
-// trigger, duration and the status mark. A slug without a run prints
-// nothing.
+// trigger, duration and the status mark, the status, the trigger and the
+// duration in the user's language. A slug without a run prints nothing.
 func runs(slug string, stdout, stderr io.Writer) int {
 	e, err := prodEnv()
 	if err != nil {
@@ -59,13 +59,26 @@ func runs(slug string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	for _, m := range metas {
-		cells := []string{m.ID, m.Status, m.Trigger, runner.Delay(time.Duration(m.DurationSeconds) * time.Second), state.Glyph(m.Status)}
+		delay := i18n.Delay(current, time.Duration(m.DurationSeconds)*time.Second)
+		cells := []string{m.ID, i18n.T(current, "status."+m.Status), triggerLabel(m.Trigger), delay, state.Glyph(m.Status)}
 		fmt.Fprintln(stdout, strings.Join(cells, "  "))
 	}
 	return 0
 }
 
-// report prints the rapport.md of one run of slug, the latest when id is
+// triggerLabel names a run's trigger in the user's language; an unknown one
+// is shown as is.
+func triggerLabel(trigger string) string {
+	switch trigger {
+	case state.TriggerSchedule:
+		return i18n.T(current, "cli.runs.trigger.schedule")
+	case state.TriggerManual:
+		return i18n.T(current, "cli.runs.trigger.manual")
+	}
+	return trigger
+}
+
+// report prints the report.md of one run of slug, the latest when id is
 // empty. Exit 1 when the slug has no run, the run does not exist or its
 // report cannot be read (a missed run never wrote one).
 func report(slug, id string, stdout, stderr io.Writer) int {
@@ -81,7 +94,7 @@ func report(slug, id string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		if !ok {
-			fmt.Fprintf(stderr, "aucune exécution de « %s » à afficher\n", slug)
+			fmt.Fprintln(stderr, i18n.T(current, "cli.report.noRun", slug))
 			return 1
 		}
 		id = latest.ID

@@ -45,13 +45,13 @@ func TestNotify_postsOneNotificationAndExplains(t *testing.T) {
 	if script := notify.Script(spy.got[0]); !strings.HasPrefix(script, `display notification "`) {
 		t.Errorf("script = %q", script)
 	}
-	if !strings.HasPrefix(out.String(), "notification de test envoyée\n") {
+	if !strings.HasPrefix(out.String(), "test notification sent\n") {
 		t.Errorf("stdout must open on the confirmation:\n%s", out.String())
 	}
 	// The two silencings and their two fixes, each named, and what a click opens.
 	for _, want := range []string{
-		"Centre de notifications", "concentration", "Concentration",
-		"Éditeur de script", "display notification \"Bonjour\"", "Notifications", "Alertes", "« Afficher »",
+		"Notification Center", "Focus mode", "System Settings → Focus",
+		"Script Editor", "display notification \"Hello\"", "Notifications", "Alerts", "\"Show\"",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("stdout lacks %q:\n%s", want, out.String())
@@ -63,13 +63,13 @@ func TestNotify_postsOneNotificationAndExplains(t *testing.T) {
 // and exits 1: nothing was sent, so there is nothing to check.
 func TestNotify_failureNamesTheCause(t *testing.T) {
 	freshDirs(t)
-	spy := &spyNotifier{err: errors.New("osascript a échoué (test)")}
+	spy := &spyNotifier{err: errors.New("osascript failed (test)")}
 	cli.NewNotifier = func() notify.Notifier { return spy }
 	var out, errb bytes.Buffer
 	if code := cli.Run([]string{"notify"}, &out, &errb); code != 1 {
 		t.Errorf("exit = %d, want 1", code)
 	}
-	if want := "notification impossible (osascript a échoué (test))\n"; errb.String() != want {
+	if want := "notification failed (osascript failed (test))\n"; errb.String() != want {
 		t.Errorf("stderr = %q, want %q", errb.String(), want)
 	}
 	if out.Len() != 0 {
@@ -106,12 +106,12 @@ func TestNotify_helperHelpTalksAboutTheTerminalAndAutomation(t *testing.T) {
 	if code := cli.Run([]string{"notify"}, &out, &errb); code != 0 || errb.Len() != 0 {
 		t.Fatalf("notify = %d, stderr = %q", code, errb.String())
 	}
-	for _, want := range []string{"« Automation »", "terminal par défaut", ".command"} {
+	for _, want := range []string{"\"Automation\"", "default terminal", ".command"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("stdout lacks %q:\n%s", want, out.String())
 		}
 	}
-	if strings.Contains(out.String(), "Éditeur de script") {
+	if strings.Contains(out.String(), "Script Editor") {
 		t.Errorf("stdout still speaks of Script Editor with the helper notifier:\n%s", out.String())
 	}
 }
