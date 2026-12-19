@@ -17,11 +17,11 @@ func TestVersionString(t *testing.T) {
 		bi   *debug.BuildInfo
 		want string
 	}{
-		{"no build info", nil, "développement"},
-		{"no version at all", &debug.BuildInfo{}, "développement"},
-		{"devel without revision", devel(), "développement"},
-		{"devel with a revision", devel(debug.BuildSetting{Key: "vcs.revision", Value: revision}), "développement (bc54610dd518)"},
-		{"devel on a modified tree", devel(debug.BuildSetting{Key: "vcs.revision", Value: revision}, debug.BuildSetting{Key: "vcs.modified", Value: "true"}), "développement (bc54610dd518 modifié)"},
+		{"no build info", nil, "development"},
+		{"no version at all", &debug.BuildInfo{}, "development"},
+		{"devel without revision", devel(), "development"},
+		{"devel with a revision", devel(debug.BuildSetting{Key: "vcs.revision", Value: revision}), "development (bc54610dd518)"},
+		{"devel on a modified tree", devel(debug.BuildSetting{Key: "vcs.revision", Value: revision}, debug.BuildSetting{Key: "vcs.modified", Value: "true"}), "development (bc54610dd518 modified)"},
 		{"release", &debug.BuildInfo{Main: debug.Module{Version: "v0.1.3"}}, "v0.1.3"},
 		{"pseudo-version", &debug.BuildInfo{Main: debug.Module{Version: pseudo}}, pseudo},
 	} {

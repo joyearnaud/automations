@@ -130,12 +130,17 @@ func TestParseAppleLanguages(t *testing.T) {
 // TestRun_setsTheDefault: Run resolves the language once, before the
 // dispatch, and makes it the process default the leaf packages build their
 // messages in; prodEnv copies it into every environment it hands down.
-// The test never runs in parallel: it changes the process-wide default.
+// The test never runs in parallel: it changes the process-wide default and
+// the package's own language, both restored afterwards so the tests that
+// call the package's functions directly keep asserting English.
 func TestRun_setsTheDefault(t *testing.T) {
 	t.Setenv("AUTOMATIONS_CONFIG_DIR", t.TempDir())
 	t.Setenv("AUTOMATIONS_STATE_DIR", t.TempDir())
 	t.Setenv("AUTOMATION_LANG", "fr")
-	t.Cleanup(func() { i18n.SetDefault(i18n.English) })
+	t.Cleanup(func() {
+		current = i18n.English
+		i18n.SetDefault(i18n.English)
+	})
 	var out, errb bytes.Buffer
 	if code := Run([]string{"version"}, &out, &errb); code != 0 {
 		t.Fatalf("version exit = %d, stderr = %q", code, errb.String())
@@ -152,5 +157,34 @@ func TestRun_setsTheDefault(t *testing.T) {
 	}
 	if e.lang != i18n.French {
 		t.Errorf("prodEnv().lang = %q, want fr", e.lang)
+	}
+}
+
+// usageText is what the docs script reads by regex: it never diverges from
+// the English message.
+func TestUsageTextMatchesEnglishMessage(t *testing.T) {
+	if usageText != i18n.T(i18n.English, "cli.usage") {
+		t.Errorf("usageText differs from cli.usage (en)")
+	}
+}
+
+// TestFrenchMessages asserts the user-facing strings of the package once,
+// in French; every other test of the package asserts English. It never runs
+// in parallel: it changes the process-wide default and the package's own
+// language, both restored afterwards.
+func TestFrenchMessages(t *testing.T) {
+	t.Cleanup(func() {
+		current = i18n.English
+		i18n.SetDefault(i18n.English)
+	})
+	t.Setenv("AUTOMATION_LANG", "fr")
+	t.Setenv("AUTOMATIONS_CONFIG_DIR", t.TempDir())
+	t.Setenv("AUTOMATIONS_STATE_DIR", t.TempDir())
+	var out, errb bytes.Buffer
+	if code := Run([]string{"nope"}, &out, &errb); code != 2 || !strings.HasPrefix(errb.String(), "Usage : automation <commande> [arguments]") {
+		t.Errorf("usage in French: exit %d, %q", code, errb.String())
+	}
+	if code := Run([]string{"execute", "x", "--trigger", "zz"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "déclencheur « zz » inconnu: choisir schedule ou manual") {
+		t.Errorf("execute argument error in French: exit %d, %q", code, errb.String())
 	}
 }

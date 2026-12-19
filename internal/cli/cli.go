@@ -1,6 +1,6 @@
 // Package cli implements the text subcommands of automation: Run dispatches
 // the command line and returns the process exit code. Messages to the user
-// are in French.
+// are in the user's language, the language Run resolves (current).
 package cli
 
 import (
@@ -23,24 +23,28 @@ import (
 	"github.com/joyearnaud/automations/internal/tui"
 )
 
-const usageText = `Usage : automation <commande> [arguments]
+// usageText is the English usage, the text the docs script reads by
+// regex to check the reference page lists every subcommand; usage prints
+// the message cli.usage in the user's language, and a test pins that the
+// English message never diverges from this constant.
+const usageText = `Usage: automation <command> [arguments]
 
-Commandes :
-  (sans argument)                             ouvre l'interface texte
-  list                                        tableau des automatisations
-  run <slug>                                  lance maintenant et affiche le rapport
-  runs <slug>                                 historique des exécutions, la plus récente d'abord
-  report <slug> [id]                          affiche le rapport d'une exécution (la dernière sans id)
-  prune <slug> --keep N | --older-than JOURS  supprime les anciens runs, jamais le plus récent
-  enable <slug>                               active l'automatisation
-  disable <slug>                              désactive l'automatisation
-  install                                     charge l'horloge dans launchd
-  uninstall                                   décharge l'horloge de launchd
-  version                                     affiche la version installée
-  notify                                      envoie une notification de test et dit quoi vérifier si rien n'apparaît
-  execute <slug> [--trigger schedule|manual]  exécute une automatisation sans interface
-  tick                                        un passage de l'horloge (utilisé par launchd)
-  help                                        cette aide
+Commands:
+  (no argument)                               opens the text interface
+  list                                        table of the automations
+  run <slug>                                  runs now and prints the report
+  runs <slug>                                 run history, the most recent first
+  report <slug> [id]                          prints the report of a run (the latest without id)
+  prune <slug> --keep N | --older-than DAYS   deletes the old runs, never the most recent
+  enable <slug>                               enables the automation
+  disable <slug>                              disables the automation
+  install                                     loads the clock into launchd
+  uninstall                                   unloads the clock from launchd
+  version                                     prints the installed version
+  notify                                      sends a test notification and says what to check if nothing appears
+  execute <slug> [--trigger schedule|manual]  runs an automation without the interface
+  tick                                        one pass of the clock (used by launchd)
+  help                                        this help
 `
 
 // Run dispatches one invocation (os.Args[1:]): 0 on success, 1 on a refused
@@ -122,7 +126,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 }
 
 func usage(stderr io.Writer) int {
-	fmt.Fprint(stderr, usageText)
+	fmt.Fprint(stderr, i18n.T(current, "cli.usage"))
 	return 2
 }
 
@@ -188,12 +192,12 @@ func execute(args []string, stdout, stderr io.Writer) int {
 	switch {
 	case len(args) == 3 && args[1] == "--trigger":
 		if args[2] != state.TriggerSchedule && args[2] != state.TriggerManual {
-			fmt.Fprintf(stderr, "déclencheur « %s » inconnu: choisir schedule ou manual\n", args[2])
+			fmt.Fprintln(stderr, i18n.T(current, "cli.execute.unknownTrigger", args[2]))
 			return 1
 		}
 		trigger = args[2]
 	case len(args) != 1:
-		fmt.Fprintf(stderr, "arguments inattendus: %s\n", strings.Join(args[1:], " "))
+		fmt.Fprintln(stderr, i18n.T(current, "cli.execute.unexpectedArgs", strings.Join(args[1:], " ")))
 		return 1
 	}
 

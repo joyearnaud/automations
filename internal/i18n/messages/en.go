@@ -11,6 +11,120 @@ var English = map[string]string{
 	"status.missed":           "missed",
 	"status.running":          "running",
 
+	// cli.<what>: the usage, which cli.usageText repeats for the docs
+	// script (a test pins the equality).
+	"cli.usage": `Usage: automation <command> [arguments]
+
+Commands:
+  (no argument)                               opens the text interface
+  list                                        table of the automations
+  run <slug>                                  runs now and prints the report
+  runs <slug>                                 run history, the most recent first
+  report <slug> [id]                          prints the report of a run (the latest without id)
+  prune <slug> --keep N | --older-than DAYS   deletes the old runs, never the most recent
+  enable <slug>                               enables the automation
+  disable <slug>                              disables the automation
+  install                                     loads the clock into launchd
+  uninstall                                   unloads the clock from launchd
+  version                                     prints the installed version
+  notify                                      sends a test notification and says what to check if nothing appears
+  execute <slug> [--trigger schedule|manual]  runs an automation without the interface
+  tick                                        one pass of the clock (used by launchd)
+  help                                        this help
+`,
+
+	// cli.execute.<what>: the argument errors of execute.
+	"cli.execute.unknownTrigger": "unknown trigger \"%s\": choose schedule or manual",
+	"cli.execute.unexpectedArgs": "unexpected arguments: %s",
+
+	// cli.version.<what>: what version prints of a build the Go toolchain
+	// stamped no version into — the development version, alone or followed
+	// by the commit (marked modified on a dirty tree).
+	"cli.version.development": "development",
+	"cli.version.revision":    "%s (%s)",
+	"cli.version.modified":    "%s (%s modified)",
+
+	// cli.enable / cli.disable.<what>: the line a toggle prints once the
+	// registry file is rewritten.
+	"cli.enable.done":  "%s enabled",
+	"cli.disable.done": "%s disabled",
+
+	// cli.install.<what>: what install prints, and the refusals of the plist
+	// generation, of launchctl and of the notifier build it warns about.
+	"cli.install.installed":            "clock installed",
+	"cli.install.plistGenerated":       "plist generated: %s — editable by hand",
+	"cli.install.notifierInstalled":    "notifier installed: %s",
+	"cli.install.notifierUnavailable":  "notifier unavailable (%v): the notifications keep the identity of osascript",
+	"cli.install.binaryPath":           "binary path not found (%v)",
+	"cli.install.homeDir":              "home directory not found (%v)",
+	"cli.install.plistWrite":           "cannot write the plist \"%s\" (%v)",
+	"cli.install.stateDirCreate":       "cannot create the state directory \"%s\" (%v)",
+	"cli.install.loadRefused":          "loading the clock refused by launchctl (%s)",
+	"cli.install.loadRefusedNoRestart": "loading the clock refused by launchctl (%s), cannot restart (%s)",
+	"cli.install.write":                "cannot write \"%s\" (%v)",
+	"cli.install.writeApp":             "cannot write the application (%v)",
+	"cli.install.swiftcFailed":         "swiftc failed (%s)",
+	"cli.install.codesignFailed":       "codesign failed (%s)",
+	"cli.install.register":             "cannot register \"%s\" (%s)",
+
+	// cli.uninstall.<what>: what uninstall prints and the refusal of
+	// launchctl.
+	"cli.uninstall.uninstalled":   "clock uninstalled",
+	"cli.uninstall.alreadyAbsent": "clock already absent",
+	"cli.uninstall.unloadRefused": "unloading the clock refused by launchctl (%s)",
+
+	// cli.list.<what>: the table of list — its header, the yes/no of the
+	// enabled column and the line naming a broken registry file.
+	"cli.list.header":      "SLUG  NAME  AGENT  SCHEDULE  ENABLED  NEXT  LAST",
+	"cli.list.yes":         "yes",
+	"cli.list.no":          "no",
+	"cli.list.invalidFile": "invalid file: %v",
+
+	// cli.runs.<what>: the trigger column of runs; the status column reads
+	// status.<code>.
+	"cli.runs.trigger.manual":   "manual",
+	"cli.runs.trigger.schedule": "scheduled",
+
+	// cli.report.<what>: the refusals of report.
+	"cli.report.noRun": "no run of \"%s\" to display",
+
+	// cli.notify.<what>: the test notification notify posts and its
+	// confirmation, its refusal, and the two help texts that follow the
+	// confirmation — what to look at when no banner appeared, for the
+	// osascript notifier and for the notifier app.
+	"cli.notify.subtitle": "test notification",
+	"cli.notify.message":  "The notifications of the scheduled runs will arrive like this one.",
+	"cli.notify.sent":     "test notification sent",
+	"cli.notify.failed":   "notification failed (%v)",
+	"cli.notify.scriptEditorHelp": `If the banner does not appear, open Notification Center
+(click the time in the menu bar):
+  • it is there, without banner or sound: a Focus mode mutes it. In
+    System Settings → Focus, add "Script Editor" to the allowed apps of the
+    active mode, or turn that mode off.
+  • it is not there: "Script Editor" is not allowed to send notifications,
+    and macOS never asks for osascript. Run 'display notification "Hello"' once in
+    Script Editor, then allow "Script Editor" in System Settings →
+    Notifications.
+To keep the banner on screen, choose "Alerts" for "Script Editor" in System
+Settings → Notifications.
+If you click the banner or on "Show", macOS opens "Script Editor", the app
+it attributes the notification to, on its opening panel: there is nothing to
+pick there, close it.
+For the click to open the terminal on the automation interface, run
+"automation install": it compiles the "Automation" notifier, which then
+posts the banners.`,
+	"cli.notify.helperHelp": `If the banner does not appear, open Notification Center
+(click the time in the menu bar):
+  • it is there, without banner or sound: a Focus mode mutes it. In
+    System Settings → Focus, add "Automation" to the allowed apps of the
+    active mode, or turn that mode off.
+  • it is not there: "Automation" is not allowed to send notifications.
+    Allow it in System Settings → Notifications.
+To keep the banner on screen, choose "Alerts" for "Automation" in System
+Settings → Notifications.
+A click on the banner or on "Show" opens the default terminal, the one macOS
+associates with .command files, on the automation interface.`,
+
 	// tui.<view>.<what>: the agenda summary, a plural pair chosen with
 	// i18n.Count.
 	"tui.agenda.slots.one":   "%d slot due",

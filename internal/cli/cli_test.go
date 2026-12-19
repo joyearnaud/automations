@@ -62,10 +62,10 @@ func okAutomation(t *testing.T, slug, command string) registry.Automation {
 }
 
 // okCommand returns an enabled command automation whose report is
-// "tout va bien"; mustSave it under slug.
+// "all is well"; mustSave it under slug.
 func okCommand(t *testing.T, slug string) registry.Automation {
 	t.Helper()
-	return okAutomation(t, slug, "printf 'tout va bien'")
+	return okAutomation(t, slug, "printf 'all is well'")
 }
 
 func mustSave(t *testing.T, st registry.Store, a registry.Automation) {
@@ -98,7 +98,7 @@ func recordRun(t *testing.T, sd state.Dir, m state.RunMeta) {
 
 func TestRun_executeSubcommand(t *testing.T) {
 	st, _ := freshDirs(t)
-	for slug, command := range map[string]string{"ok": "printf 'tout va bien'", "vide": "true"} {
+	for slug, command := range map[string]string{"ok": "printf 'all is well'", "empty": "true"} {
 		if err := st.Save(okAutomation(t, slug, command)); err != nil {
 			t.Fatal(err)
 		}
@@ -113,14 +113,14 @@ func TestRun_executeSubcommand(t *testing.T) {
 	if code := cli.Run([]string{"execute", "ok", "--trigger", "bogus"}, &out, &errb); code != 1 {
 		t.Errorf("bogus trigger exit = %d", code)
 	}
-	if code := cli.Run([]string{"execute", "vide"}, &out, &errb); code != 1 {
+	if code := cli.Run([]string{"execute", "empty"}, &out, &errb); code != 1 {
 		t.Errorf("failed run with exit 0 must exit 1, got %d (stderr = %q)", code, errb.String())
 	}
 }
 
 func TestRun_usage(t *testing.T) {
 	var out, errb bytes.Buffer
-	if code := cli.Run([]string{"inconnu"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "Usage") {
+	if code := cli.Run([]string{"unknown"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "Usage") {
 		t.Errorf("exit = %d, stderr = %q", code, errb.String())
 	}
 	errb.Reset()
@@ -128,14 +128,14 @@ func TestRun_usage(t *testing.T) {
 		t.Errorf("execute without slug: exit = %d, stderr = %q", code, errb.String())
 	}
 	errb.Reset()
-	if code := cli.Run([]string{"tick", "en trop"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "tick") {
+	if code := cli.Run([]string{"tick", "extra"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "tick") {
 		t.Errorf("tick with an argument: exit = %d, stderr = %q", code, errb.String())
 	}
 
 	// Every wrong arity prints the usage and nothing else; no argument at all
 	// opens the interface (TestRun_noArgsOpensTheInterface).
 	for _, args := range [][]string{
-		{"help"}, {"list", "trop"}, {"run"}, {"run", "a", "b"}, {"runs"},
+		{"help"}, {"list", "extra"}, {"run"}, {"run", "a", "b"}, {"runs"},
 		{"report"}, {"report", "a", "b", "c"}, {"enable"}, {"disable", "a", "b"},
 		{"install", "x"}, {"uninstall", "x"}, {"version", "x"}, {"notify", "x"},
 	} {
@@ -158,7 +158,7 @@ func TestRun_usage(t *testing.T) {
 // dispatcher treats it like any unknown command.
 func TestRun_upgradeIsUnknown(t *testing.T) {
 	var out, errb bytes.Buffer
-	if code := cli.Run([]string{"upgrade"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "Usage") {
+	if code := cli.Run([]string{"upgrade"}, &out, &errb); code != 2 || !strings.HasPrefix(errb.String(), "Usage: automation <command> [arguments]") {
 		t.Errorf("upgrade: exit = %d, stderr = %q", code, errb.String())
 	}
 }
@@ -202,21 +202,21 @@ func TestRun_noArgsOpensTheInterface(t *testing.T) {
 		t.Errorf("interface language = %q, want en", gotLang)
 	}
 	cli.OpenTUI = func(context.Context, registry.Store, state.Dir, i18n.Language) error {
-		return errors.New("lancement de l'interface impossible")
+		return errors.New("cannot open the interface")
 	}
-	if code := cli.Run([]string{}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "lancement de l'interface impossible") {
+	if code := cli.Run([]string{}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "cannot open the interface") {
 		t.Errorf("failed interface: exit = %d, stderr = %q", code, errb.String())
 	}
 }
 
 func TestRunsAndReport(t *testing.T) {
 	st, _ := freshDirs(t)
-	mustSave(t, st, okCommand(t, "demo")) // command: printf 'tout va bien'
+	mustSave(t, st, okCommand(t, "demo")) // command: printf 'all is well'
 	var out, errb bytes.Buffer
 	if code := cli.Run([]string{"run", "demo"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
-	if out.String() != "tout va bien" {
+	if out.String() != "all is well" {
 		t.Errorf("run output = %q", out.String())
 	}
 	out.Reset()
@@ -236,7 +236,7 @@ func TestRunsAndReport(t *testing.T) {
 	if code := cli.Run([]string{"report", "demo"}, &out, &errb); code != 0 {
 		t.Fatalf("report exit = %d: %s", code, errb.String())
 	}
-	if out.String() != "tout va bien" {
+	if out.String() != "all is well" {
 		t.Errorf("report = %q", out.String())
 	}
 	out.Reset()
@@ -248,18 +248,18 @@ func TestRunsAndReport(t *testing.T) {
 		t.Errorf("unknown run id: stdout = %q, stderr = %q", out.String(), errb.String())
 	}
 	out.Reset()
-	if code := cli.Run([]string{"report", "jamais-lancée"}, &out, &errb); code != 1 || out.Len() != 0 {
+	if code := cli.Run([]string{"report", "never-run"}, &out, &errb); code != 1 || out.Len() != 0 {
 		t.Errorf("no run at all: exit = %d, stdout = %q", code, out.String())
 	}
 }
 
 func TestRun_reportsFailure(t *testing.T) {
 	st, _ := freshDirs(t)
-	a := okCommand(t, "vide")
+	a := okCommand(t, "empty")
 	a.Command = "true" // exit 0 but an empty report: failed
 	mustSave(t, st, a)
 	var out, errb bytes.Buffer
-	if code := cli.Run([]string{"run", "vide"}, &out, &errb); code != 1 {
+	if code := cli.Run([]string{"run", "empty"}, &out, &errb); code != 1 {
 		t.Errorf("empty report exit = %d, stderr = %q", code, errb.String())
 	}
 	if out.Len() != 0 || !strings.Contains(errb.String(), "empty report") {
@@ -275,13 +275,13 @@ func TestRun_reportsFailure(t *testing.T) {
 func TestRun_exitsWithTheRunsCode(t *testing.T) {
 	st, _ := freshDirs(t)
 	a := okCommand(t, "code3")
-	a.Command = "echo partiel; exit 3"
+	a.Command = "echo partial; exit 3"
 	mustSave(t, st, a)
 	var out, errb bytes.Buffer
 	if code := cli.Run([]string{"run", "code3"}, &out, &errb); code != 3 {
 		t.Errorf("exit = %d, want the run's code (stderr = %q)", code, errb.String())
 	}
-	if out.String() != "partiel\n" {
+	if out.String() != "partial\n" {
 		t.Errorf("report = %q, want what the run wrote before failing", out.String())
 	}
 	if !strings.Contains(errb.String(), "exit code 3") {
@@ -294,8 +294,8 @@ func TestRun_exitsWithTheRunsCode(t *testing.T) {
 // 130, the shell's code for a death by SIGINT.
 func TestRun_interruptedExits130(t *testing.T) {
 	st, sd := freshDirs(t)
-	marker := filepath.Join(t.TempDir(), "lancé")
-	mustSave(t, st, okAutomation(t, "longue", "touch '"+marker+"'; sleep 30"))
+	marker := filepath.Join(t.TempDir(), "started")
+	mustSave(t, st, okAutomation(t, "long", "touch '"+marker+"'; sleep 30"))
 	// SIGINT must never kill the test binary, whatever the timing: once the
 	// agent has started, the signal also reaches the handler run installed.
 	interrupted := make(chan os.Signal, 1)
@@ -303,7 +303,7 @@ func TestRun_interruptedExits130(t *testing.T) {
 	defer signal.Stop(interrupted)
 	var out, errb bytes.Buffer
 	done := make(chan int, 1)
-	go func() { done <- cli.Run([]string{"run", "longue"}, &out, &errb) }()
+	go func() { done <- cli.Run([]string{"run", "long"}, &out, &errb) }()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		if _, err := os.Stat(marker); err == nil {
@@ -323,7 +323,7 @@ func TestRun_interruptedExits130(t *testing.T) {
 	if !strings.Contains(errb.String(), "cancelled") || out.Len() != 0 {
 		t.Errorf("stdout = %q, stderr = %q; want the interruption named on stderr only", out.String(), errb.String())
 	}
-	runs, err := sd.ListRuns("longue")
+	runs, err := sd.ListRuns("long")
 	if err != nil || len(runs) != 1 || runs[0].Status != state.StatusInterrupted {
 		t.Errorf("runs = %+v, %v", runs, err)
 	}
@@ -336,7 +336,7 @@ func TestEnableDisable(t *testing.T) {
 	if code := cli.Run([]string{"disable", "backup"}, &out, &errb); code != 0 {
 		t.Fatalf("disable exit = %d: %s", code, errb.String())
 	}
-	if out.String() != "backup désactivée\n" {
+	if out.String() != "backup disabled\n" {
 		t.Errorf("disable output = %q", out.String())
 	}
 	if a, err := st.Load("backup"); err != nil || a.Enabled {
@@ -346,7 +346,7 @@ func TestEnableDisable(t *testing.T) {
 	if code := cli.Run([]string{"enable", "backup"}, &out, &errb); code != 0 {
 		t.Fatalf("enable exit = %d: %s", code, errb.String())
 	}
-	if out.String() != "backup activée\n" {
+	if out.String() != "backup enabled\n" {
 		t.Errorf("enable output = %q", out.String())
 	}
 	if a, err := st.Load("backup"); err != nil || !a.Enabled {
@@ -394,7 +394,7 @@ func TestRun_tick(t *testing.T) {
 	// No state yet: the tick only registers the next slot, nothing is due,
 	// so nothing is spawned (the production spawner would re-exec the test
 	// binary).
-	if err := st.Save(okAutomation(t, "horaire", "true")); err != nil {
+	if err := st.Save(okAutomation(t, "hourly", "true")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(st.Dir, "broken.toml"), []byte("name = "), 0o644); err != nil {
@@ -415,7 +415,7 @@ func TestRun_tick(t *testing.T) {
 	if err != nil || ts.LastTickAt.After(time.Now()) || time.Since(ts.LastTickAt) > time.Minute {
 		t.Errorf("tick.state = %+v, %v", ts, err)
 	}
-	stt, err := sd.LoadAutomationState("horaire")
+	stt, err := sd.LoadAutomationState("hourly")
 	if err != nil || !stt.NextAt.After(time.Now()) {
 		t.Errorf("state.json = %+v, %v", stt, err)
 	}
@@ -544,7 +544,7 @@ func TestRun_prune(t *testing.T) {
 		{"prune", "backup"},
 		{"prune", "backup", "--keep", "0"},
 		{"prune", "backup", "--keep", "2", "--older-than", "3"},
-		{"prune", "backup", "--inconnu", "2"},
+		{"prune", "backup", "--unknown", "2"},
 	} {
 		errb.Reset()
 		if code := cli.Run(args, &out, &errb); code != 2 {
