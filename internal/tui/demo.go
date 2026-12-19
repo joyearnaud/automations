@@ -225,10 +225,10 @@ func demoRun(a registry.Automation, started time.Time, seconds int, status strin
 
 // newSnapshotModel builds the model over demoActions and demoNow, pins the
 // demonstration's timezone so the captures never follow the machine's, loads
-// it (reload) and sizes it. Its messages are French until Snapshot takes the
-// language: the committed captures are.
-func newSnapshotModel(width, height int) *model {
-	m := newModelWith(nil, state.RunMeta{}, TickInfo{}, true, i18n.French)
+// it (reload) and sizes it. Its messages are the language given: a zero
+// language renders English, the committed French captures pass French.
+func newSnapshotModel(width, height int, lang i18n.Language) *model {
+	m := newModelWith(nil, state.RunMeta{}, TickInfo{}, true, lang)
 	m.act = demoActions{}
 	m.now = demoNow
 	m.loc = demoParis()

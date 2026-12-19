@@ -365,7 +365,15 @@ func (m *model) verdict() string {
 func viewHistory(m *model) string {
 	var b strings.Builder
 	b.WriteString(titleStyle.Render(rule(m.T("tui.history.title", m.selected().Name), max(m.width-2, 20))) + "\n")
-	b.WriteString(subtleStyle.Render("  "+historyRow(m.T("tui.history.id"), "", m.T("tui.history.status"), m.T("tui.history.trigger"), m.T("tui.history.duration"), unstyled)) + "\n")
+	// The trigger column takes the widest of its cells, the header's label
+	// and the rows' values, with one column of gap after it: the header's
+	// duration label stands free after it, and this keeps the header inside
+	// narrow terminals in every language.
+	triggerW := lipgloss.Width(m.T("tui.history.trigger")) + 1
+	for _, run := range m.runs {
+		triggerW = max(triggerW, lipgloss.Width(m.triggerLabel(run.Trigger))+1)
+	}
+	b.WriteString(subtleStyle.Render("  "+historyRow(m.T("tui.history.id"), "", m.T("tui.history.status"), m.T("tui.history.trigger"), triggerW, m.T("tui.history.duration"), unstyled)) + "\n")
 	if len(m.runs) == 0 {
 		b.WriteString("  " + m.T("tui.history.empty") + "\n")
 	}
@@ -374,7 +382,7 @@ func viewHistory(m *model) string {
 		if i == m.hcursor {
 			cursor, plain = "› ", highlight
 		}
-		text := historyRow(run.ID, glyphStyle(run.Status, m.runVerdicts[run.ID]).Render(state.Glyph(run.Status)), m.statusLabel(run.Status), m.triggerLabel(run.Trigger), m.runDelay(run), plain)
+		text := historyRow(run.ID, glyphStyle(run.Status, m.runVerdicts[run.ID]).Render(state.Glyph(run.Status)), m.statusLabel(run.Status), m.triggerLabel(run.Trigger), triggerW, m.runDelay(run), plain)
 		b.WriteString(plain(cursor) + text + "\n")
 	}
 	b.WriteString("\n")
@@ -383,15 +391,18 @@ func viewHistory(m *model) string {
 }
 
 // historyRow lines up the four cells of a run: the id, the status (its
-// glyph, then its label), the trigger and the duration; the column widths
-// leave a gap after the longest cell of each one. plain styles the text
+// glyph, then its label), the trigger and the duration; the trigger column
+// is triggerW wide — viewHistory takes the widest of the column's cells,
+// header and rows, plus one column of gap, so the header's free-standing
+// duration label keeps the row inside narrow terminals in every language.
+// plain styles the text
 // around the glyph, which keeps the colour of its status: the highlight of
 // the selected run, or nothing.
-func historyRow(id, glyph, status, trigger, delay string, plain func(string) string) string {
+func historyRow(id, glyph, status, trigger string, triggerW int, delay string, plain func(string) string) string {
 	if glyph != "" {
 		glyph += " "
 	}
-	return cell(styledRunID(id, plain), 16) + cell(glyph+plain(status), 26) + plain(cell(trigger, 12)+delay)
+	return cell(styledRunID(id, plain), 16) + cell(glyph+plain(status), 26) + plain(cell(trigger, triggerW)+delay)
 }
 
 // styledRunID styles a run identifier's parts: the year YYYY subtle, the
