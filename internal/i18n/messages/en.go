@@ -250,6 +250,7 @@ associates with .command files, on the automation interface.`,
 	"tui.agenda.omitted":         "slots left out",
 	"tui.agenda.others.one":      "… 1 other",
 	"tui.agenda.others.other":    "… %d others",
+	"tui.agenda.noSlot":          "0 slots due",
 
 	// tui.graph.<what>: the graph view — its title, its two chart titles, its
 	// stats lines and the rate of a row of its compact list.

@@ -235,7 +235,7 @@ func (c agendaCounts) summary(lang i18n.Language) string {
 	add(c.Skipped, "skipped")
 	add(c.Running, "running")
 	if len(parts) == 0 {
-		return i18n.Count(lang, 0, "tui.agenda.slots")
+		return i18n.T(lang, "tui.agenda.noSlot")
 	}
 	return strings.Join(parts, " · ")
 }

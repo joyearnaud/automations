@@ -14,7 +14,7 @@ import (
 func TestRenderMarkdown_inline(t *testing.T) {
 	cases := map[string]string{
 		"🟢 **Backup — today, 9 h**": "🟢 Backup — today, 9 h",
-		"- **Folders** : 18/18":     "- Folders : 18/18",
+		"- **Folders**: 18/18":      "- Folders: 18/18",
 		"`fileCount = 0`":           "fileCount = 0",
 		"**a `b` c**":               "a b c",
 		"_italic_ and *style*":      "italic and style",

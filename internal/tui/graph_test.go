@@ -177,7 +177,7 @@ func TestAxisDuration_compactLabels(t *testing.T) {
 // successSummary counts the window's due slots and days, folds interrupted
 // runs into failures and leaves pending slots out; its summary shows each
 // non-zero category, pluralising missed.
-func TestSuccessStats_string(t *testing.T) {
+func TestSuccessStats_summary(t *testing.T) {
 	tallies := []dayTally{
 		{Due: 4, Completed: 2, Failed: 1, Timeout: 1},
 		{},
@@ -256,7 +256,7 @@ func TestTallyDays_manualRunsCountAsExecutions(t *testing.T) {
 // durationSummary reports the busiest day, the average over the days that
 // recorded a duration and the number of such runs; its summary uses
 // i18n.Delay's units and says no duration without one.
-func TestDurationStats_string(t *testing.T) {
+func TestDurationStats_summary(t *testing.T) {
 	tallies := []dayTally{
 		{Total: 3600 * time.Second, Runs: 1},
 		{},

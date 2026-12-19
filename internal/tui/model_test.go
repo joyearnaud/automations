@@ -1286,4 +1286,8 @@ func TestFrenchMessages(t *testing.T) {
 	if v := Strip(m.View()); !strings.Contains(v, "nom") || !strings.Contains(v, "Nouvelle automatisation") {
 		t.Errorf("form label in French missing:\n%s", v)
 	}
+	// A week without a due slot keeps today's singular.
+	if got := (agendaCounts{}).summary(i18n.French); got != "0 slot dû" {
+		t.Errorf("empty summary = %q, want %q", got, "0 slot dû")
+	}
 }

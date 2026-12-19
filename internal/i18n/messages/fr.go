@@ -255,6 +255,7 @@ celui que macOS associe aux fichiers .command, sur l'interface d'automation.`,
 	"tui.agenda.omitted":         "créneaux omis",
 	"tui.agenda.others.one":      "… 1 autre",
 	"tui.agenda.others.other":    "… %d autres",
+	"tui.agenda.noSlot":          "0 slot dû",
 
 	// tui.graph.<what>: the graph view — its title, its two chart titles, its
 	// stats lines and the rate of a row of its compact list, verbatim.
