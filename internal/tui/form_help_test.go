@@ -10,16 +10,17 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 )
 
-// openHelp focuses the field of label, then opens the help; it returns the
+// openHelp focuses the field of name, then opens the help; it returns the
 // command ctrl+h answered.
-func openHelp(t *testing.T, f *form, label string) tea.Cmd {
+func openHelp(t *testing.T, f *form, name string) tea.Cmd {
 	t.Helper()
-	for tabs := 0; f.focusLabel() != label; tabs++ {
+	for tabs := 0; f.focusName() != name; tabs++ {
 		if tabs > len(f.fields) {
-			t.Fatalf("tab never reaches %q", label)
+			t.Fatalf("tab never reaches %q", name)
 		}
 		f.Update(key(tea.KeyTab))
 	}
@@ -33,27 +34,27 @@ func openHelp(t *testing.T, f *form, label string) tea.Cmd {
 // ctrl+h opens the help on the focused field: its paragraph comes first,
 // then the others in form order.
 func TestForm_helpOpensOnTheFocusedField(t *testing.T) {
-	f := newForm(registry.Automation{Name: "backup", Agent: "pi"}, true, nil)
+	f := newForm(registry.Automation{Name: "backup", Agent: "pi"}, true, nil, i18n.English)
 	f.width, f.height = 120, 40
-	if cmd := openHelp(t, f, labelModele); cmd != nil {
+	if cmd := openHelp(t, f, fieldModel); cmd != nil {
 		t.Error("ctrl+h without a lister must run nothing")
 	}
 	if !f.helpOpen() {
 		t.Fatal("ctrl+h must open the help")
 	}
 	v := Strip(f.View())
-	if lines := strings.Split(v, "\n"); !strings.HasPrefix(lines[0], "Aide — modèle") || strings.TrimSpace(lines[1]) != labelModele {
+	if lines := strings.Split(v, "\n"); !strings.HasPrefix(lines[0], "Help — model") || strings.TrimSpace(lines[1]) != "model" {
 		t.Errorf("the title must name the focused field and its paragraph come first:\n%s", v)
 	}
 	c := Strip(f.helpContent(f.helpModels))
-	j, k := strings.Index(c, "\nnom\n"), strings.Index(c, "\nagent\n")
-	if !strings.HasPrefix(c, labelModele+"\n") || j < 0 || k < 0 || j > k {
-		t.Errorf("paragraphs must follow the focus then the form order (nom %d, agent %d):\n%s", j, k, c)
+	j, k := strings.Index(c, "\nname\n"), strings.Index(c, "\nagent\n")
+	if !strings.HasPrefix(c, "model\n") || j < 0 || k < 0 || j > k {
+		t.Errorf("paragraphs must follow the focus then the form order (name %d, agent %d):\n%s", j, k, c)
 	}
 	// ctrl+h again closes the help, the focus unchanged.
 	f.Update(key(tea.KeyCtrlH))
-	if f.helpOpen() || f.focusLabel() != labelModele {
-		t.Errorf("ctrl+h must close the help, focus %s", f.focusLabel())
+	if f.helpOpen() || f.focusName() != fieldModel {
+		t.Errorf("ctrl+h must close the help, focus %s", f.focusName())
 	}
 }
 
@@ -61,8 +62,8 @@ func TestForm_helpOpensOnTheFocusedField(t *testing.T) {
 // it is closed, esc cancels again. The other keys are swallowed: no
 // submit, no focus move, nothing typed.
 func TestForm_helpEscapeClosesHelpNotTheForm(t *testing.T) {
-	f := newForm(registry.Automation{Name: "backup"}, true, nil)
-	openHelp(t, f, labelNom)
+	f := newForm(registry.Automation{Name: "backup"}, true, nil, i18n.English)
+	openHelp(t, f, fieldName)
 	if _, cmd := f.Update(key(tea.KeyEscape)); cmd != nil {
 		t.Errorf("escape with help open must not emit a cancel command")
 	}
@@ -75,16 +76,16 @@ func TestForm_helpEscapeClosesHelpNotTheForm(t *testing.T) {
 }
 
 func TestForm_helpSwallowsTheKeysOfTheForm(t *testing.T) {
-	f := newForm(registry.Automation{Name: "backup"}, true, nil)
-	setField(t, f, labelNom, "backup") // the creation form starts empty
-	openHelp(t, f, labelNom)
+	f := newForm(registry.Automation{Name: "backup"}, true, nil, i18n.English)
+	setField(t, f, fieldName, "backup") // the creation form starts empty
+	openHelp(t, f, fieldName)
 	for _, msg := range []tea.Msg{press('x'), key(tea.KeyTab), key(tea.KeyShiftTab), key(tea.KeyEnter), key(tea.KeyBackspace), key(tea.KeyCtrlS)} {
 		if _, cmd := f.Update(msg); cmd != nil {
 			t.Errorf("%v with the help open must answer nothing", msg)
 		}
 	}
-	if f.focusLabel() != labelNom || f.field(labelNom).value != "backup" {
-		t.Errorf("the form changed under the help: focus %s, nom %q", f.focusLabel(), f.field(labelNom).value)
+	if f.focusName() != fieldName || f.field(fieldName).value != "backup" {
+		t.Errorf("the form changed under the help: focus %s, name %q", f.focusName(), f.field(fieldName).value)
 	}
 	// Rendered like the program does after each key, the help scrolls with
 	// ↑↓ and page by page, from its top.
@@ -102,50 +103,50 @@ func TestForm_helpSwallowsTheKeysOfTheForm(t *testing.T) {
 	}
 	f.Update(key(tea.KeyPgDown))
 	if f.helpView.YOffset == 0 {
-		t.Errorf("pg suiv must scroll one page (offset %d)", f.helpView.YOffset)
+		t.Errorf("pgdown must scroll one page (offset %d)", f.helpView.YOffset)
 	}
 	f.Update(key(tea.KeyPgUp))
 	if f.helpView.YOffset != 0 {
-		t.Errorf("pg préc must scroll back one page (offset %d)", f.helpView.YOffset)
+		t.Errorf("pgup must scroll back one page (offset %d)", f.helpView.YOffset)
 	}
 }
 
-// The models are listed under the « modèle » paragraph for pi only: the
-// lines of `pi --list-models` (provider, model) become fournisseur/modèle.
+// The models are listed under the model paragraph for pi only: the lines
+// of `pi --list-models` (provider, model) become provider/model.
 func TestForm_helpListsPiModelsOnlyForPi(t *testing.T) {
-	f := newForm(registry.Automation{Name: "a", Agent: "pi", Model: "zai/glm-5.3-flash"}, true, nil)
-	openHelp(t, f, labelModele)
+	f := newForm(registry.Automation{Name: "a", Agent: "pi", Model: "zai/glm-5.3-flash"}, true, nil, i18n.English)
+	openHelp(t, f, fieldModel)
 	f.Update(modelsMsg{lines: []string{"provider  model  context", "zai  glm-5.3-flash  1M", "google  gemini-2.5-pro  1.0M"}})
-	if v := Strip(f.View()); !strings.Contains(v, "zai/glm-5.3-flash") || !strings.Contains(v, "google/gemini-2.5-pro") || strings.Contains(v, "provider/model") {
+	if v := Strip(f.View()); !strings.Contains(v, "zai/glm-5.3-flash") || !strings.Contains(v, "google/gemini-2.5-pro") || strings.Contains(v, "zai  glm-5.3-flash") {
 		t.Errorf("models not listed:\n%s", v)
 	}
 	for _, agent := range []string{registry.AgentAnte, registry.AgentCommand} {
-		g := newForm(registry.Automation{Name: "a"}, true, nil) // the creation defaults: agent pi
-		setField(t, g, labelAgent, agent)                       // the model field does not apply to command: the help opens where the focus is
-		openHelp(t, g, labelNom)
+		g := newForm(registry.Automation{Name: "a"}, true, nil, i18n.English) // the creation defaults: agent pi
+		setField(t, g, fieldAgent, agent)                                     // the model field does not apply to command: the help opens where the focus is
+		openHelp(t, g, fieldName)
 		g.Update(modelsMsg{lines: []string{"zai  glm-5.3-flash"}})
 		v := Strip(g.View())
-		if strings.Contains(v, "glm-5.3-flash") || strings.Contains(v, "pi --list-models") || strings.Contains(v, modelsHeading) {
+		if strings.Contains(v, "glm-5.3-flash") || strings.Contains(v, "pi --list-models") || strings.Contains(v, "pi's models on this machine") {
 			t.Errorf("%s: must not list pi models:\n%s", agent, v)
 		}
-		if want := (agent == registry.AgentAnte); strings.Contains(v, "voir le catalogue d'ante") != want {
+		if want := (agent == registry.AgentAnte); strings.Contains(v, "see ante's catalogue") != want {
 			t.Errorf("%s: the ante catalogue is mentioned %v:\n%s", agent, !want, v)
 		}
 	}
 }
 
-// Without a lister, or while the last listing failed, the « modèle »
-// paragraph says the list is unavailable; with a lister, it says the list
-// is coming and ctrl+h runs the lister. A failure is not kept: the next
-// opening asks again; a success is.
+// Without a lister, or while the last listing failed, the model paragraph
+// says the list is unavailable; with a lister, it says the list is coming
+// and ctrl+h runs the lister. A failure is not kept: the next opening asks
+// again; a success is.
 func TestForm_helpFallsBackWhenTheListFails(t *testing.T) {
-	f := newForm(registry.Automation{Name: "a", Agent: "pi"}, true, nil)
-	openHelp(t, f, labelModele)
-	if v := Strip(f.View()); !strings.Contains(v, "liste indisponible : pi --list-models") || strings.Contains(v, "liste des modèles…") {
+	f := newForm(registry.Automation{Name: "a", Agent: "pi"}, true, nil, i18n.English)
+	openHelp(t, f, fieldModel)
+	if v := Strip(f.View()); !strings.Contains(v, "list unavailable: pi --list-models") || strings.Contains(v, "listing the models…") {
 		t.Errorf("missing fallback:\n%s", v)
 	}
 	calls := 0
-	g := newForm(registry.Automation{Name: "a", Agent: "pi"}, true, nil)
+	g := newForm(registry.Automation{Name: "a", Agent: "pi"}, true, nil, i18n.English)
 	g.lister = func() ([]string, error) {
 		calls++
 		if calls == 1 {
@@ -153,27 +154,27 @@ func TestForm_helpFallsBackWhenTheListFails(t *testing.T) {
 		}
 		return piListModelsLines(), nil
 	}
-	cmd := openHelp(t, g, labelModele)
+	cmd := openHelp(t, g, fieldModel)
 	if cmd == nil {
 		t.Fatal("ctrl+h with agent pi must run the lister")
 	}
-	if v := Strip(g.View()); !strings.Contains(v, "liste des modèles…") {
+	if v := Strip(g.View()); !strings.Contains(v, "listing the models…") {
 		t.Errorf("the list is not announced as coming:\n%s", v)
 	}
 	g.Update(cmd())
 	if calls != 1 {
 		t.Errorf("the lister ran %d times, want 1", calls)
 	}
-	if v := Strip(g.View()); !strings.Contains(v, "liste indisponible : pi --list-models") || strings.Contains(v, "liste des modèles…") {
+	if v := Strip(g.View()); !strings.Contains(v, "list unavailable: pi --list-models") || strings.Contains(v, "listing the models…") {
 		t.Errorf("a failed lister must fall back:\n%s", v)
 	}
 	// The failure is not kept: the next opening asks again and waits.
 	g.Update(key(tea.KeyCtrlH))
-	cmd = openHelp(t, g, labelModele)
+	cmd = openHelp(t, g, fieldModel)
 	if cmd == nil {
 		t.Fatal("a failed listing must be asked again at the next opening")
 	}
-	if v := Strip(g.View()); !strings.Contains(v, "liste des modèles…") || strings.Contains(v, "liste indisponible") {
+	if v := Strip(g.View()); !strings.Contains(v, "listing the models…") || strings.Contains(v, "list unavailable") {
 		t.Errorf("the help must wait for the list again:\n%s", v)
 	}
 	g.Update(cmd())
@@ -182,7 +183,7 @@ func TestForm_helpFallsBackWhenTheListFails(t *testing.T) {
 	}
 	// The success is kept: the lister does not run again.
 	g.Update(key(tea.KeyCtrlH))
-	if cmd := openHelp(t, g, labelModele); cmd != nil || calls != 2 {
+	if cmd := openHelp(t, g, fieldModel); cmd != nil || calls != 2 {
 		t.Errorf("the lister must not run again once it answered (cmd %v, calls %d)", cmd, calls)
 	}
 	if !strings.Contains(Strip(g.View()), "zai/glm-5.4") {
@@ -193,8 +194,8 @@ func TestForm_helpFallsBackWhenTheListFails(t *testing.T) {
 // Whatever the terminal's size, the open help stays inside it, the
 // paragraphs wrapped at the width, the rest of the text scrolled away.
 func TestForm_helpFitsTheTerminal(t *testing.T) {
-	f := newForm(registry.Automation{Name: "a", Agent: "pi"}, true, nil)
-	openHelp(t, f, labelNom) // the prompt, the last field, closes the text
+	f := newForm(registry.Automation{Name: "a", Agent: "pi"}, true, nil, i18n.English)
+	openHelp(t, f, fieldName) // the prompt, the last field, closes the text
 	f.Update(modelsMsg{lines: piListModelsLines()})
 	for _, size := range [][2]int{{120, 40}, {62, 20}, {80, 10}, {40, 6}} {
 		f.width, f.height = size[0], size[1]
@@ -207,7 +208,7 @@ func TestForm_helpFitsTheTerminal(t *testing.T) {
 				t.Errorf("%dx%d: line %d is %d columns wide: %q", size[0], size[1], i, w, Strip(line))
 			}
 		}
-		if lines := strings.Split(Strip(v), "\n"); !strings.HasPrefix(lines[0], "Aide — nom") || strings.TrimSpace(lines[1]) != labelNom {
+		if lines := strings.Split(Strip(v), "\n"); !strings.HasPrefix(lines[0], "Help — name") || strings.TrimSpace(lines[1]) != "name" {
 			t.Errorf("%dx%d: the help does not show from its top:\n%s", size[0], size[1], Strip(v))
 		}
 	}
@@ -253,33 +254,29 @@ func TestModelIDs_fromTheListOfPi(t *testing.T) {
 	}
 }
 
-// Every field has its paragraph, titled with its label, and each says what
-// the field takes and shows an example.
-func TestHelpTexts_coverEveryField(t *testing.T) {
-	texts := helpTexts()
-	f := newForm(registry.Automation{}, true, nil)
-	if len(texts) != len(f.fields) {
-		t.Errorf("%d paragraphs for %d fields", len(texts), len(f.fields))
-	}
+// Every field has its label and its paragraph in the catalogue, titled
+// with the label, and each paragraph says what the field takes and shows
+// an example.
+func TestForm_everyFieldHasItsLabelAndHelp(t *testing.T) {
+	f := newForm(registry.Automation{}, true, nil, i18n.English)
 	for _, fl := range f.fields {
-		p, ok := texts[fl.label]
-		switch {
-		case !ok:
-			t.Errorf("no help for %q", fl.label)
-		case p.Title != fl.label:
-			t.Errorf("%q is titled %q", fl.label, p.Title)
-		case !strings.Contains(p.Text, "Exemple :"):
-			t.Errorf("the help of %q shows no example:\n%s", fl.label, p.Text)
+		switch label, text := f.label(fl.name), f.helpText(fl.name); {
+		case label == "form.label."+fl.name:
+			t.Errorf("no label for %q", fl.name)
+		case text == "form.help."+fl.name:
+			t.Errorf("no help for %q", fl.name)
+		case !strings.Contains(text, "Example:"):
+			t.Errorf("the help of %q shows no example:\n%s", fl.name, text)
 		}
 	}
-	if !strings.Contains(helpTexts()[labelPrompt].Text, "verdict") || !strings.Contains(helpTexts()[labelPrompt].Text, "🟢") {
+	if text := f.helpText(fieldPrompt); !strings.Contains(text, "verdict") || !strings.Contains(text, "🟢") {
 		t.Error("the prompt paragraph must tell that the report's first line is the verdict")
 	}
 	// The precheck's cap is a default the file may change: both paragraphs
 	// that state it say so and name the key.
-	for _, label := range []string{labelPlafond, labelPrecheck} {
-		if text := texts[label].Text; !strings.Contains(text, "60 s par défaut") || !strings.Contains(text, "precheck_timeout_seconds") {
-			t.Errorf("the help of %q must say the precheck's cap is a default, adjustable in the file:\n%s", label, text)
+	for _, name := range []string{fieldTimeout, fieldPrecheck} {
+		if text := f.helpText(name); !strings.Contains(text, "60 s by default") || !strings.Contains(text, "precheck_timeout_seconds") {
+			t.Errorf("the help of %q must say the precheck's cap is a default, adjustable in the file:\n%s", name, text)
 		}
 	}
 }
@@ -287,30 +284,30 @@ func TestHelpTexts_coverEveryField(t *testing.T) {
 // The form's footer announces the help; while it is open, the footer says
 // how to come back.
 func TestForm_footerAnnouncesHelp(t *testing.T) {
-	m := newModelWith(nil, none(), tickFresh(), false)
+	m := newModelWith(nil, none(), tickFresh(), false, i18n.English)
 	m.openForm(registry.Automation{Name: "a"}, true)
-	if v := Strip(m.footer()); !strings.Contains(v, "ctrl+h aide") {
+	if v := Strip(m.footer()); !strings.Contains(v, "ctrl+h help") {
 		t.Errorf("footer: %q", v)
 	}
 	m.Update(key(tea.KeyCtrlH))
-	if v := Strip(m.footer()); v != "\n↑↓ défiler · ctrl+h ou échap retour au formulaire" {
+	if v := Strip(m.footer()); v != "\n↑↓ scroll · ctrl+h or esc back to the form" {
 		t.Errorf("footer with the help open: %q", v)
 	}
-	if v := Strip(m.View()); !strings.Contains(v, "Aide — nom") || strings.Contains(v, "ctrl+s enregistrer") {
+	if v := Strip(m.View()); !strings.Contains(v, "Help — name") || strings.Contains(v, "ctrl+s save") {
 		t.Errorf("the form view must show the help and its footer:\n%s", v)
 	}
 }
 
-// At 62 columns the form's hints take two lines, like the list's: « ctrl+h
-// aide » and « échap retour » are both shown, and the view still fits the
+// At 62 columns the form's hints take two lines, like the list's: "ctrl+h
+// help" and "esc back" are both shown, and the view still fits the
 // terminal, the help closed as well as open.
 func TestForm_footerKeepsEveryKeyAt62Columns(t *testing.T) {
-	m := newModelWith(nil, none(), tickFresh(), false)
+	m := newModelWith(nil, none(), tickFresh(), false, i18n.English)
 	m.act = &fakeActions{}
 	m.Update(tea.WindowSizeMsg{Width: 62, Height: 20})
 	m.Update(press('n'))
 	v := m.View()
-	if s := Strip(v); !strings.Contains(s, "ctrl+h aide") || !strings.Contains(s, "échap retour") || strings.Contains(s, "…") {
+	if s := Strip(v); !strings.Contains(s, "ctrl+h help") || !strings.Contains(s, "esc back") || strings.Contains(s, "…") {
 		t.Errorf("the form's footer loses a key at 62 columns:\n%s", s)
 	}
 	if n := RenderedLines(v); n > 20 {
@@ -318,7 +315,7 @@ func TestForm_footerKeepsEveryKeyAt62Columns(t *testing.T) {
 	}
 	m.Update(key(tea.KeyCtrlH))
 	v = m.View()
-	if s := Strip(v); !strings.Contains(s, "Aide — nom") || !strings.Contains(s, "ctrl+h ou échap retour au formulaire") {
+	if s := Strip(v); !strings.Contains(s, "Help — name") || !strings.Contains(s, "ctrl+h or esc back to the form") {
 		t.Errorf("the help and its footer at 62x20:\n%s", s)
 	}
 	if n := RenderedLines(v); n > 20 {
@@ -330,7 +327,7 @@ func TestForm_footerKeepsEveryKeyAt62Columns(t *testing.T) {
 // lister again, and shows the models when it answers.
 func TestModel_helpRetriesTheListerAfterAFailure(t *testing.T) {
 	calls := 0
-	m := newModelWith(nil, none(), tickFresh(), false)
+	m := newModelWith(nil, none(), tickFresh(), false, i18n.English)
 	m.act = &fakeActions{}
 	m.listModels = func() ([]string, error) {
 		calls++
@@ -344,7 +341,7 @@ func TestModel_helpRetriesTheListerAfterAFailure(t *testing.T) {
 	m.Update(key(tea.KeyTab))
 	_, cmd := m.Update(key(tea.KeyCtrlH))
 	m.Update(cmd())
-	if v := Strip(m.View()); !strings.Contains(v, "liste indisponible : pi --list-models") {
+	if v := Strip(m.View()); !strings.Contains(v, "list unavailable: pi --list-models") {
 		t.Errorf("the failed listing must fall back:\n%s", v)
 	}
 	m.Update(key(tea.KeyCtrlH)) // closes the help
@@ -401,7 +398,7 @@ func TestCachedOnSuccess_keepsASuccessAndRetriesAFailure(t *testing.T) {
 // lister is not run again.
 func TestModel_helpRunsTheListerOnce(t *testing.T) {
 	calls := 0
-	m := newModelWith(nil, none(), tickFresh(), false)
+	m := newModelWith(nil, none(), tickFresh(), false, i18n.English)
 	m.act = &fakeActions{}
 	m.listModels = func() ([]string, error) { calls++; return piListModelsLines(), nil }
 	m.Update(press('n'))
@@ -409,14 +406,14 @@ func TestModel_helpRunsTheListerOnce(t *testing.T) {
 	if cmd == nil || calls != 0 {
 		t.Fatalf("ctrl+h must answer with a command, which runs the lister later (cmd %v, calls %d)", cmd, calls)
 	}
-	if v := Strip(m.View()); !strings.Contains(v, "liste des modèles…") || RenderedLines(m.View()) > m.height {
+	if v := Strip(m.View()); !strings.Contains(v, "listing the models…") || RenderedLines(m.View()) > m.height {
 		t.Errorf("the help waits for the list:\n%s", Strip(m.View()))
 	}
 	m.Update(cmd())
 	if calls != 1 || m.mode != modeForm || !m.form.helpOpen() {
 		t.Errorf("after the list: calls %d, mode %v, help %v", calls, m.mode, m.form.helpOpen())
 	}
-	if v := Strip(m.View()); !strings.Contains(v, "zai/glm-5.4") || strings.Contains(v, "liste des modèles…") {
+	if v := Strip(m.View()); !strings.Contains(v, "zai/glm-5.4") || strings.Contains(v, "listing the models…") {
 		t.Errorf("the models are not in the help:\n%s", v)
 	}
 	m.Update(key(tea.KeyEscape))
@@ -442,7 +439,7 @@ func TestModel_helpRunsTheListerOnce(t *testing.T) {
 				t.Errorf("%dx%d: line %d is %d columns wide", size[0], size[1], i, w)
 			}
 		}
-		if !strings.Contains(Strip(v), "ctrl+h ou échap retour au formulaire") {
+		if !strings.Contains(Strip(v), "ctrl+h or esc back to the form") {
 			t.Errorf("%dx%d: the footer of the help is cut:\n%s", size[0], size[1], Strip(v))
 		}
 	}
@@ -456,7 +453,7 @@ func TestModel_helpRunsTheListerOnce(t *testing.T) {
 	if _, cmd := m.Update(key(tea.KeyCtrlH)); cmd != nil {
 		t.Error("no lister, no command")
 	}
-	if v := Strip(m.View()); !strings.Contains(v, "liste indisponible : pi --list-models") {
+	if v := Strip(m.View()); !strings.Contains(v, "list unavailable: pi --list-models") {
 		t.Errorf("missing fallback:\n%s", v)
 	}
 }

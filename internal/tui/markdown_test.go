@@ -13,16 +13,16 @@ import (
 // markers; list markers and a marker without its pair stay as written.
 func TestRenderMarkdown_inline(t *testing.T) {
 	cases := map[string]string{
-		"🟢 **Sauvegarde — aujourd'hui, 9 h**": "🟢 Sauvegarde — aujourd'hui, 9 h",
-		"- **Dossiers** : 18/18":              "- Dossiers : 18/18",
-		"`fileCount = 0`":                     "fileCount = 0",
-		"**a `b` c**":                         "a b c",
-		"_italique_ et *stil*":                "italique et stil",
-		"_a_ _b_":                             "a b", // the space closing one opens the next
-		"## Titre":                            "Titre",
-		"- item":                              "- item",
-		"1. premier":                          "1. premier",
-		"a ** b":                              "a ** b", // unmatched markers stay
+		"🟢 **Backup — today, 9 h**": "🟢 Backup — today, 9 h",
+		"- **Folders** : 18/18":     "- Folders : 18/18",
+		"`fileCount = 0`":           "fileCount = 0",
+		"**a `b` c**":               "a b c",
+		"_italic_ and *style*":      "italic and style",
+		"_a_ _b_":                   "a b", // the space closing one opens the next
+		"## Title":                  "Title",
+		"- item":                    "- item",
+		"1. first":                  "1. first",
+		"a ** b":                    "a ** b", // unmatched markers stay
 	}
 	for in, want := range cases {
 		if got := Strip(renderMarkdown(in, 0)); got != want {
@@ -37,21 +37,21 @@ func TestRenderMarkdown_inline(t *testing.T) {
 // completed. The table ends at the blank line and the rest renders as
 // written.
 func TestRenderMarkdown_table(t *testing.T) {
-	in := "| Colonne | **Image** |\n" +
+	in := "| Column | **Image** |\n" +
 		"| :--- | ---: |\n" +
 		"| `a` | b \\| c |\n" +
-		"| court |\n" +
+		"| short |\n" +
 		"\n" +
-		"- après le tableau"
+		"- after the table"
 	want := strings.Join([]string{
-		"╭─────────┬───────╮",
-		"│ Colonne │ Image │",
-		"├─────────┼───────┤",
-		"│ a       │ b | c │",
-		"│ court   │       │",
-		"╰─────────┴───────╯",
+		"╭────────┬───────╮",
+		"│ Column │ Image │",
+		"├────────┼───────┤",
+		"│ a      │ b | c │",
+		"│ short  │       │",
+		"╰────────┴───────╯",
 		"",
-		"- après le tableau",
+		"- after the table",
 	}, "\n")
 	if got := Strip(renderMarkdown(in, 0)); got != want {
 		t.Errorf("renderMarkdown(table) =\n%s\nwant\n%s", got, want)
@@ -61,7 +61,7 @@ func TestRenderMarkdown_table(t *testing.T) {
 // A header row without its separator row, or followed by a separator of
 // another shape, is not a table: the lines stay as written.
 func TestRenderMarkdown_notATable(t *testing.T) {
-	in := "| a | b |\n| texte |\n|---|---|"
+	in := "| a | b |\n| text |\n|---|---|"
 	if got, want := Strip(renderMarkdown(in, 0)), in; got != want {
 		t.Errorf("renderMarkdown(%q) = %q, want %q", in, got, want)
 	}
@@ -72,7 +72,7 @@ func TestRenderMarkdown_notATable(t *testing.T) {
 // column on every row. A table that fits keeps the width of its columns.
 func TestRenderMarkdown_tableWidth(t *testing.T) {
 	long := "https://example.invalid/" + strings.Repeat("a", 60)
-	out := Strip(renderMarkdown("| Nom | Adresse |\n|---|---|\n| maison | "+long+" |", 40))
+	out := Strip(renderMarkdown("| Name | Address |\n|---|---|\n| house | "+long+" |", 40))
 	border := -1
 	for i, line := range strings.Split(out, "\n") {
 		if w := lipgloss.Width(line); w > 40 {
@@ -96,7 +96,7 @@ func TestRenderMarkdown_tableWidth(t *testing.T) {
 
 // **x** is bold: styled on a terminal with styles, plain x on one without.
 func TestRenderMarkdown_boldIsStyled(t *testing.T) {
-	if got := renderMarkdown("**gras**", 0); got == "**gras**" || !strings.Contains(got, "\x1b[") && lipgloss.ColorProfile() != termenv.Ascii {
+	if got := renderMarkdown("**bold**", 0); got == "**bold**" || !strings.Contains(got, "\x1b[") && lipgloss.ColorProfile() != termenv.Ascii {
 		t.Errorf("bold not styled: %q", got)
 	}
 }
@@ -105,7 +105,7 @@ func TestRenderMarkdown_boldIsStyled(t *testing.T) {
 // cut between its letters rather than left past the margin.
 func TestRenderMarkdown_keepsWrapping(t *testing.T) {
 	long := "https://example.invalid/" + strings.Repeat("a", 200)
-	out := lipgloss.NewStyle().Width(40).Render(renderMarkdown("voir "+long, 0))
+	out := lipgloss.NewStyle().Width(40).Render(renderMarkdown("see "+long, 0))
 	for _, line := range strings.Split(out, "\n") {
 		if w := lipgloss.Width(line); w > 40 {
 			t.Errorf("line is %d columns at width 40", w)

@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/state"
 )
@@ -22,7 +23,7 @@ func TestActivityDays_matchesSlotsAndMarksPendingAndMissed(t *testing.T) {
 	runs := []state.RunMeta{
 		demoRun(a, time.Date(2026, 12, 7, 9, 0, 0, 0, paris), 1, state.StatusCompleted, 0, ""),
 		demoRun(a, time.Date(2026, 12, 8, 9, 0, 0, 0, paris), 1, state.StatusCompleted, 0, ""),
-		demoRun(a, time.Date(2026, 12, 9, 9, 0, 0, 0, paris), 1, state.StatusFailed, 1, "code de sortie 1"),
+		demoRun(a, time.Date(2026, 12, 9, 9, 0, 0, 0, paris), 1, state.StatusFailed, 1, "exit code 1"),
 		// Manual run on a day with no slot day (Saturday) stays visible.
 		{Slug: a.Slug, Trigger: state.TriggerManual, StartedAt: time.Date(2026, 12, 12, 15, 0, 0, 0, paris), Status: state.StatusCompleted},
 	}
@@ -79,13 +80,13 @@ func TestActivityDays_capEveryMinuteCron(t *testing.T) {
 
 func TestSummaryAndSparkline(t *testing.T) {
 	c := agendaCounts{Due: 9, Completed: 7, Failed: 1, Missed: 1}
-	if got := c.String(); got != "9 slots dus · 7 réussis · 1 échec · 1 manqué" {
+	if got := c.summary(i18n.English); got != "9 slots due · 7 completed · 1 failed · 1 missed" {
 		t.Errorf("summary: %q", got)
 	}
-	if got := (agendaCounts{Due: 1, Completed: 1}).String(); got != "1 slot dû · 1 réussi" {
+	if got := (agendaCounts{Due: 1, Completed: 1}).summary(i18n.English); got != "1 slot due · 1 completed" {
 		t.Errorf("one due slot: %q", got)
 	}
-	if got := (agendaCounts{}).String(); got != "0 slot dû" {
+	if got := (agendaCounts{}).summary(i18n.English); got != "0 slots due" {
 		t.Errorf("no due slot: %q", got)
 	}
 	if got := sparkline([]float64{0, 0.5, 1}); got != "▁▅█" {
@@ -112,7 +113,7 @@ func newAgendaTestModel(t *testing.T) *model {
 			demoRun(backup, time.Date(2026, 12, 7, 23, 0, 0, 0, paris), 60, state.StatusCompleted, 0, ""),
 		},
 		"inventory": {
-			demoRun(inventory, time.Date(2026, 12, 7, 11, 0, 0, 0, paris), 0, state.StatusMissed, 0, "manquée : 13 h de retard, délai 12 h"),
+			demoRun(inventory, time.Date(2026, 12, 7, 11, 0, 0, 0, paris), 0, state.StatusMissed, 0, "missed: 13 h late, window 12 h"),
 		},
 		"status": {
 			demoRun(status, time.Date(2026, 12, 10, 9, 0, 0, 0, paris), 1, state.StatusCompleted, 0, ""),
@@ -126,7 +127,7 @@ func newAgendaTestModel(t *testing.T) *model {
 		"status/20261209T090000": "🔴 Disk full\n",
 		"backup/20261209T230000": "🟢 Backup done\n",
 	}
-	m := newModelWith(items, state.RunMeta{}, TickInfo{}, false)
+	m := newModelWith(items, state.RunMeta{}, TickInfo{}, false, i18n.English)
 	m.act = &fakeActions{items: items, runs: runs, reports: reports}
 	m.loc = paris
 	now := time.Date(2026, 12, 10, 10, 7, 0, 0, paris)
@@ -141,7 +142,7 @@ func TestAgendaView_showsWeekCellsAndSummary(t *testing.T) {
 		m.Update(cmd())
 	}
 	s := Strip(viewAgenda(m))
-	for _, want := range []string{"Agenda — semaine 50", "lun. 07", "jeu. 10", "09:00 (j) status", "23:00 backup", "11:00 inventory", "slots dus", "manqué"} {
+	for _, want := range []string{"Agenda — week 50", "Mon 07", "Thu 10", "09:00 (d) status", "23:00 backup", "11:00 inventory", "slots due", "missed"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("agenda lacks %q:\n%s", want, s)
 		}
@@ -276,7 +277,7 @@ func TestGraph_opensOnTheLastFourteenDays(t *testing.T) {
 	if _, quit := m.Update(press('q')); quit != nil {
 		t.Error("q quits while a run is in flight")
 	}
-	if !strings.Contains(m.status, "exécution en cours… — attendez la fin") {
+	if !strings.Contains(m.status, "run in progress… — wait for its end") {
 		t.Errorf("q while running does not explain: %q", m.status)
 	}
 	m.Update(cmd())
@@ -297,7 +298,7 @@ func TestAgenda_enterWithoutARunAndRangeReload(t *testing.T) {
 	// inventory ran only on Monday: no run on the Thursday cell.
 	m.Update(key(tea.KeyDown))
 	m.Update(key(tea.KeyEnter))
-	if m.mode != modeAgenda || !strings.Contains(m.status, "aucune exécution ce jour") {
+	if m.mode != modeAgenda || !strings.Contains(m.status, "no run that day") {
 		t.Errorf("enter without a run: mode %v, status %q", m.mode, m.status)
 	}
 	// A run recorded in the range shows up on the next reload.
@@ -326,7 +327,7 @@ func TestAgenda_verdictsFor(t *testing.T) {
 func activityFixtureModel(t *testing.T, a registry.Automation, runs []state.RunMeta, reports map[string]string, now time.Time) *model {
 	t.Helper()
 	items := []registry.Automation{a}
-	m := newModelWith(items, state.RunMeta{}, TickInfo{}, false)
+	m := newModelWith(items, state.RunMeta{}, TickInfo{}, false, i18n.English)
 	m.act = &fakeActions{items: items, runs: map[string][]state.RunMeta{a.Slug: runs}, reports: reports}
 	m.loc = paris
 	m.now = func() time.Time { return now }
@@ -385,22 +386,22 @@ func TestGraphView_chartsListAndDetail(t *testing.T) {
 	}
 	s := Strip(viewGraph(m))
 	for _, want := range []string{
-		"Graphe — 27/11 → 10/12 · Europe/Paris",
-		"réussite / échec · 14 j", "durée · 14 j",
+		"Graph — 11/27 → 12/10 · Europe/Paris",
+		"success / failure · 14 d", "duration · 14 d",
 		"1┤", "1min┤", "30s┤", "0┤",
 		// backup, daily 23:00: thirteen due days, two completed runs, one
 		// failure and ten computed misses; the three runs fill the duration
 		// chart.
-		"réussite 15 % · 13 j · 2 ✓ · 1 ✗ · 10 manqués",
-		"durée max 1 min · moyenne 1 min · 3 exécutions",
+		"success 15 % · 13 d · 2 ✓ · 1 ✗ · 10 missed",
+		"longest 1 min · average 1 min · 3 runs",
 		// the compact list: every automation in registry order, with its
 		// aligned percentage and days counted.
-		"▌ backup    15 % · 13 j",
-		"  inventory  0 % · 2 j",
-		"  status    40 % · 10 j",
+		"▌ backup    15 % · 13 d",
+		"  inventory  0 % · 2 d",
+		"  status    40 % · 10 d",
 		// the selected day's detail panel names it and lists its entry.
-		"jeu. 10 · backup",
-		"23:00 · en attente",
+		"Thu 10 · backup",
+		"23:00 · waiting",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("graph lacks %q:\n%s", want, s)
@@ -417,20 +418,20 @@ func TestGraphView_chartsListAndDetail(t *testing.T) {
 		pos += i + len(day)
 	}
 	lines := strings.Split(s, "\n")
-	if !strings.Contains(lines[0], "Graphe — 27/11 → 10/12 · Europe/Paris") ||
-		!strings.Contains(lines[1], "réussite / échec · 14 j") || !strings.Contains(lines[1], "durée · 14 j") {
+	if !strings.Contains(lines[0], "Graph — 11/27 → 12/10 · Europe/Paris") ||
+		!strings.Contains(lines[1], "success / failure · 14 d") || !strings.Contains(lines[1], "duration · 14 d") {
 		t.Errorf("the title or the side-by-side charts are misplaced:\n%s", s)
 	}
 	// inventory runs on Mondays only: today's cell holds nothing.
 	m.Update(key(tea.KeyDown))
-	if s := Strip(viewGraph(m)); !strings.Contains(s, "jeu. 10 · inventory") || !strings.Contains(s, "aucune exécution ce jour") {
+	if s := Strip(viewGraph(m)); !strings.Contains(s, "Thu 10 · inventory") || !strings.Contains(s, "no run that day") {
 		t.Errorf("empty cell detail missing:\n%s", s)
 	}
 	// status ran at 09:00 today with a 🟢 report: the detail names the run,
 	// its duration and its verdict.
 	m.Update(key(tea.KeyDown))
 	s = Strip(viewGraph(m))
-	for _, want := range []string{"09:00 ✓ réussie", "1 s", "🟢 Machine up 9 days"} {
+	for _, want := range []string{"09:00 ✓ completed", "1 s", "🟢 Machine up 9 days"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("status cell detail lacks %q:\n%s", want, s)
 		}
@@ -449,7 +450,7 @@ func TestGraphKeys_windowShiftAndWindowBounds(t *testing.T) {
 		t.Errorf("graphEnd = %v", m.graphEnd)
 	}
 	// A window past today has no due slot: the success stats say so.
-	if s := Strip(viewGraph(m)); !strings.Contains(s, "réussite — · 0 j") || !strings.Contains(s, "aucune durée") {
+	if s := Strip(viewGraph(m)); !strings.Contains(s, "success — · 0 d") || !strings.Contains(s, "no duration") {
 		t.Errorf("a future window shows outcomes or durations:\n%s", s)
 	}
 	m.Update(press('t'))
@@ -464,7 +465,7 @@ func TestGraphKeys_windowShiftAndWindowBounds(t *testing.T) {
 	// Today (10 Dec) holds no real run for backup, only its 23:00 slot still
 	// to come: enter explains and stays on the graph.
 	m.Update(key(tea.KeyEnter))
-	if m.mode != modeGraph || !strings.Contains(m.status, "aucune exécution ce jour") {
+	if m.mode != modeGraph || !strings.Contains(m.status, "no run that day") {
 		t.Errorf("enter without a run: mode %v, status %q", m.mode, m.status)
 	}
 	// status ran at 09:00 today: enter opens its report and esc returns to
@@ -506,7 +507,7 @@ func TestGraph_successRates(t *testing.T) {
 	if ratios, pct, days = off.successRates("wiki"); days != 0 || pct != 0 || len(ratios) != 0 {
 		t.Errorf("disabled: days %d pct %d ratios %v; want none", days, pct, ratios)
 	}
-	if s := Strip(viewGraph(off)); !strings.Contains(s, "réussite — · 0 j") {
+	if s := Strip(viewGraph(off)); !strings.Contains(s, "success — · 0 d") {
 		t.Errorf("no due slot does not show the empty success stats:\n%s", s)
 	}
 }
@@ -514,7 +515,7 @@ func TestGraph_successRates(t *testing.T) {
 // The graph counts every recorded execution, scheduled or manual, plus the
 // derived missed slots: a day with one scheduled completed run and two
 // manual completed runs weighs three units and reads 100 %, a manual failed
-// run counts as an échec, the stats line lists every counted execution and
+// run counts as a failure, the stats line lists every counted execution and
 // the compact list's percentage and days agree with the graph.
 func TestGraph_countsEveryRecordedRun(t *testing.T) {
 	a := nasjAutomation()
@@ -555,7 +556,7 @@ func TestGraph_countsEveryRecordedRun(t *testing.T) {
 	if stats.Due != 17 || stats.Completed != 3 || stats.Failed != 1 || stats.Missed != 12 || stats.Days != 14 {
 		t.Errorf("summary = %+v, want 17 due over 14 days: 3 completed, 1 failed, 12 missed", stats)
 	}
-	if got := stats.String(); got != "réussite 18 % · 14 j · 3 ✓ · 1 ✗ · 12 manqués" {
+	if got := stats.summary(i18n.English); got != "success 18 % · 14 d · 3 ✓ · 1 ✗ · 12 missed" {
 		t.Errorf("stats line = %q", got)
 	}
 	ratios, pct, days := m.successRates(a.Slug)
@@ -566,10 +567,10 @@ func TestGraph_countsEveryRecordedRun(t *testing.T) {
 		t.Errorf("sparkline = %q", got)
 	}
 	raw, s := viewGraph(m), Strip(viewGraph(m))
-	if !strings.Contains(s, "réussite 18 % · 14 j · 3 ✓ · 1 ✗ · 12 manqués") {
+	if !strings.Contains(s, "success 18 % · 14 d · 3 ✓ · 1 ✗ · 12 missed") {
 		t.Errorf("graph stats do not include the manual runs:\n%s", s)
 	}
-	if line := rawLineContaining(raw, " nasj"); !strings.Contains(Strip(line), "18 % · 14 j") {
+	if line := rawLineContaining(raw, " nasj"); !strings.Contains(Strip(line), "18 % · 14 d") {
 		t.Errorf("compact list row = %q, want the graph's 18 %% over 14 days", Strip(line))
 	}
 }
@@ -602,7 +603,7 @@ func TestDueEntry_countsRunsAndPastDueSlots(t *testing.T) {
 }
 
 // A slot past its grace window with no run is a computed miss: it renders
-// ⊘, counts as manqué in the agenda's summary and reads manquée in the
+// ⊘, counts as missed in the agenda's summary and reads missed in the
 // graph's detail panel.
 func TestActivity_computedMissedSlotRendersAndCounts(t *testing.T) {
 	a := wikiAutomation()
@@ -614,7 +615,7 @@ func TestActivity_computedMissedSlotRendersAndCounts(t *testing.T) {
 	if !strings.Contains(s, "⊘") {
 		t.Errorf("the agenda lacks the computed miss glyph:\n%s", s)
 	}
-	if !strings.Contains(s, "4 slots dus · 1 réussi · 2 manqués") {
+	if !strings.Contains(s, "4 slots due · 1 completed · 2 missed") {
 		t.Errorf("the agenda summary does not count the computed misses:\n%s", s)
 	}
 	// Thursday's 09:00 slot is past due and still inside its grace window:
@@ -629,7 +630,7 @@ func TestActivity_computedMissedSlotRendersAndCounts(t *testing.T) {
 	m.Update(key(tea.KeyLeft))
 	m.Update(key(tea.KeyLeft))
 	s = Strip(viewGraph(m))
-	if !strings.Contains(s, "⊘") || !strings.Contains(s, "09:00 ⊘ manquée") {
+	if !strings.Contains(s, "⊘") || !strings.Contains(s, "09:00 ⊘ missed") {
 		t.Errorf("the graph does not show the computed miss in its cell and detail:\n%s", s)
 	}
 }
@@ -678,11 +679,11 @@ func TestActivity_cellsCapExtraEntries(t *testing.T) {
 		m.Update(key(tea.KeyLeft))
 	}
 	s := Strip(viewGraph(m))
-	if got := strings.Count(s, "✓ réussie"); got != 5 {
+	if got := strings.Count(s, "✓ completed"); got != 5 {
 		t.Errorf("the detail lists %d runs, want the five of the day:\n%s", got, s)
 	}
 	// a day of five runs sums five seconds in the duration chart.
-	if !strings.Contains(s, "durée max 5 s · moyenne 5 s · 5 exécutions") {
+	if !strings.Contains(s, "longest 5 s · average 5 s · 5 runs") {
 		t.Errorf("the duration chart lacks the day's five runs:\n%s", s)
 	}
 }
@@ -744,7 +745,7 @@ func TestActivityKeys_switchBetweenAgendaAndGraph(t *testing.T) {
 func TestActivity_rangeWarningIsNotDuplicated(t *testing.T) {
 	a := wikiAutomation()
 	m := activityFixtureModel(t, a, nil, nil, time.Date(2026, 12, 10, 10, 7, 0, 0, paris))
-	m.act.(*fakeActions).runsBetweenErr = errors.New("lecture des runs impossible")
+	m.act.(*fakeActions).runsBetweenErr = errors.New("cannot read the runs")
 	m.Update(press('a'))
 	m.Update(key(tea.KeyPgDown))
 	m.Update(key(tea.KeyPgDown))
@@ -752,7 +753,7 @@ func TestActivity_rangeWarningIsNotDuplicated(t *testing.T) {
 		t.Errorf("warning lines = %d, want 1: %v", got, m.warningLines())
 	}
 	s := Strip(viewAgenda(m))
-	if got := strings.Count(s, "lecture des runs impossible"); got != 1 {
+	if got := strings.Count(s, "cannot read the runs"); got != 1 {
 		t.Errorf("the failed range read appears %d times in the view, want 1:\n%s", got, s)
 	}
 }
@@ -811,16 +812,16 @@ func TestAgendaDetail_panelRendersSelectedCellEntries(t *testing.T) {
 	m, _, _ := multiEntryAgendaModel(t)
 	s := Strip(viewAgenda(m))
 	for _, want := range []string{
-		"lun. 07 · nasj",
-		"09:00 ⊘ manquée",
-		"10:00 ✓ réussie · 5 s · 🟢 First done",
-		"11:00 ✓ réussie · 1 min · 🟡 Second partly done",
+		"Mon 07 · nasj",
+		"09:00 ⊘ missed",
+		"10:00 ✓ completed · 5 s · 🟢 First done",
+		"11:00 ✓ completed · 1 min · 🟡 Second partly done",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("agenda detail lacks %q:\n%s", want, s)
 		}
 	}
-	if !strings.Contains(s, "lun. 07 · nasj\n09:00 ⊘ manquée") {
+	if !strings.Contains(s, "Mon 07 · nasj\n09:00 ⊘ missed") {
 		t.Errorf("the detail panel shows a cursor while the grid has focus:\n%s", s)
 	}
 
@@ -829,7 +830,7 @@ func TestAgendaDetail_panelRendersSelectedCellEntries(t *testing.T) {
 	empty.openAgenda()
 	empty.Update(key(tea.KeyDown)) // inventory ran on Monday only; Thursday is empty
 	s = Strip(viewAgenda(empty))
-	for _, want := range []string{"jeu. 10 · inventory", "aucune exécution ce jour"} {
+	for _, want := range []string{"Thu 10 · inventory", "no run that day"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("empty agenda detail lacks %q:\n%s", want, s)
 		}
@@ -856,11 +857,11 @@ func TestAgendaDetail_tabFocusesOnlyNonEmptyCell(t *testing.T) {
 		t.Errorf("the focused panel lacks the cursor's highlight: %q", viewAgenda(m))
 	}
 	s := Strip(viewAgenda(m))
-	if !strings.Contains(s, "▌ 09:00 ⊘ manquée") {
+	if !strings.Contains(s, "▌ 09:00 ⊘ missed") {
 		t.Errorf("the first entry is not marked as selected:\n%s", s)
 	}
 	footer := Strip(m.footer())
-	if !strings.Contains(footer, "↑↓ entrée · entrée rapport · tab grille · échap grille · q quitter") {
+	if !strings.Contains(footer, "↑↓ entry · enter report · tab grid · esc grid · q quit") {
 		t.Errorf("panel footer = %q", footer)
 	}
 	for i, line := range strings.Split(footer, "\n") {
@@ -873,7 +874,7 @@ func TestAgendaDetail_tabFocusesOnlyNonEmptyCell(t *testing.T) {
 	empty.openAgenda()
 	empty.Update(key(tea.KeyDown)) // inventory's Thursday cell holds no entry
 	empty.Update(key(tea.KeyTab))
-	if empty.agendaPanelFocus || !strings.Contains(empty.status, "aucune exécution ce jour") {
+	if empty.agendaPanelFocus || !strings.Contains(empty.status, "no run that day") {
 		t.Errorf("tab on an empty cell: focus %v, status %q", empty.agendaPanelFocus, empty.status)
 	}
 }
@@ -893,7 +894,7 @@ func TestAgendaDetail_panelKeysSelectAndOpenEntry(t *testing.T) {
 		t.Fatalf("after down: entry %d, want 1", m.agendaSel)
 	}
 	s := Strip(viewAgenda(m))
-	if !strings.Contains(s, "▌ 10:00 ✓ réussie") || strings.Contains(s, "▌ 09:00 ⊘") {
+	if !strings.Contains(s, "▌ 10:00 ✓ completed") || strings.Contains(s, "▌ 09:00 ⊘") {
 		t.Errorf("the selection marker did not move to the second entry:\n%s", s)
 	}
 	m.Update(key(tea.KeyDown))
@@ -922,7 +923,7 @@ func TestAgendaDetail_panelKeysSelectAndOpenEntry(t *testing.T) {
 	if m.dayCursor != 0 || m.cursor != 0 {
 		t.Errorf("report return moved the cursor: day %d, row %d", m.dayCursor, m.cursor)
 	}
-	if !strings.Contains(Strip(viewAgenda(m)), "▌ 10:00 ✓ réussie") {
+	if !strings.Contains(Strip(viewAgenda(m)), "▌ 10:00 ✓ completed") {
 		t.Errorf("the selected entry is lost after the report returns:\n%s", Strip(viewAgenda(m)))
 	}
 
@@ -932,7 +933,7 @@ func TestAgendaDetail_panelKeysSelectAndOpenEntry(t *testing.T) {
 		t.Fatalf("up to the computed miss: entry %d", m.agendaSel)
 	}
 	m.Update(key(tea.KeyEnter))
-	if m.mode != modeAgenda || m.status != "cette entrée n'a pas de rapport" {
+	if m.mode != modeAgenda || m.status != "this entry has no report" {
 		t.Errorf("enter on a computed miss: mode %v, status %q", m.mode, m.status)
 	}
 }
@@ -949,8 +950,8 @@ func TestAgendaDetail_escAndTabReturnToGrid(t *testing.T) {
 	if m.mode != modeAgenda || m.agendaPanelFocus {
 		t.Errorf("esc from the panel: mode %v, focus %v", m.mode, m.agendaPanelFocus)
 	}
-	if !strings.Contains(Strip(m.footer()), "tab détail") {
-		t.Errorf("the grid footer lacks the tab détail hint: %q", Strip(m.footer()))
+	if !strings.Contains(Strip(m.footer()), "tab detail") {
+		t.Errorf("the grid footer lacks the tab detail hint: %q", Strip(m.footer()))
 	}
 	m.Update(key(tea.KeyTab))
 	m.Update(key(tea.KeyTab))
@@ -1067,7 +1068,7 @@ func TestAgendaDetail_truncatesWithOthersLine(t *testing.T) {
 		m.Update(key(tea.KeyLeft))
 	}
 	s := Strip(viewAgenda(m))
-	if !strings.Contains(s, "lun. 07 · wiki") || !strings.Contains(s, "… 2 autres") {
+	if !strings.Contains(s, "Mon 07 · wiki") || !strings.Contains(s, "… 2 others") {
 		t.Errorf("the detail panel does not truncate with the others count:\n%s", s)
 	}
 }
@@ -1096,7 +1097,7 @@ func TestAgendaDetail_scrollsToKeepSelectionVisible(t *testing.T) {
 		t.Fatal("tab did not focus the panel")
 	}
 	s := Strip(viewAgenda(m))
-	if !strings.Contains(s, "▌ 09:00 ✓ réussie") || !strings.Contains(s, "… 2 autres") {
+	if !strings.Contains(s, "▌ 09:00 ✓ completed") || !strings.Contains(s, "… 2 others") {
 		t.Fatalf("initial panel window lacks the selected first entry or the others count:\n%s", s)
 	}
 	// The panel shows three entries at this height: moving past them scrolls
@@ -1108,10 +1109,10 @@ func TestAgendaDetail_scrollsToKeepSelectionVisible(t *testing.T) {
 		t.Fatalf("agendaSel = %d, want 3", m.agendaSel)
 	}
 	s = Strip(viewAgenda(m))
-	if !strings.Contains(s, "▌ 09:15 ✓ réussie") || !strings.Contains(s, "  09:05 ✓ réussie") {
+	if !strings.Contains(s, "▌ 09:15 ✓ completed") || !strings.Contains(s, "  09:05 ✓ completed") {
 		t.Errorf("the window did not scroll to the selected entry:\n%s", s)
 	}
-	if strings.Contains(s, "09:00 ✓ réussie") || !strings.Contains(s, "… 2 autres") {
+	if strings.Contains(s, "09:00 ✓ completed") || !strings.Contains(s, "… 2 others") {
 		t.Errorf("the scrolled-out entry still shows or the others count is off:\n%s", s)
 	}
 	// Down to the last entry scrolls once more and clamps there.
@@ -1121,7 +1122,7 @@ func TestAgendaDetail_scrollsToKeepSelectionVisible(t *testing.T) {
 		t.Fatalf("agendaSel = %d, want 4", m.agendaSel)
 	}
 	s = Strip(viewAgenda(m))
-	if !strings.Contains(s, "▌ 09:20 ✓ réussie") || strings.Contains(s, "09:00 ✓ réussie") {
+	if !strings.Contains(s, "▌ 09:20 ✓ completed") || strings.Contains(s, "09:00 ✓ completed") {
 		t.Errorf("the window did not follow the last entry:\n%s", s)
 	}
 }

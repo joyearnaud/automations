@@ -2,7 +2,6 @@ package tui
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"regexp"
 	"strings"
@@ -11,8 +10,8 @@ import (
 	bkey "github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
-	"github.com/joyearnaud/automations/internal/runner"
 	"github.com/joyearnaud/automations/internal/schedule"
 	"github.com/joyearnaud/automations/internal/state"
 )
@@ -105,39 +104,40 @@ func (m *model) clockBanner() string {
 	if !m.clockInstalled {
 		return ""
 	}
-	const question = "horloge arrêtée ? — "
+	question := m.T("tui.banner.stopped") + " "
 	switch {
 	case m.tick.Err != nil:
 		if errors.Is(m.tick.Err, fs.ErrNotExist) {
-			return question + "aucun passage"
+			return question + m.T("tui.banner.noTick")
 		}
 		return question + m.tick.Err.Error()
 	case m.now().Sub(m.tick.LastTickAt) > tickStaleAfter:
-		return question + "dernier passage : il y a " + runner.Delay(m.now().Sub(m.tick.LastTickAt))
+		return question + m.T("tui.banner.lastTick", i18n.Delay(m.lang, m.now().Sub(m.tick.LastTickAt)))
 	}
 	return ""
 }
 
-// footer is the status line over the key hints, the same in every view. The
-// hints of a view may span three lines (the list has thirteen hints): each
-// line is rendered on its own against the full width, so every key stays
-// visible at 80 columns instead of the line ending in an ellipsis; a line
-// the hints still overflow is cut, so the footer never runs past the
-// terminal.
+// footer is the status line over the key hints, the same in every view, the
+// hints in the model's language. The hints of a view may span three lines
+// (the list has thirteen hints): each line is rendered on its own against
+// the full width, so every key stays visible at 80 columns instead of the
+// line ending in an ellipsis; a line the hints still overflow is cut, so the
+// footer never runs past the terminal.
 func (m *model) footer() string {
 	var b strings.Builder
 	if m.status != "" {
 		b.WriteString(statusStyle(m.status, m.running != "").Render(truncate(m.status, m.width)))
 	}
 	b.WriteString("\n")
-	hints := helpLines[m.mode]
+	hints := newKeyMap(m.lang)
+	lines := helpLines(hints)[m.mode]
 	if m.mode == modeAgenda && m.agendaPanelFocus {
-		hints = [][]bkey.Binding{agendaPanelHelpLine}
+		lines = [][]bkey.Binding{hints.agendaPanelHelpLine}
 	}
 	if m.form != nil && m.form.helpOpen() { // only a form's
-		hints = [][]bkey.Binding{formHelpLine}
+		lines = [][]bkey.Binding{hints.formHelpLine}
 	}
-	for i, line := range hints {
+	for i, line := range lines {
 		if i > 0 {
 			b.WriteString("\n")
 		}
@@ -193,9 +193,9 @@ func (m *model) listPane() string {
 		style = style.Border(lipgloss.NormalBorder(), false, true, false, false).BorderForeground(dividerColor)
 	}
 	var b strings.Builder
-	b.WriteString(titleStyle.Render(rule("Automatisations", w-2)) + "\n")
+	b.WriteString(titleStyle.Render(rule(m.T("tui.list.title"), w-2)) + "\n")
 	if len(m.items) == 0 {
-		b.WriteString(subtleStyle.Render(truncate("  aucune automatisation", w-2)) + "\n")
+		b.WriteString(subtleStyle.Render(truncate("  "+m.T("tui.noAutomations"), w-2)) + "\n")
 	}
 	for i, a := range m.items {
 		b.WriteString(m.row(i, a, w-2))
@@ -234,7 +234,7 @@ func (m *model) row(i int, a registry.Automation, inner int) string {
 	// 21 columns for the cursor, the agent and the schedule cells and the
 	// glyph; the name takes the rest. Under 30 inner columns the name keeps
 	// eight and the row is cut, rather than wrapped over two lines.
-	return truncate(marker+plain(" "+cell(a.Name, max(inner-21, 8))+cell(a.Agent, 8)+cell(scheduleColumn(a), 10))+glyphStyle(status, verdict).Render(glyph), inner) + "\n"
+	return truncate(marker+plain(" "+cell(a.Name, max(inner-21, 8))+cell(a.Agent, 8)+cell(m.scheduleColumn(a), 10))+glyphStyle(status, verdict).Render(glyph), inner) + "\n"
 }
 
 // unstyled is the styler of the plain cells of a line that is not selected.
@@ -249,24 +249,31 @@ func dim(s string) string { return subtleStyle.Render(s) }
 // where it would stop with the first styled one.
 func highlight(s string) string { return selectedStyle.Render(s) }
 
-// scheduleColumn is the schedule cell of a row: the time (" (j)" for
-// weekdays), "horaire", "cron", or the spec as written when it does not
-// parse. The full schedule, in French, is in the detail.
-func scheduleColumn(a registry.Automation) string {
+// scheduleColumn is the schedule cell of a row: the time (" (d)" for
+// weekdays), hourly, cron, or the spec as written when it does not parse.
+// The full schedule, in words, is in the detail (scheduleLabel).
+func (m *model) scheduleColumn(a registry.Automation) string {
 	s, err := a.ParsedSchedule()
 	if err != nil {
 		return a.Schedule
 	}
+	_, _, clock := i18n.DateFormat(m.lang)
 	switch s.Kind {
 	case schedule.Hourly:
-		return "horaire"
+		return m.T("tui.list.hourly")
 	case schedule.Cron:
 		return "cron"
 	case schedule.Weekdays:
-		return fmt.Sprintf("%02d:%02d (j)", s.Hour, s.Min)
+		return m.T("tui.list.weekdays", s.Hour, s.Min)
 	default:
-		return fmt.Sprintf("%02d:%02d", s.Hour, s.Min)
+		return clockOf(s.Hour, s.Min, clock)
 	}
+}
+
+// clockOf is HH:MM in a language's clock layout, the hours and minutes of a
+// schedule that is no time.Time.
+func clockOf(hour, min int, clock string) string {
+	return time.Date(0, 0, 0, hour, min, 0, 0, time.UTC).Format(clock)
 }
 
 // detailWidth is the inner width of the detail pane (its text area): the
@@ -296,9 +303,9 @@ func (m *model) detailPane(budget int) string {
 		m.detail.Height = 0
 		return fixed
 	}
-	title, style := "rapport", subtleStyle
+	title, style := m.T("tui.detail.report"), subtleStyle
 	if m.focusDetail {
-		title, style = "rapport · ↑↓ défiler · tab liste", selectedStyle
+		title, style = m.T("tui.detail.reportScroll"), selectedStyle
 	}
 	m.detail.Height = budget - 2
 	return fixed + "\n" + pane.Render("\n"+style.Render(rule(title, w))) + "\n" + pane.Render(m.detail.View())
@@ -314,37 +321,38 @@ func (m *model) detailLines(w int) string {
 	if a.Slug != "" {
 		loc := locationOf(a)
 		run, hasRun := m.latest[a.Slug]
-		b.WriteString("agent " + a.Agent + " · " + frenchSchedule(a) + " · " + a.Timezone + "\n")
-		b.WriteString("état : " + enabledLabel(a.Enabled) + "\n")
+		label := func(key string) string { return m.T(key) + " " }
+		b.WriteString(m.T("tui.detail.agent", a.Agent, m.scheduleLabel(a), a.Timezone) + "\n")
+		b.WriteString(label("tui.detail.state") + m.enabledLabel(a.Enabled) + "\n")
 		if a.Model != "" {
-			b.WriteString("modèle : " + a.Model + "\n")
+			b.WriteString(label("tui.detail.model") + a.Model + "\n")
 		}
 		if a.Cwd != "" {
-			b.WriteString("dossier : " + a.Cwd + "\n")
+			b.WriteString(label("tui.detail.folder") + a.Cwd + "\n")
 		}
-		b.WriteString("prochaine : " + nextSlotLabel(m.next[a.Slug], m.now().In(loc), loc) + "\n")
-		b.WriteString("pré-vérification : " + precheckLabel(a.Precheck) + "\n")
-		b.WriteString("caffeinate : " + boolLabel(a.Caffeinate) + "\n")
+		b.WriteString(label("tui.detail.next") + m.nextSlotLabel(m.next[a.Slug], m.now().In(loc), loc) + "\n")
+		b.WriteString(label("tui.detail.precheck") + m.precheckLabel(a.Precheck) + "\n")
+		b.WriteString(label("tui.detail.caffeinate") + m.boolLabel(a.Caffeinate) + "\n")
 		if hasRun {
 			verdict := m.verdict()
-			b.WriteString("dernière : " + glyphStyle(run.Status, verdict).Render(state.Glyph(run.Status)) + " " + statusLabel(run.Status) + " · " + runFacts(run, loc) + "\n")
+			b.WriteString(label("tui.detail.last") + glyphStyle(run.Status, verdict).Render(state.Glyph(run.Status)) + " " + m.statusLabel(run.Status) + " · " + m.runFacts(run, loc) + "\n")
 			if verdict != "" {
-				b.WriteString(verdictStyle(verdict).Render("verdict : "+renderMarkdown(verdict, 0)) + "\n")
+				b.WriteString(verdictStyle(verdict).Render(m.T("tui.detail.verdict")+" "+renderMarkdown(verdict, 0)) + "\n")
 			}
 		} else {
-			b.WriteString("dernière : ∅ jamais exécutée\n")
+			b.WriteString(label("tui.detail.last") + m.T("tui.detail.neverRun") + "\n")
 		}
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // verdict is the verdict of the report in the detail pane, the line shown
-// under "verdict :" (state.Verdict of the report): "" without a report, and
+// under the verdict label (state.Verdict of the report): "" without a report, and
 // the sentence that stands in for a missing or unreadable one is not a
 // verdict.
 func (m *model) verdict() string {
 	_, hasRun := m.latest[m.selected().Slug]
-	if !hasRun || !m.detailIsReport || strings.HasPrefix(m.detailText, unreadableReport) {
+	if !hasRun || !m.detailIsReport || strings.HasPrefix(m.detailText, m.T("tui.report.unreadable")) {
 		return ""
 	}
 	return state.Verdict([]byte(m.detailText))
@@ -356,17 +364,17 @@ func (m *model) verdict() string {
 // with a signed one (m.runVerdicts), else of its status.
 func viewHistory(m *model) string {
 	var b strings.Builder
-	b.WriteString(titleStyle.Render(rule("Historique — "+m.selected().Name, max(m.width-2, 20))) + "\n")
-	b.WriteString(subtleStyle.Render("  "+historyRow("identifiant", "", "statut", "déclencheur", "durée", unstyled)) + "\n")
+	b.WriteString(titleStyle.Render(rule(m.T("tui.history.title", m.selected().Name), max(m.width-2, 20))) + "\n")
+	b.WriteString(subtleStyle.Render("  "+historyRow(m.T("tui.history.id"), "", m.T("tui.history.status"), m.T("tui.history.trigger"), m.T("tui.history.duration"), unstyled)) + "\n")
 	if len(m.runs) == 0 {
-		b.WriteString("  aucune exécution\n")
+		b.WriteString("  " + m.T("tui.history.empty") + "\n")
 	}
 	for i, run := range m.runs {
 		cursor, plain := "  ", unstyled
 		if i == m.hcursor {
 			cursor, plain = "› ", highlight
 		}
-		text := historyRow(run.ID, glyphStyle(run.Status, m.runVerdicts[run.ID]).Render(state.Glyph(run.Status)), statusLabel(run.Status), triggerLabel(run.Trigger), runDelay(run), plain)
+		text := historyRow(run.ID, glyphStyle(run.Status, m.runVerdicts[run.ID]).Render(state.Glyph(run.Status)), m.statusLabel(run.Status), m.triggerLabel(run.Trigger), m.runDelay(run), plain)
 		b.WriteString(plain(cursor) + text + "\n")
 	}
 	b.WriteString("\n")
@@ -498,102 +506,103 @@ var ansiSequence = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]|\x1b\\][^\x07]*?
 // the tests measure and compare rendered lines with it.
 func Strip(s string) string { return ansiSequence.ReplaceAllString(s, "") }
 
-// frenchSchedule renders the schedule in French: "quotidien 09:00", "jours
-// ouvrés 09:00", "chaque lun. 09:00", "chaque heure", or the cron spec as
+// scheduleLabel renders the schedule in words, in the model's language:
+// daily, weekdays or weekly at its clock, hourly, or the cron spec as
 // written; an unparseable spec is shown as is.
-func frenchSchedule(a registry.Automation) string {
+func (m *model) scheduleLabel(a registry.Automation) string {
 	s, err := a.ParsedSchedule()
 	if err != nil {
 		return a.Schedule
 	}
-	clock := fmt.Sprintf("%02d:%02d", s.Hour, s.Min)
+	_, _, clock := i18n.DateFormat(m.lang)
+	at := clockOf(s.Hour, s.Min, clock)
 	switch s.Kind {
 	case schedule.Hourly:
-		return "chaque heure"
+		return m.T("tui.detail.hourly")
 	case schedule.Daily:
-		return "quotidien " + clock
+		return m.T("tui.detail.daily", at)
 	case schedule.Weekdays:
-		return "jours ouvrés " + clock
+		return m.T("tui.detail.weekdays", at)
 	case schedule.Weekly:
-		return "chaque " + state.WeekdayAbbr(s.Weekday) + " " + clock
+		return m.T("tui.detail.weekly", i18n.WeekdayAbbr(m.lang, s.Weekday), at)
 	default:
 		return s.String()
 	}
 }
 
-// statusLabel names a run status in French; the table lives in state.
-func statusLabel(status string) string { return state.StatusLabel(status) }
-
-// triggerLabel names a trigger in French; an unknown one is shown as is.
-func triggerLabel(trigger string) string {
+// triggerLabel names a trigger in the model's language; an unknown one is
+// shown as is.
+func (m *model) triggerLabel(trigger string) string {
 	switch trigger {
 	case state.TriggerSchedule:
-		return "planifiée"
+		return m.T("tui.history.scheduled")
 	case state.TriggerManual:
-		return "manuelle"
+		return m.T("tui.history.manual")
 	}
 	return trigger
 }
 
 // runDelay is the length of a run, "—" for one that never ran.
-func runDelay(run state.RunMeta) string {
+func (m *model) runDelay(run state.RunMeta) string {
 	if run.DurationSeconds == 0 {
 		return "—"
 	}
-	return runner.Delay(time.Duration(run.DurationSeconds) * time.Second)
+	return i18n.Delay(m.lang, time.Duration(run.DurationSeconds)*time.Second)
 }
 
 // runFacts is when the run started in loc, how long it took and what
 // triggered it.
-func runFacts(run state.RunMeta, loc *time.Location) string {
-	cells := []string{run.StartedAt.In(loc).Format("02/01 15:04")}
-	if d := runDelay(run); d != "—" {
+func (m *model) runFacts(run state.RunMeta, loc *time.Location) string {
+	short, _, clock := i18n.DateFormat(m.lang)
+	cells := []string{run.StartedAt.In(loc).Format(short + " " + clock)}
+	if d := m.runDelay(run); d != "—" {
 		cells = append(cells, d)
 	}
-	return strings.Join(append(cells, triggerLabel(run.Trigger)), " · ")
+	return strings.Join(append(cells, m.triggerLabel(run.Trigger)), " · ")
 }
 
-func enabledLabel(enabled bool) string {
+func (m *model) enabledLabel(enabled bool) string {
 	if enabled {
-		return "activée"
+		return m.T("tui.detail.enabled")
 	}
-	return "désactivée"
+	return m.T("tui.detail.disabled")
 }
 
-func precheckLabel(precheck string) string {
+func (m *model) precheckLabel(precheck string) string {
 	if precheck == "" {
-		return "aucune"
+		return m.T("tui.detail.noPrecheck")
 	}
 	return precheck
 }
 
-func boolLabel(v bool) string {
+func (m *model) boolLabel(v bool) string {
 	if v {
-		return "oui"
+		return m.T("tui.detail.yes")
 	}
-	return "non"
+	return m.T("tui.detail.no")
 }
 
-// nextSlotLabel renders a next slot in loc, relative to now: "aujourd'hui
-// 09:00", "demain 09:00", "mar. 08/12 09:00", followed by " (en retard)"
-// when it already passed; "—" without a state.
-func nextSlotLabel(t, now time.Time, loc *time.Location) string {
+// nextSlotLabel renders a next slot in loc, relative to now — today,
+// tomorrow, or the weekday and the date, each at its clock — followed by
+// " (late)" when it already passed; "—" without a state.
+func (m *model) nextSlotLabel(t, now time.Time, loc *time.Location) string {
 	if t.IsZero() {
 		return "—"
 	}
 	t, now = t.In(loc), now.In(loc)
-	clock := t.Format("15:04")
+	short, _, clock := i18n.DateFormat(m.lang)
+	at := t.Format(clock)
 	var label string
 	switch {
 	case sameDay(t, now):
-		label = "aujourd'hui " + clock
+		label = m.T("tui.detail.today", at)
 	case sameDay(t, now.AddDate(0, 0, 1)):
-		label = "demain " + clock
+		label = m.T("tui.detail.tomorrow", at)
 	default:
-		label = state.WeekdayAbbr(t.Weekday()) + " " + t.Format("02/01") + " " + clock
+		label = m.T("tui.detail.weekday", i18n.WeekdayAbbr(m.lang, t.Weekday()), t.Format(short), at)
 	}
 	if t.Before(now) {
-		return label + " (en retard)"
+		return label + m.T("tui.detail.late")
 	}
 	return label
 }

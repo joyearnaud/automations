@@ -2,12 +2,13 @@
 // argument: two panes listing the automations next to the selected one's
 // detail, a full-width report and the history of a slug's runs, a form to
 // create or edit an automation and its help on ctrl+h, a confirmation to
-// delete one, with keys to run now and to enable or disable. The model holds what the views show
-// and reaches the registry, the state tree and the runner through Actions
-// only, so views.go formats and nothing else, and the tests never need a
-// terminal.
+// delete one, with keys to run now and to enable or disable. The model holds
+// what the views show and reaches the registry, the state tree and the
+// runner through Actions only, so views.go formats and nothing else, and the
+// tests never need a terminal.
 //
-// Text shown to the user is in French.
+// Text shown to the user is in the model's language (lang, English when
+// zero).
 package tui
 
 import (
@@ -21,6 +22,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/power"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/runner"
@@ -49,7 +51,7 @@ func Run(ctx context.Context, st registry.Store, sd state.Dir) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	act := newActions(st, sd, newTUIRunner(st, sd))
-	m := newModel(act, ctx, SystemClock().Now, clockInstalled())
+	m := newModel(act, ctx, SystemClock().Now, clockInstalled(), i18n.Default())
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx))
 	_, err := p.Run()
 	// bubbletea returns without waiting for a command still running: the
@@ -58,7 +60,7 @@ func Run(ctx context.Context, st registry.Store, sd state.Dir) error {
 	cancel()
 	m.waitRun()
 	if err != nil {
-		return fmt.Errorf("ouverture de l'interface impossible (%w)", err)
+		return fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "tui.openFailed"), err)
 	}
 	return nil
 }

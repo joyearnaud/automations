@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"time"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/state"
 )
@@ -224,9 +225,10 @@ func demoRun(a registry.Automation, started time.Time, seconds int, status strin
 
 // newSnapshotModel builds the model over demoActions and demoNow, pins the
 // demonstration's timezone so the captures never follow the machine's, loads
-// it (reload) and sizes it.
+// it (reload) and sizes it. Its messages are French until Snapshot takes the
+// language: the committed captures are.
 func newSnapshotModel(width, height int) *model {
-	m := newModelWith(nil, state.RunMeta{}, TickInfo{}, true)
+	m := newModelWith(nil, state.RunMeta{}, TickInfo{}, true, i18n.French)
 	m.act = demoActions{}
 	m.now = demoNow
 	m.loc = demoParis()

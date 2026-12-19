@@ -11,8 +11,8 @@ import (
 // what goes with it.
 func viewConfirm(m *model) string {
 	var b strings.Builder
-	b.WriteString(titleStyle.Render(rule("Supprimer « "+m.confirmName()+" » ?", max(m.width-2, 20))) + "\n")
-	b.WriteString("L'automatisation et l'historique de ses exécutions seront supprimés.\n\n")
+	b.WriteString(titleStyle.Render(rule(m.T("confirm.title", m.confirmName()), max(m.width-2, 20))) + "\n")
+	b.WriteString(m.T("confirm.body") + "\n\n")
 	b.WriteString(m.footer())
 	return b.String()
 }
@@ -61,6 +61,6 @@ func (m *model) deleteConfirmed() (tea.Model, tea.Cmd) {
 		return m, func() tea.Msg { return actionErrMsg{err} }
 	}
 	m.reload()
-	m.status = name + " supprimée"
+	m.status = m.T("tui.footer.deleted", name)
 	return m, nil
 }

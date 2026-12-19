@@ -14,6 +14,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/schedule"
 )
@@ -25,7 +26,7 @@ type formSubmitMsg struct{ a registry.Automation }
 type formCancelMsg struct{}
 
 // ModelsLister lists the models pi offers, as the lines `pi --list-models`
-// prints them (provider, model, …): the help of the « modèle » field keeps
+// prints them (provider, model, …): the help of the model field keeps
 // provider/model of each. nil leaves the help its fallback sentence.
 type ModelsLister func() ([]string, error)
 
@@ -45,39 +46,41 @@ const formFooterLines = 2
 type fieldKind int
 
 const (
-	fieldText   fieldKind = iota // one line of text
-	fieldPrompt                  // several lines, enter adds one
-	fieldChoice                  // one of the options, ← → to change
-	fieldNumber                  // an integer
+	kindText   fieldKind = iota // one line of text
+	kindPrompt                  // several lines, enter adds one
+	kindChoice                  // one of the options, ← → to change
+	kindNumber                  // an integer
 )
 
-// The labels of the fields, as the view shows them and as the errors name
-// the field to fix.
+// The fields of the form, named as the tail of their form.label.* and
+// form.help.* messages: the view shows the label, an error names the field
+// to fix with it.
 const (
-	labelNom        = "nom"
-	labelAgent      = "agent"
-	labelModele     = "modèle"
-	labelCommande   = "commande"
-	labelFrequence  = "fréquence"
-	labelHeure      = "heure"
-	labelJour       = "jour"
-	labelCron       = "cron"
-	labelFuseau     = "fuseau"
-	labelDossier    = "dossier"
-	labelRattrapage = "rattrapage (min)"
-	labelPlafond    = "plafond (min)"
-	labelPrecheck   = "pré-vérification"
-	labelCaffeinate = "caffeinate"
-	labelPrompt     = "prompt"
+	fieldName       = "name"
+	fieldAgent      = "agent"
+	fieldModel      = "model"
+	fieldCommand    = "command"
+	fieldFrequency  = "frequency"
+	fieldTime       = "time"
+	fieldWeekday    = "weekday"
+	fieldCron       = "cron"
+	fieldTimezone   = "timezone"
+	fieldFolder     = "folder"
+	fieldGrace      = "grace"
+	fieldTimeout    = "timeout"
+	fieldPrecheck   = "precheck"
+	fieldCaffeinate = "caffeinate"
+	fieldPrompt     = "prompt"
 )
 
-// The frequencies of the choice field.
+// The frequencies of the choice field: the value kept is the spec's keyword,
+// the option is shown with its form.option.* message.
 const (
-	freqQuotidien    = "quotidien"
-	freqJoursOuvres  = "jours ouvrés"
-	freqHebdomadaire = "hebdomadaire"
-	freqHoraire      = "horaire"
-	freqCron         = "cron"
+	freqDaily    = "daily"
+	freqWeekdays = "weekdays"
+	freqWeekly   = "weekly"
+	freqHourly   = "hourly"
+	freqCron     = "cron"
 )
 
 // formOption is one choice of a field: the value kept, and how it is shown
@@ -99,27 +102,47 @@ func simpleOptions(values ...string) []formOption {
 	return options
 }
 
-var (
-	agentOptions = simpleOptions(registry.AgentPi, registry.AgentAnte, registry.AgentCommand)
-	freqOptions  = simpleOptions(freqQuotidien, freqJoursOuvres, freqHebdomadaire, freqHoraire, freqCron)
-	// dayOptions are the weekdays, Monday first, shown with their French
-	// abbreviation; the value is the spec's keyword.
-	dayOptions = []formOption{
-		{"mon", "lun."}, {"tue", "mar."}, {"wed", "mer."}, {"thu", "jeu."}, {"fri", "ven."}, {"sat", "sam."}, {"sun", "dim."},
+// agentOptions are the three agents, shown as written.
+var agentOptions = simpleOptions(registry.AgentPi, registry.AgentAnte, registry.AgentCommand)
+
+// freqOptions are the frequencies in lang, the spec's keyword as value.
+func freqOptions(lang i18n.Language) []formOption {
+	return []formOption{
+		{freqDaily, i18n.T(lang, "form.option.daily")},
+		{freqWeekdays, i18n.T(lang, "form.option.weekdays")},
+		{freqWeekly, i18n.T(lang, "form.option.weekly")},
+		{freqHourly, i18n.T(lang, "form.option.hourly")},
+		{freqCron, i18n.T(lang, "form.option.cron")},
 	}
-	boolOptions = []formOption{{"true", "oui"}, {"false", "non"}}
-)
+}
+
+// dayOptions are the weekdays, Monday first, shown with their abbreviation
+// in lang; the value is the spec's keyword.
+func dayOptions(lang i18n.Language) []formOption {
+	return []formOption{
+		{"mon", i18n.WeekdayAbbr(lang, time.Monday)}, {"tue", i18n.WeekdayAbbr(lang, time.Tuesday)},
+		{"wed", i18n.WeekdayAbbr(lang, time.Wednesday)}, {"thu", i18n.WeekdayAbbr(lang, time.Thursday)},
+		{"fri", i18n.WeekdayAbbr(lang, time.Friday)}, {"sat", i18n.WeekdayAbbr(lang, time.Saturday)},
+		{"sun", i18n.WeekdayAbbr(lang, time.Sunday)},
+	}
+}
+
+// boolOptions are yes and no in lang, the detail pane's words; the value is
+// what the TOML holds.
+func boolOptions(lang i18n.Language) []formOption {
+	return []formOption{{"true", i18n.T(lang, "tui.detail.yes")}, {"false", i18n.T(lang, "tui.detail.no")}}
+}
 
 var cursorStyle = lipgloss.NewStyle().Reverse(true)
 
 // formField is one field: the text typed in it (for a choice, the value of
 // the option chosen) and the cursor, in runes.
 type formField struct {
-	label   string
+	name    string // the field's name, the tail of its form.label.* and form.help.* keys
 	kind    fieldKind
 	value   string
 	cursor  int
-	options []formOption // fieldChoice
+	options []formOption // kindChoice
 }
 
 // offers reports whether value is one of the field's options.
@@ -205,7 +228,7 @@ func (fl *formField) toLineEnd() int {
 // vertical moves the cursor of a prompt by d lines, keeping its column as
 // far as the line allows; it reports whether the cursor moved.
 func (fl *formField) vertical(d int) bool {
-	if fl.kind != fieldPrompt {
+	if fl.kind != kindPrompt {
 		return false
 	}
 	line, col := fl.position()
@@ -236,7 +259,7 @@ func cursorText(line string, col int) string {
 // lines is the field as the view shows it, one string per line.
 func (fl formField) lines() []string {
 	switch fl.kind {
-	case fieldChoice:
+	case kindChoice:
 		var parts []string
 		for i, o := range fl.options {
 			if i == fl.choice() {
@@ -246,7 +269,7 @@ func (fl formField) lines() []string {
 			}
 		}
 		return []string{strings.Join(parts, " ")}
-	case fieldPrompt:
+	case kindPrompt:
 		line, col := fl.position()
 		lines := strings.Split(fl.value, "\n")
 		lines[line] = cursorText(lines[line], col)
@@ -264,6 +287,7 @@ type form struct {
 	creating bool
 	slugs    []string            // taken; a creation refuses them
 	original registry.Automation // the automation being edited, with the creation defaults applied at creation
+	lang     i18n.Language       // the language of its labels, its help and its errors
 	err      string              // why the last submit was refused
 	width    int
 	height   int // the terminal's; the help keeps to it
@@ -276,30 +300,31 @@ type form struct {
 	helpModelsErr bool           // the last listing failed; the next opening asks again
 }
 
-// newForm builds the form of a: empty, with the defaults, when creating,
-// else filled from a. The schedule is read back into the frequency and its
-// fields; a spec of an unknown shape is kept as written in the cron field.
-func newForm(a registry.Automation, creating bool, existingSlugs []string) *form {
+// newForm builds the form of a, its messages in lang: empty, with the
+// defaults, when creating, else filled from a. The schedule is read back
+// into the frequency and its fields; a spec of an unknown shape is kept as
+// written in the cron field.
+func newForm(a registry.Automation, creating bool, existingSlugs []string, lang i18n.Language) *form {
 	if creating {
 		a = registry.Automation{
 			Enabled: true, Agent: registry.AgentPi, Schedule: "daily 09:00", Timezone: "Europe/Paris",
 			GraceMinutes: 720, TimeoutMinutes: 60, PrecheckTimeoutSeconds: 60, Caffeinate: true,
 		}
 	}
-	freq, clock, day, cron := freqCron, "", dayOptions[0].value, a.Schedule
+	freq, clock, day, cron := freqCron, "", "mon", a.Schedule
 	// The location only matters to Next: any parses the shape.
 	if s, err := schedule.Parse(a.Schedule, time.UTC); err == nil {
 		cron = ""
 		switch s.Kind {
 		case schedule.Daily:
-			freq, clock = freqQuotidien, fmt.Sprintf("%02d:%02d", s.Hour, s.Min)
+			freq, clock = freqDaily, fmt.Sprintf("%02d:%02d", s.Hour, s.Min)
 		case schedule.Weekdays:
-			freq, clock = freqJoursOuvres, fmt.Sprintf("%02d:%02d", s.Hour, s.Min)
+			freq, clock = freqWeekdays, fmt.Sprintf("%02d:%02d", s.Hour, s.Min)
 		case schedule.Weekly:
-			freq, clock = freqHebdomadaire, fmt.Sprintf("%02d:%02d", s.Hour, s.Min)
-			day = dayOptions[(int(s.Weekday)+6)%7].value // Monday first; time.Sunday is 0
+			freq, clock = freqWeekly, fmt.Sprintf("%02d:%02d", s.Hour, s.Min)
+			day = strings.ToLower(s.Weekday.String()[:3])
 		case schedule.Hourly:
-			freq = freqHoraire
+			freq = freqHourly
 		default:
 			cron = s.CronSpec
 		}
@@ -308,25 +333,26 @@ func newForm(a registry.Automation, creating bool, existingSlugs []string) *form
 		creating: creating,
 		slugs:    existingSlugs,
 		original: a,
+		lang:     lang,
 		width:    defaultWidth,
 		height:   defaultHeight,
 		helpView: helpViewport(defaultWidth, defaultHeight),
 		fields: []formField{
-			{label: labelNom, kind: fieldText, value: a.Name},
-			{label: labelAgent, kind: fieldChoice, value: orDefault(a.Agent, registry.AgentPi), options: agentOptions},
-			{label: labelModele, kind: fieldText, value: a.Model},
-			{label: labelCommande, kind: fieldText, value: a.Command},
-			{label: labelFrequence, kind: fieldChoice, value: freq, options: freqOptions},
-			{label: labelHeure, kind: fieldText, value: clock},
-			{label: labelJour, kind: fieldChoice, value: day, options: dayOptions},
-			{label: labelCron, kind: fieldText, value: cron},
-			{label: labelFuseau, kind: fieldText, value: orDefault(a.Timezone, "Europe/Paris")},
-			{label: labelDossier, kind: fieldText, value: a.Cwd},
-			{label: labelRattrapage, kind: fieldNumber, value: strconv.Itoa(a.GraceMinutes)},
-			{label: labelPlafond, kind: fieldNumber, value: strconv.Itoa(a.TimeoutMinutes)},
-			{label: labelPrecheck, kind: fieldText, value: a.Precheck},
-			{label: labelCaffeinate, kind: fieldChoice, value: strconv.FormatBool(a.Caffeinate), options: boolOptions},
-			{label: labelPrompt, kind: fieldPrompt, value: a.Prompt},
+			{name: fieldName, kind: kindText, value: a.Name},
+			{name: fieldAgent, kind: kindChoice, value: orDefault(a.Agent, registry.AgentPi), options: agentOptions},
+			{name: fieldModel, kind: kindText, value: a.Model},
+			{name: fieldCommand, kind: kindText, value: a.Command},
+			{name: fieldFrequency, kind: kindChoice, value: freq, options: freqOptions(lang)},
+			{name: fieldTime, kind: kindText, value: clock},
+			{name: fieldWeekday, kind: kindChoice, value: day, options: dayOptions(lang)},
+			{name: fieldCron, kind: kindText, value: cron},
+			{name: fieldTimezone, kind: kindText, value: orDefault(a.Timezone, "Europe/Paris")},
+			{name: fieldFolder, kind: kindText, value: a.Cwd},
+			{name: fieldGrace, kind: kindNumber, value: strconv.Itoa(a.GraceMinutes)},
+			{name: fieldTimeout, kind: kindNumber, value: strconv.Itoa(a.TimeoutMinutes)},
+			{name: fieldPrecheck, kind: kindText, value: a.Precheck},
+			{name: fieldCaffeinate, kind: kindChoice, value: strconv.FormatBool(a.Caffeinate), options: boolOptions(lang)},
+			{name: fieldPrompt, kind: kindPrompt, value: a.Prompt},
 		},
 	}
 	for i := range f.fields {
@@ -357,43 +383,56 @@ func helpViewport(width, height int) viewport.Model {
 	return vp
 }
 
-// field is the field of label.
-func (f *form) field(label string) *formField {
+// T is the message of key in the form's language, formatted with args.
+func (f *form) T(key string, args ...any) string { return i18n.T(f.lang, key, args...) }
+
+// label is the label of the field of name, as the view shows it and as an
+// error names the field.
+func (f *form) label(name string) string { return f.T("form.label." + name) }
+
+// helpText is the help of the field of name.
+func (f *form) helpText(name string) string { return f.T("form.help." + name) }
+
+// field is the field of name.
+func (f *form) field(name string) *formField {
 	for i := range f.fields {
-		if f.fields[i].label == label {
+		if f.fields[i].name == name {
 			return &f.fields[i]
 		}
 	}
-	panic("no field " + label)
+	panic("no field " + name)
 }
 
 // text is the field's content, trimmed; a prompt keeps what was typed.
-func (f *form) text(label string) string {
-	if label == labelPrompt {
-		return f.field(label).value
+func (f *form) text(name string) string {
+	if name == fieldPrompt {
+		return f.field(name).value
 	}
-	return strings.TrimSpace(f.field(label).value)
+	return strings.TrimSpace(f.field(name).value)
 }
 
+// focusName is the name of the focused field.
+func (f *form) focusName() string { return f.fields[f.focus].name }
+
 // focusLabel is the label of the focused field.
-func (f *form) focusLabel() string { return f.fields[f.focus].label }
+func (f *form) focusLabel() string { return f.label(f.focusName()) }
 
 // applies reports whether the field takes part given the choices made: the
 // model only to the agent pi and ante, the command only to command, the
 // clock to the daily, weekdays and weekly forms, the weekday to the weekly
 // one, the cron spec to the cron one.
 func (f *form) applies(i int) bool {
-	freq := f.text(labelFrequence)
-	switch f.fields[i].label {
-	case labelModele:
-		return f.text(labelAgent) != registry.AgentCommand
-	case labelCommande:
-		return f.text(labelAgent) == registry.AgentCommand
-	case labelHeure:
-		return freq != freqHoraire && freq != freqCron
-	case labelJour:
-		return freq == freqHebdomadaire
-	case labelCron:
+	freq := f.text(fieldFrequency)
+	switch f.fields[i].name {
+	case fieldModel:
+		return f.text(fieldAgent) != registry.AgentCommand
+	case fieldCommand:
+		return f.text(fieldAgent) == registry.AgentCommand
+	case fieldTime:
+		return freq != freqHourly && freq != freqCron
+	case fieldWeekday:
+		return freq == freqWeekly
+	case fieldCron:
 		return freq == freqCron
 	}
 	return true
@@ -413,24 +452,25 @@ func (f *form) moveFocus(d int) {
 
 // schedule composes the schedule spec from the frequency and its fields.
 func (f *form) schedule() string {
-	switch f.text(labelFrequence) {
-	case freqQuotidien:
-		return "daily " + f.text(labelHeure)
-	case freqJoursOuvres:
-		return "weekdays " + f.text(labelHeure)
-	case freqHebdomadaire:
-		return "weekly " + f.text(labelJour) + " " + f.text(labelHeure)
-	case freqHoraire:
+	switch f.text(fieldFrequency) {
+	case freqDaily:
+		return "daily " + f.text(fieldTime)
+	case freqWeekdays:
+		return "weekdays " + f.text(fieldTime)
+	case freqWeekly:
+		return "weekly " + f.text(fieldWeekday) + " " + f.text(fieldTime)
+	case freqHourly:
 		return "hourly"
 	}
-	return "cron " + f.text(labelCron)
+	return "cron " + f.text(fieldCron)
 }
 
-// number is the value of a number field.
-func (f *form) number(label string) (int, error) {
-	n, err := strconv.Atoi(f.text(label))
+// number is the value of a number field; one that is not a whole number is
+// refused, the field named.
+func (f *form) number(name string) (int, error) {
+	n, err := strconv.Atoi(f.text(name))
 	if err != nil {
-		return 0, fmt.Errorf("%s : « %s » n'est pas un nombre entier", label, f.text(label))
+		return 0, errors.New(f.T("form.error.number", f.label(name), f.text(name)))
 	}
 	return n, nil
 }
@@ -438,21 +478,21 @@ func (f *form) number(label string) (int, error) {
 // value is the automation the form holds: at a creation its slug comes
 // from the name and must be free, otherwise it keeps the original slug. A
 // validation error is prefixed with the label of the field that caused it
-// when its text says which.
+// (locate).
 func (f *form) value() (registry.Automation, error) {
 	a := f.original
-	a.Name, a.Agent, a.Model, a.Command = f.text(labelNom), f.text(labelAgent), f.text(labelModele), f.text(labelCommande)
+	a.Name, a.Agent, a.Model, a.Command = f.text(fieldName), f.text(fieldAgent), f.text(fieldModel), f.text(fieldCommand)
 	a.Schedule = f.schedule()
-	a.Timezone, a.Cwd = f.text(labelFuseau), f.text(labelDossier)
+	a.Timezone, a.Cwd = f.text(fieldTimezone), f.text(fieldFolder)
 	var err error
-	if a.GraceMinutes, err = f.number(labelRattrapage); err != nil {
+	if a.GraceMinutes, err = f.number(fieldGrace); err != nil {
 		return a, err
 	}
-	if a.TimeoutMinutes, err = f.number(labelPlafond); err != nil {
+	if a.TimeoutMinutes, err = f.number(fieldTimeout); err != nil {
 		return a, err
 	}
-	a.Precheck, a.Prompt = f.text(labelPrecheck), f.text(labelPrompt)
-	a.Caffeinate = f.text(labelCaffeinate) == "true"
+	a.Precheck, a.Prompt = f.text(fieldPrecheck), f.text(fieldPrompt)
+	a.Caffeinate = f.text(fieldCaffeinate) == "true"
 	// Only what the agent applies is kept: the model of pi and ante, the
 	// command of command.
 	if a.Agent == registry.AgentCommand {
@@ -464,9 +504,9 @@ func (f *form) value() (registry.Automation, error) {
 		a.Slug = registry.Slugify(a.Name)
 		switch {
 		case a.Slug == "":
-			return a, errors.New(labelNom + " : le nom ne donne aucun slug (lettres et chiffres)")
+			return a, errors.New(f.T("form.error.noSlug", f.label(fieldName)))
 		case slices.Contains(f.slugs, a.Slug):
-			return a, fmt.Errorf("%s : le slug « %s » est déjà pris, changez le nom", labelNom, a.Slug)
+			return a, errors.New(f.T("form.error.slugTaken", f.label(fieldName), a.Slug))
 		}
 	}
 	if err := registry.Validate(a); err != nil {
@@ -475,21 +515,114 @@ func (f *form) value() (registry.Automation, error) {
 	return a, nil
 }
 
-// locate prefixes err, a validation error, with the label of the field
-// that caused it when its text says which; the others are returned as is.
+// validationFields are the messages registry.Validate answers, by the field
+// that causes them; the messages of an invalid schedule are left out, they
+// name a field after the frequency chosen (locate).
+var validationFields = []struct{ key, field string }{
+	{"error.registry.slugInvalid", fieldName},
+	{"error.registry.nameRequired", fieldName},
+	{"error.registry.agentUnknown", fieldAgent},
+	{"error.registry.commandRequired", fieldCommand},
+	{"error.registry.timezoneUnknown", fieldTimezone},
+	{"error.registry.graceNegative", fieldGrace},
+	{"error.registry.timeoutMin", fieldTimeout},
+	{"error.registry.promptRequired", fieldPrompt},
+	{"error.registry.promptTripleQuote", fieldPrompt},
+	{"error.registry.promptCarriageReturn", fieldPrompt},
+	{"error.registry.relativePath", fieldFolder},
+}
+
+// scheduleMessages are the two messages of an invalid schedule.
+var scheduleMessages = []string{"error.registry.scheduleInvalid", "error.registry.noOccurrence"}
+
+// fieldError is a validation error prefixed with the label of the field that
+// caused it; it still unwraps to the registry's error.
+type fieldError struct {
+	msg string
+	err error
+}
+
+func (e fieldError) Error() string { return e.msg }
+
+func (e fieldError) Unwrap() error { return e.err }
+
+// locate prefixes err, a validation error, with the label of the field that
+// caused it; the others are returned as is. The field is read from the
+// message itself: registry builds its errors with the process default, which
+// may differ from the form's language, so a message is recognised in either
+// language (namesMessage).
 func (f *form) locate(err error) error {
-	msg := err.Error()
-	for _, probe := range []struct{ text, label string }{
-		{"identifiant «", labelNom}, {"le nom est", labelNom}, {"agent «", labelAgent},
-		{"la commande est", labelCommande}, {"planification « cron", labelCron},
-		{"planification", labelHeure}, {"fuseau", labelFuseau}, {"grace_minutes", labelRattrapage},
-		{"timeout_minutes", labelPlafond}, {"le prompt", labelPrompt}, {"chemin «", labelDossier},
-	} {
-		if strings.Contains(msg, probe.text) {
-			return fmt.Errorf("%s : %w", probe.label, err)
+	at := func(field string) error {
+		return fieldError{f.T("form.error.field", f.label(field), err), err}
+	}
+	scheduleField := fieldTime // the clock, the weekday and the cron spec are edited apart
+	if f.text(fieldFrequency) == freqCron {
+		scheduleField = fieldCron
+	}
+	for _, v := range validationFields {
+		if namesMessage(err, v.key) {
+			return at(v.field)
+		}
+	}
+	for _, key := range scheduleMessages {
+		if namesMessage(err, key) {
+			return at(scheduleField)
 		}
 	}
 	return err
+}
+
+// namesMessage reports whether err's text is the message of key in English
+// or in French: every part of the message left around its fmt verbs is
+// found in the error's text, in order.
+func namesMessage(err error, key string) bool {
+	text := err.Error()
+	for _, lang := range i18n.Supported {
+		if hasInOrder(text, literals(i18n.T(lang, key))) {
+			return true
+		}
+	}
+	return false
+}
+
+// literals are the parts of a message between its fmt verbs: what a
+// formatted message keeps as is.
+func literals(msg string) []string {
+	var parts []string
+	var b strings.Builder
+	for i := 0; i < len(msg); i++ {
+		if msg[i] != '%' {
+			b.WriteByte(msg[i])
+			continue
+		}
+		if i++; i < len(msg) && msg[i] == '%' {
+			b.WriteByte('%')
+			continue
+		}
+		// The verb's flags, width and precision, up to its letter.
+		for i < len(msg) && !isLetter(msg[i]) {
+			i++
+		}
+		parts = append(parts, b.String())
+		b.Reset()
+	}
+	return append(parts, b.String())
+}
+
+// isLetter reports whether c is an ASCII letter.
+func isLetter(c byte) bool { return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' }
+
+// hasInOrder reports whether every part of parts is found in text, each
+// after the previous one.
+func hasInOrder(text string, parts []string) bool {
+	for _, part := range parts {
+		i := strings.Index(text, part)
+		if i < 0 {
+			return false
+		}
+		text = text[i+len(part):]
+	}
+	return true
 }
 
 // Update handles the messages of the form. The lister's answer feeds the
@@ -527,7 +660,7 @@ func (f *form) helpOpen() bool { return f.help }
 func (f *form) openHelp() tea.Cmd {
 	f.help = true
 	f.helpView.GotoTop()
-	if f.text(labelAgent) != registry.AgentPi || f.lister == nil || f.helpModels != nil {
+	if f.text(fieldAgent) != registry.AgentPi || f.lister == nil || f.helpModels != nil {
 		return nil
 	}
 	f.helpModelsErr = false
@@ -575,7 +708,7 @@ func (f *form) key(key tea.KeyMsg) (*form, tea.Cmd) {
 		if !f.fields[f.focus].vertical(1) {
 			f.moveFocus(1)
 		}
-	case key.Type == tea.KeyEnter && f.fields[f.focus].kind == fieldPrompt:
+	case key.Type == tea.KeyEnter && f.fields[f.focus].kind == kindPrompt:
 		f.fields[f.focus].insert("\n")
 		f.err = ""
 	case key.Type == tea.KeyEnter:
@@ -590,14 +723,14 @@ func (f *form) key(key tea.KeyMsg) (*form, tea.Cmd) {
 func (f *form) edit(msg tea.KeyMsg) {
 	fl := &f.fields[f.focus]
 	f.err = ""
-	if fl.kind == fieldChoice {
+	if fl.kind == kindChoice {
 		fl.choose(msg)
 		return
 	}
 	switch msg.Type {
 	case tea.KeyRunes:
 		typed := string(msg.Runes)
-		if fl.kind == fieldNumber {
+		if fl.kind == kindNumber {
 			typed = strings.Map(func(r rune) rune {
 				if unicode.IsDigit(r) {
 					return r
@@ -607,7 +740,7 @@ func (f *form) edit(msg tea.KeyMsg) {
 		}
 		fl.insert(typed)
 	case tea.KeySpace:
-		if fl.kind != fieldNumber {
+		if fl.kind != kindNumber {
 			fl.insert(" ")
 		}
 	case tea.KeyBackspace:
@@ -626,7 +759,9 @@ func (f *form) edit(msg tea.KeyMsg) {
 }
 
 // choose handles a key on a choice field: ← takes the option before, →
-// and space the one after, a letter the next option shown with it.
+// and space the one after, a letter the next option shown with it, the
+// letter and the option's text compared without case (the English weekday
+// labels are capitalised).
 func (fl *formField) choose(msg tea.KeyMsg) {
 	n := len(fl.options)
 	var d int
@@ -638,7 +773,7 @@ func (fl *formField) choose(msg tea.KeyMsg) {
 	case tea.KeyRunes:
 		initial := strings.ToLower(string(msg.Runes))
 		for k := 1; k <= n; k++ {
-			if strings.HasPrefix(fl.options[(fl.choice()+k)%n].label(), initial) {
+			if strings.HasPrefix(strings.ToLower(fl.options[(fl.choice()+k)%n].label()), initial) {
 				fl.value = fl.options[(fl.choice()+k)%n].value
 				return
 			}
@@ -657,15 +792,15 @@ func (f *form) View() string {
 	if f.help {
 		return f.viewHelp()
 	}
-	title := "Modification — " + f.original.Name
+	title := f.T("form.title.edit", f.original.Name)
 	if f.creating {
-		title = "Nouvelle automatisation"
+		title = f.T("form.title.new")
 	}
 	var b strings.Builder
 	b.WriteString(titleStyle.Render(rule(title, max(f.width-2, 20))) + "\n")
 	labelWidth := 0
 	for _, fl := range f.fields {
-		labelWidth = max(labelWidth, lipgloss.Width(fl.label))
+		labelWidth = max(labelWidth, lipgloss.Width(f.label(fl.name)))
 	}
 	labelWidth += 2
 	for i, fl := range f.fields {
@@ -676,7 +811,7 @@ func (f *form) View() string {
 		case i == f.focus:
 			style = selectedStyle
 		}
-		b.WriteString(style.Render(cell(fl.label, labelWidth)))
+		b.WriteString(style.Render(cell(f.label(fl.name), labelWidth)))
 		for j, line := range fl.lines() {
 			if j > 0 {
 				b.WriteString(strings.Repeat(" ", labelWidth))
@@ -697,16 +832,16 @@ func (f *form) viewHelp() string {
 	f.helpView.Width = max(f.width, 1)
 	f.helpView.Height = max(f.height-1-formFooterLines, 1)
 	f.helpView.SetContent(lipgloss.NewStyle().Width(f.helpView.Width).Render(f.helpContent(f.helpModels)))
-	return titleStyle.Render(rule("Aide — "+f.focusLabel(), max(f.width-2, 20))) + "\n" + f.helpView.View()
+	return titleStyle.Render(rule(f.T("form.title.help", f.focusLabel()), max(f.width-2, 20))) + "\n" + f.helpView.View()
 }
 
-// helpOrder is the labels of the fields as the help shows them: the focused
+// helpOrder is the names of the fields as the help shows them: the focused
 // one first, then the others in form order.
 func (f *form) helpOrder() []string {
-	order := []string{f.focusLabel()}
+	order := []string{f.focusName()}
 	for i := range f.fields {
 		if i != f.focus {
-			order = append(order, f.fields[i].label)
+			order = append(order, f.fields[i].name)
 		}
 	}
 	return order
@@ -714,14 +849,12 @@ func (f *form) helpOrder() []string {
 
 // helpContent is the text of the help: the focused field's paragraph, then
 // the others in form order, a blank line between them. models is what the
-// lister answered; what the « modèle » paragraph says of them follows it.
+// lister answered; what the model paragraph says of them follows it.
 func (f *form) helpContent(models []string) string {
-	texts := helpTexts()
 	var b strings.Builder
-	for _, label := range f.helpOrder() {
-		p := texts[label]
-		b.WriteString(titleStyle.Render(p.Title) + "\n" + p.Text + "\n")
-		if label == labelModele {
+	for _, name := range f.helpOrder() {
+		b.WriteString(titleStyle.Render(f.label(name)) + "\n" + f.helpText(name) + "\n")
+		if name == fieldModel {
 			if list := f.modelSection(models); list != "" {
 				b.WriteString("\n" + list + "\n")
 			}
