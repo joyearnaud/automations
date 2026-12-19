@@ -6,9 +6,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/notify"
+	"github.com/joyearnaud/automations/internal/state"
 )
 
 // The production runner carries the osascript notifier, with its defaults:
@@ -186,5 +188,41 @@ func TestFrenchMessages(t *testing.T) {
 	}
 	if code := Run([]string{"execute", "x", "--trigger", "zz"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "déclencheur « zz » inconnu: choisir schedule ou manual") {
 		t.Errorf("execute argument error in French: exit %d, %q", code, errb.String())
+	}
+	// The runs table stays machine-facing in every language: the status and
+	// trigger columns keep the raw codes the reference documents by position
+	// (completed, timeout… schedule, manual), or scripts parsing it would
+	// break; only the duration is in the user's language.
+	sd := state.Dir{Root: os.Getenv("AUTOMATIONS_STATE_DIR")}
+	hourAgo := time.Now().Add(-time.Hour)
+	for _, m := range []state.RunMeta{
+		{Slug: "demo", Trigger: state.TriggerSchedule, StartedAt: hourAgo, DurationSeconds: 45, Status: state.StatusTimeout},
+		{Slug: "demo", Trigger: state.TriggerManual, StartedAt: hourAgo.Add(time.Minute), DurationSeconds: 125, Status: state.StatusCompleted},
+	} {
+		id, err := sd.StartRun(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := sd.FinishRun(m.Slug, id, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out.Reset()
+	if code := Run([]string{"runs", "demo"}, &out, &errb); code != 0 {
+		t.Fatalf("runs exit = %d: %s", code, errb.String())
+	}
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("runs printed %d lines, want 2: %q", len(lines), out.String())
+	}
+	newest, oldest := strings.Split(lines[0], "  "), strings.Split(lines[1], "  ")
+	if len(newest) != 5 || len(oldest) != 5 {
+		t.Fatalf("runs lines = %q, want five cells each", out.String())
+	}
+	if newest[1] != "completed" || newest[2] != "manual" || newest[3] != "2 min" || newest[4] != "✓" {
+		t.Errorf("newest run line = %q, want the raw codes completed and manual", lines[0])
+	}
+	if oldest[1] != "timeout" || oldest[2] != "schedule" || oldest[3] != "45 s" || oldest[4] != "⏱" {
+		t.Errorf("oldest run line = %q, want the raw codes timeout and schedule", lines[1])
 	}
 }

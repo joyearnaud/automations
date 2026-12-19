@@ -80,11 +80,6 @@ Commandes :
 	"cli.list.no":          "non",
 	"cli.list.invalidFile": "fichier invalide: %v",
 
-	// cli.runs.<what>: the trigger column of runs, the labels of the
-	// interface; the status column reads status.<code>.
-	"cli.runs.trigger.manual":   "manuelle",
-	"cli.runs.trigger.schedule": "planifiée",
-
 	// cli.report.<what>: the refusals of report, verbatim.
 	"cli.report.noRun": "aucune exécution de « %s » à afficher",
 

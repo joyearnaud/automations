@@ -80,11 +80,6 @@ Commands:
 	"cli.list.no":          "no",
 	"cli.list.invalidFile": "invalid file: %v",
 
-	// cli.runs.<what>: the trigger column of runs; the status column reads
-	// status.<code>.
-	"cli.runs.trigger.manual":   "manual",
-	"cli.runs.trigger.schedule": "scheduled",
-
 	// cli.report.<what>: the refusals of report.
 	"cli.report.noRun": "no run of \"%s\" to display",
 

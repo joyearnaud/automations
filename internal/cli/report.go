@@ -45,8 +45,11 @@ func run(slug string, stdout, stderr io.Writer) int {
 }
 
 // runs prints the slug's runs, newest first, one line each: id, status,
-// trigger, duration and the status mark, the status, the trigger and the
-// duration in the user's language. A slug without a run prints nothing.
+// trigger, duration and the status mark. The status and trigger keep the
+// raw codes (completed, timeout… schedule, manual): the table is
+// machine-facing, scripts parse it by position and the reference documents
+// the codes; only the duration is in the user's language. A slug without a
+// run prints nothing.
 func runs(slug string, stdout, stderr io.Writer) int {
 	e, err := prodEnv()
 	if err != nil {
@@ -60,22 +63,10 @@ func runs(slug string, stdout, stderr io.Writer) int {
 	}
 	for _, m := range metas {
 		delay := i18n.Delay(current, time.Duration(m.DurationSeconds)*time.Second)
-		cells := []string{m.ID, i18n.T(current, "status."+m.Status), triggerLabel(m.Trigger), delay, state.Glyph(m.Status)}
+		cells := []string{m.ID, m.Status, m.Trigger, delay, state.Glyph(m.Status)}
 		fmt.Fprintln(stdout, strings.Join(cells, "  "))
 	}
 	return 0
-}
-
-// triggerLabel names a run's trigger in the user's language; an unknown one
-// is shown as is.
-func triggerLabel(trigger string) string {
-	switch trigger {
-	case state.TriggerSchedule:
-		return i18n.T(current, "cli.runs.trigger.schedule")
-	case state.TriggerManual:
-		return i18n.T(current, "cli.runs.trigger.manual")
-	}
-	return trigger
 }
 
 // report prints the report.md of one run of slug, the latest when id is
