@@ -248,7 +248,7 @@ associates with .command files, on the automation interface.`,
 	"tui.agenda.noReport":        "this entry has no report",
 	"tui.agenda.waiting":         "waiting",
 	"tui.agenda.omitted":         "slots left out",
-	"tui.agenda.others.one":      "… 1 other",
+	"tui.agenda.others.one":      "… %d other",
 	"tui.agenda.others.other":    "… %d others",
 	"tui.agenda.noSlot":          "0 slots due",
 

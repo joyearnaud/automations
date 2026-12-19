@@ -529,8 +529,8 @@ func TestGraphDetail_oneLineShowsFirstEntryAndOthersCount(t *testing.T) {
 		t.Errorf("one-line detail = %q, want the day's first entry with its others count", one)
 	}
 	lines = m.graphDetail(entries[:2], m.verdictsFor(a.Slug), 1)
-	if one := Strip(strings.Join(lines, "\n")); len(lines) != 1 || !strings.Contains(one, " · … 1 other") || strings.Contains(one, "others") {
-		t.Errorf("singular one-line detail = %q, want … 1 other", Strip(strings.Join(lines, "\n")))
+	if one := Strip(strings.Join(lines, "\n")); len(lines) != 1 || !strings.HasSuffix(one, " · … 1 other") {
+		t.Errorf("singular one-line detail = %q, want it to end in · … 1 other", one)
 	}
 }
 

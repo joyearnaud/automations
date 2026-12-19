@@ -253,7 +253,7 @@ celui que macOS associe aux fichiers .command, sur l'interface d'automation.`,
 	"tui.agenda.noReport":        "cette entrée n'a pas de rapport",
 	"tui.agenda.waiting":         "en attente",
 	"tui.agenda.omitted":         "créneaux omis",
-	"tui.agenda.others.one":      "… 1 autre",
+	"tui.agenda.others.one":      "… %d autre",
 	"tui.agenda.others.other":    "… %d autres",
 	"tui.agenda.noSlot":          "0 slot dû",
 
