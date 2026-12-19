@@ -254,29 +254,6 @@ func (r *Runner) recordMissed(a registry.Automation, slot time.Time, reason stri
 	return r.sd.FinishRun(a.Slug, id, m)
 }
 
-// Delay renders d as a short French duration, kept for the cli and the
-// tui until they carry a language (the runner itself uses i18n.Delay with
-// its own): "30 s", "2 min", "13 h", "5 h 5 min", "4 j", "4 j 3 h" (days and
-// hours past a day).
-func Delay(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return fmt.Sprintf("%d s", d/time.Second)
-	case d < time.Hour:
-		return fmt.Sprintf("%d min", d/time.Minute)
-	case d < 24*time.Hour:
-		if m := d % time.Hour / time.Minute; m != 0 {
-			return fmt.Sprintf("%d h %d min", d/time.Hour, m)
-		}
-		return fmt.Sprintf("%d h", d/time.Hour)
-	default:
-		if h := d % (24 * time.Hour) / time.Hour; h != 0 {
-			return fmt.Sprintf("%d j %d h", d/(24*time.Hour), h)
-		}
-		return fmt.Sprintf("%d j", d/(24*time.Hour))
-	}
-}
-
 // logf writes one line of the tick to r.Log, the standard logger when unset.
 func (r *Runner) logf(format string, args ...any) {
 	lg := r.Log

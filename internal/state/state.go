@@ -71,30 +71,6 @@ func Glyph(status string) string {
 	return "?"
 }
 
-// StatusLabel names a run status in French — réussie, échec, délai
-// dépassé, interrompue, pré-vérification négative, manquée, en cours — as
-// the interface and the end notification of a scheduled run show it; an
-// unknown one is shown as is. The single table: nothing keeps a copy.
-func StatusLabel(status string) string {
-	switch status {
-	case StatusCompleted:
-		return "réussie"
-	case StatusFailed:
-		return "échec"
-	case StatusTimeout:
-		return "délai dépassé"
-	case StatusInterrupted:
-		return "interrompue"
-	case StatusSkippedPrecheck:
-		return "pré-vérification négative"
-	case StatusMissed:
-		return "manquée"
-	case StatusRunning:
-		return "en cours"
-	}
-	return status
-}
-
 // Verdict is the verdict of a report: its first non-empty line, trimmed —
 // what the interface shows under "verdict :" in the detail pane, what the
 // end notification of a scheduled run says, and what the list reads to
@@ -106,16 +82,6 @@ func Verdict(report []byte) string {
 		}
 	}
 	return ""
-}
-
-// weekdayAbbr are the French abbreviations of the weekdays, in time.Weekday
-// order.
-var weekdayAbbr = [...]string{"dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."}
-
-// WeekdayAbbr is the French abbreviation of a weekday ("jeu." for a
-// Thursday); the commands and the interface date with it.
-func WeekdayAbbr(d time.Weekday) string {
-	return weekdayAbbr[d]
 }
 
 // DefaultRoot returns the state root: AUTOMATIONS_STATE_DIR when set,

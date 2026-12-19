@@ -10,6 +10,7 @@ import (
 
 	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/notify"
+	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/state"
 )
 
@@ -224,5 +225,54 @@ func TestFrenchMessages(t *testing.T) {
 	}
 	if oldest[1] != "timeout" || oldest[2] != "schedule" || oldest[3] != "45 s" || oldest[4] != "⏱" {
 		t.Errorf("oldest run line = %q, want the raw codes timeout and schedule", lines[1])
+	}
+	// The list table is the user's language end to end: the header, the
+	// oui/non of the enabled column, the weekday and the day-first date of
+	// both time cells — the fixture of the English list tests, asserted in
+	// French here (the runs above belong to demo, which has no registry
+	// file and never shows in the table).
+	paris, _ := time.LoadLocation("Europe/Paris")
+	st := registry.Store{Dir: os.Getenv("AUTOMATIONS_CONFIG_DIR")}
+	for _, a := range []registry.Automation{
+		{
+			Slug: "backup", Name: "Document backup", Enabled: true, Agent: "pi",
+			Cwd: "~/.local/share/automations/backup", Schedule: "daily 09:00",
+			Timezone: "Europe/Paris", GraceMinutes: 720, TimeoutMinutes: 60,
+			PrecheckTimeoutSeconds: 60, Prompt: "p",
+		},
+		{
+			Slug: "inventory", Name: "Weekly inventory", Enabled: false, Agent: "pi",
+			Model: "zai/glm-5.3-flash", Cwd: "~/notes", Schedule: "weekdays 09:00",
+			Timezone: "Europe/Paris", GraceMinutes: 720, TimeoutMinutes: 60,
+			PrecheckTimeoutSeconds: 60, Prompt: "p",
+		},
+	} {
+		if err := st.Save(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := sd.SaveAutomationState("backup", state.AutomationState{NextAt: time.Date(2026, 12, 8, 9, 0, 0, 0, paris)}); err != nil {
+		t.Fatal(err)
+	}
+	last := state.RunMeta{
+		Slug: "backup", StartedAt: time.Date(2026, 12, 3, 9, 0, 0, 0, paris),
+		Status: state.StatusCompleted, Trigger: state.TriggerSchedule, DurationSeconds: 240,
+	}
+	id, err := sd.StartRun(last)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sd.FinishRun(last.Slug, id, last); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if code := Run([]string{"list"}, &out, &errb); code != 0 {
+		t.Fatalf("list exit = %d: %s", code, errb.String())
+	}
+	want := "SLUG  NOM  AGENT  HORAIRE  ACTIVÉE  PROCHAINE  DERNIER\n" +
+		"backup  Document backup  pi  daily 09:00  oui  mar. 08/12 09:00  ✓ 03/12 09:00\n" +
+		"inventory  Weekly inventory  pi  weekdays 09:00  non  —  ∅\n"
+	if out.String() != want {
+		t.Errorf("list in French:\ngot:\n%swant:\n%s", out.String(), want)
 	}
 }

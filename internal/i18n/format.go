@@ -32,8 +32,8 @@ func DateFormat(lang Language) (short, day, clock string) {
 	return "01/02", "02", "15:04"
 }
 
-// Delay renders d compactly in lang, the algorithm of runner.Delay with a
-// per-language day unit.
+// Delay renders d compactly in lang — seconds, minutes, hours, then
+// days — with a per-language day unit.
 func Delay(lang Language, d time.Duration) string {
 	day := dayUnit[orEnglish(lang)]
 	switch {

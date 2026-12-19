@@ -190,7 +190,7 @@ func TestValidate_errors(t *testing.T) {
 }
 
 func TestValidate_refusesPromptThatBreaksLiteralString(t *testing.T) {
-	for _, p := range []string{"before ''' after", "ligne un\r\nligne deux"} {
+	for _, p := range []string{"before ''' after", "line one\r\nline two"} {
 		a := sample()
 		a.Prompt = p
 		if err := registry.Validate(a); err == nil {

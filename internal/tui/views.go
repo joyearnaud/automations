@@ -367,8 +367,9 @@ func viewHistory(m *model) string {
 	b.WriteString(titleStyle.Render(rule(m.T("tui.history.title", m.selected().Name), max(m.width-2, 20))) + "\n")
 	// The trigger column takes the widest of its cells, the header's label
 	// and the rows' values, with one column of gap after it: the header's
-	// duration label stands free after it, and this keeps the header inside
-	// narrow terminals in every language.
+	// duration label stands free after it, and the header fits while that
+	// free label is no wider than the column budget at the probe's width —
+	// 62 columns today, the narrowest terminal the history snapshot probes.
 	triggerW := lipgloss.Width(m.T("tui.history.trigger")) + 1
 	for _, run := range m.runs {
 		triggerW = max(triggerW, lipgloss.Width(m.triggerLabel(run.Trigger))+1)

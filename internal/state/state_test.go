@@ -241,35 +241,6 @@ func TestGlyph(t *testing.T) {
 	}
 }
 
-func TestWeekdayAbbr(t *testing.T) {
-	for d, want := range []string{"dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."} {
-		if got := state.WeekdayAbbr(time.Weekday(d)); got != want {
-			t.Errorf("weekday %d: %q, want %q", d, got, want)
-		}
-	}
-}
-
-// StatusLabel names every status in French, as the interface and the end
-// notification show it; an unknown one is shown as is.
-func TestStatusLabel(t *testing.T) {
-	cases := map[string]string{
-		state.StatusCompleted:       "réussie",
-		state.StatusFailed:          "échec",
-		state.StatusTimeout:         "délai dépassé",
-		state.StatusInterrupted:     "interrompue",
-		state.StatusSkippedPrecheck: "pré-vérification négative",
-		state.StatusMissed:          "manquée",
-		state.StatusRunning:         "en cours",
-		"":                          "",
-		"bogus":                     "bogus",
-	}
-	for status, want := range cases {
-		if got := state.StatusLabel(status); got != want {
-			t.Errorf("StatusLabel(%q) = %q, want %q", status, got, want)
-		}
-	}
-}
-
 // Verdict is the first non-empty line of the report, trimmed — the one
 // table for the detail pane, the notification and the list's bullet; blank
 // lines are skipped, and a blank report has none.

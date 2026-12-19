@@ -2,7 +2,7 @@ package messages
 
 // English holds the messages of the "en" language, grouped by prefix.
 var English = map[string]string{
-	// status.<code>: the run statuses, state.StatusLabel's English.
+	// status.<code>: the run statuses' English.
 	"status.completed":        "completed",
 	"status.failed":           "failed",
 	"status.timeout":          "timed out",
