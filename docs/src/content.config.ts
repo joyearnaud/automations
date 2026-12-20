@@ -16,6 +16,7 @@ export const collections = {
         'footer.changelog': z.string(),
         'footer.github': z.string(),
         'footer.builtFor': z.string(),
+        'footer.nav': z.string(),
       }),
     }),
   }),

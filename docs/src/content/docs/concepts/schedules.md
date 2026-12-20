@@ -26,7 +26,7 @@ Details of the grammar:
 - **Cron expressions** must contain **exactly five fields** (`minute hour day-of-month month day-of-week`), parsed by `robfig/cron/v3`'s `cron.ParseStandard`. Six-field seconds expressions and `@daily`-style descriptors are not accepted.
 - **Future occurrence required**: `Validate` checks that `s.Next(time.Now())` is non-zero, rejecting unsatisfiable cron dates such as `cron 0 9 30 2 *` with `planification « <spec> »: aucune occurrence future` *(schedule `<spec>`: no future occurrence)*.
 
-`Schedule.String()` renders the canonical form used in `automation list` (for example `weekdays 09:00` or `cron 0 9 * * 1-5`). The TUI detail pane displays a French translation (`chaque heure`, `quotidien 09:00`, `jours ouvrés 09:00`, `chaque lun. 11:00`, or the `cron …` spec).
+`Schedule.String()` renders the canonical form used in `automation list` (for example `weekdays 09:00` or `cron 0 9 * * 1-5`). The TUI detail pane displays a translation in the active language — `hourly`, `daily 09:00`, `weekdays 09:00`, `every Mon 11:00` in English; `chaque heure`, `quotidien 09:00`, `jours ouvrés 09:00`, `chaque lun. 11:00` in French — or the `cron …` spec.
 
 ## Timezones (`timezone`)
 

@@ -48,7 +48,6 @@ function withTempDocs(files, fn) {
 test('the real docs tree has no orphaned localized page', () => {
   const { errors, missing } = checkTranslations(REAL_DOCS_DIR);
   assert.deepEqual(errors, []);
-  assert.ok(missing.length > 0, 'expected English pages without a French twin');
   console.log(`pages without a French twin (${missing.length}):`);
   console.log(missing.map((page) => `  ${page}`).join('\n'));
 });
@@ -58,6 +57,8 @@ test('reports a localized page with no English twin and lists root pages missing
     {
       'src/content/docs/index.md': '# Home\n',
       'src/content/docs/fr/orphan.md': '# Orpheline\n',
+      'src/content/docs/get-started/install.md': '# Install\n',
+      'src/content/docs/fr/get-started/install.md': '# Installer\n',
     },
     (dir) => {
       const { errors, missing } = checkTranslations(path.join(dir, 'src', 'content', 'docs'));

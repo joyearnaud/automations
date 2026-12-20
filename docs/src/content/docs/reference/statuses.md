@@ -14,7 +14,7 @@ Every run stores a language-neutral `status` code and `trigger` code in `meta.js
 | Code | Glyph | English | French | ANSI 256 | When set |
 |---|---|---|---|---|---|
 | `completed` | `✓` | completed | `réussie` | `10` (green) | Agent or command exited `0` with a non-empty `report.md`. |
-| `failed` | `✗` | failed | `échec` | `9` (red) | Non-zero exit code, empty `report.md` (`rapport vide`), missing agent binary, or I/O error. |
+| `failed` | `✗` | failed | `échec` | `9` (red) | Non-zero exit code, empty `report.md` (`empty report`; French `rapport vide`), missing agent binary, or I/O error. |
 | `timeout` | `⏱` | timed out | `délai dépassé` | `214` (orange) | Exceeded `timeout_minutes` (`plafond de <N> min atteint`, `exit_code = -1`). |
 | `interrupted` | `⚠` | interrupted | `interrompue` | `11` (yellow) | Cancelled with `ctrl+c` / `SIGTERM` (`annulée`) or reconciled after process death (`interrompue (pid mort)`). |
 | `skipped_precheck` | `–` | precheck negative | `pré-vérification négative` | `8` (grey) | Scheduled run whose `precheck` exited non-zero, hit `precheck_timeout_seconds`, or failed to start. Posts no macOS notification. |
@@ -23,39 +23,39 @@ Every run stores a language-neutral `status` code and `trigger` code in `meta.js
 
 ### Non-status and fallback glyphs
 
-| Condition | Glyph | Display label | English | ANSI 256 | Source |
+| Condition | Glyph | English display label | French | ANSI 256 | Source |
 |---|---|---|---|---|---|
-| Never run *(no runs yet)* | `∅` | `jamais exécutée` *(TUI detail)* | never run | `241` (dimmed) | `internal/cli/list.go`, `internal/tui/views.go`, `internal/tui/color.go` |
-| Unknown status *(unrecognized code)* | `?` | *(raw status string as-is)* | unknown | `241` (dimmed) | `state.Glyph`, `tui.StatusColor` |
+| Never run *(no runs yet)* | `∅` | `never ran` *(TUI detail)* | `jamais exécutée` | `241` (dimmed) | `internal/cli/list.go`, `internal/tui/views.go`, `internal/tui/color.go` |
+| Unknown status *(unrecognized code)* | `?` | *(raw status string as-is)* | *(same)* | `241` (dimmed) | `state.Glyph`, `tui.StatusColor` |
 
 ### Derived marks of the agenda and graph views
 
-These marks are computed at render time by `internal/tui/activity.go` from the automation's schedule and the runs of the displayed range. **They are never stored in `meta.json`** (nor in any other file): no run status code stands for them, and they carry no French status label of their own.
+These marks are computed at render time by `internal/tui/activity.go` from the automation's schedule and the runs of the displayed range. **They are never stored in `meta.json`** (nor in any other file): no run status code stands for them, and they carry no status label of their own.
 
-| Meaning | Glyph | Display label | English | ANSI 256 | When shown |
+| Meaning | Glyph | English display label | French | ANSI 256 | When shown |
 |---|---|---|---|---|---|
-| Pending future slot | `·` | `en attente` *(graph detail)* | pending | `241` (dimmed) | A scheduled slot still in the future (`slot > now`), on an enabled automation whose schedule parses. |
-| Catch-up slot within grace | `…` | `en attente` *(graph detail)* | waiting for its run | `12` (blue, the `running` colour) | A scheduled slot past due but not yet past `grace_minutes + 2 min`: the tick may still launch it. |
-| Computed missed slot | `⊘` | `manquée` *(graph detail)* | computed missed | `8` (grey, the `missed` colour) | A scheduled slot past its grace window (`slot + grace_minutes + 2 min`) with no recorded run filling it — the tick wrote no `missed` record for it. |
-| Capped day | `+` | `créneaux omis` *(graph detail)* | slots left out | `241` (dimmed) | A day whose schedule has more than 96 slots: the first 96 are enumerated, the rest are left out rather than hanging the rendering. |
-| Count in a cell | `+N` | — | N more entries | `241` (dimmed) | The agenda shows at most four marks per cell, the graph the last entry's mark; `+N` counts the entries left out of that cell. |
+| Pending future slot | `·` | `waiting` *(graph detail)* | `en attente` | `241` (dimmed) | A scheduled slot still in the future (`slot > now`), on an enabled automation whose schedule parses. |
+| Catch-up slot within grace | `…` | `waiting` *(graph detail)* | `en attente` | `12` (blue, the `running` colour) | A scheduled slot past due but not yet past `grace_minutes + 2 min`: the tick may still launch it. |
+| Computed missed slot | `⊘` | `missed` *(graph detail)* | `manquée` | `8` (grey, the `missed` colour) | A scheduled slot past its grace window (`slot + grace_minutes + 2 min`) with no recorded run filling it — the tick wrote no `missed` record for it. |
+| Capped day | `+` | `slots left out` *(graph detail)* | `créneaux omis` | `241` (dimmed) | A day whose schedule has more than 96 slots: the first 96 are enumerated, the rest are left out rather than hanging the rendering. |
+| Count in a cell | `+N` | — | — | `241` (dimmed) | The agenda shows at most four marks per cell, the graph the last entry's mark; `+N` counts the entries left out of that cell. |
 
 A scheduled run fills the earliest unfilled slot whose window `[slot, slot + grace_minutes + 2 min]` contains its start; its mark keeps the run's own glyph (`state.Glyph`) in `tui.RunColor`'s color — the verdict color for a `completed` run — and is not one of the marks above. A disabled automation enumerates no slot, so none of `·`, `…`, `⊘` or `+` appears on its row; its recorded runs of the range are still shown.
 
-In the TUI list pane (`internal/tui/views.go`), a row ends with the glyph of the latest run — the status's own sign (`state.Glyph`, `∅` when never run) — in `tui.RunColor`'s color (`internal/tui/color.go`): the color of the run's **verdict** when the run is `completed` and its report opens with a sign (green for `🟢`, yellow for `🟡`/`⚠️`, red for `🔴`), otherwise `StatusColor` (`241` when never run). A run that is not `completed` keeps its status color whatever its report says. The glyph of `dernière :` in the detail pane, the glyphs of the history and the `DERNIER` glyph of `automation list` follow the same rule; `automation runs` prints its glyphs uncolored. There is no bullet: a disabled automation's row is dimmed (`241`), its cursor aside. A disabled automation displays a dimmed hollow bullet `○` (`241`).
+In the TUI list pane (`internal/tui/views.go`), a row ends with the glyph of the latest run — the status's own sign (`state.Glyph`, `∅` when never run) — in `tui.RunColor`'s color (`internal/tui/color.go`): the color of the run's **verdict** when the run is `completed` and its report opens with a sign (green for `🟢`, yellow for `🟡`/`⚠️`, red for `🔴`), otherwise `StatusColor` (`241` when never run). A run that is not `completed` keeps its status color whatever its report says. The glyph of `last:` (`dernière :` in French) in the detail pane, the glyphs of the history and the `LAST` (`DERNIER`) glyph of `automation list` follow the same rule; `automation runs` prints its glyphs uncolored. There is no bullet: a disabled automation's row is dimmed (`241`), its cursor aside. A disabled automation displays a dimmed hollow bullet `○` (`241`).
 
 ## Triggers
 
 `triggerLabel` (`internal/tui/views.go`) translates the two `state.Trigger*` constants stored in `meta.json`:
 
-| Code | French label | English | Behavior |
+| Code | English | French | Behavior |
 |---|---|---|---|
-| `schedule` | `planifiée` | scheduled | Started by `automation tick` (`execute <slug> --trigger schedule`). Evaluates `precheck` when set and posts macOS notifications (start, end, missed). |
-| `manual` | `manuelle` | manual | Started by `automation run`, `automation execute` (default or `--trigger manual`), or TUI `r`. Skips `precheck`, leaves `next_at` untouched, and posts no macOS notifications. |
+| `schedule` | scheduled | `planifiée` | Started by `automation tick` (`execute <slug> --trigger schedule`). Evaluates `precheck` when set and posts macOS notifications (start, end, missed). |
+| `manual` | manual | `manuelle` | Started by `automation run`, `automation execute` (default or `--trigger manual`), or TUI `r`. Skips `precheck`, leaves `next_at` untouched, and posts no macOS notifications. |
 
 ## Verdict line signs
 
-`state.Verdict` (`internal/state/state.go`) is the verdict of a report: its first non-empty trimmed line. The TUI detail pane (`verdict : ...`), the end-of-run macOS notification (its message), and the color of a `completed` run's marks all take it from there. `verdictStyle` (`internal/tui/color.go`) renders the TUI verdict line bold, colored when the line starts with one of three signs; `tui.RunColor` gives the run's glyph the color of the same sign:
+`state.Verdict` (`internal/state/state.go`) is the verdict of a report: its first non-empty trimmed line. The TUI detail pane (`verdict:`; French `verdict :`), the end-of-run macOS notification (its message), and the color of a `completed` run's marks all take it from there. `verdictStyle` (`internal/tui/color.go`) renders the TUI verdict line bold, colored when the line starts with one of three signs; `tui.RunColor` gives the run's glyph the color of the same sign:
 
 | Opening sign | ANSI 256 | Color | Typical meaning |
 |---|---|---|---|

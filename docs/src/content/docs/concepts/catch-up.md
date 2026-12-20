@@ -11,7 +11,7 @@ Unlike traditional `cron`, which silently forgets jobs that fall due while a lap
 
 Once a minute, `launchd` runs `automation tick`, which updates `tick.state` first and then calls `tickAutomation` for every valid automation in the registry:
 
-1. **Reconcile dead PIDs**: any prior `running` run whose process died is rewritten to `interrupted` (`interrompue (pid mort)`).
+1. **Reconcile dead PIDs**: any prior `running` run whose process died is rewritten to `interrupted` (`interrupted (dead pid)`; French `interrompue (pid mort)`).
 2. **Initialize fresh state**: if `state.json` does not exist, `next_at` is zero, or `schedule`/`timezone` changed since `state.json` was written, the tick computes `next_at = sched.Next(now)`, saves `state.json`, and stops for this tick — a brand-new or freshly rescheduled automation never fires immediately or records a missed run.
 3. **Skip if disabled or not yet due**: if `enabled = false` or `now < next_at`, the tick does nothing.
 4. **Consume the slot first**: once `now >= next_at`, `slot := st.NextAt` is saved locally and `st.NextAt` is immediately advanced to `sched.Next(now)` and written to `state.json` **before** anything is recorded or spawned. Even if spawning or logging fails later, the same slot will never be replayed on the next minute.
@@ -33,12 +33,12 @@ Once a minute, `launchd` runs `automation tick`, which updates `tick.state` firs
 If no run for that slug is already alive (`HasRunningRun`), the tick spawns `automation execute <slug> --trigger schedule` detached in its own session (`Setsid: true`) and logs:
 
 ```text
-<slug>: lancée (planifiée HH:MM, <delay> de retard)
+<slug>: launched (scheduled HH:MM, <delay> late)
 ```
 
-*(English: "`<slug>`: launched (scheduled HH:MM, `<delay>` late)".)*
+*(French: `<slug>: lancée (planifiée HH:MM, <delay> de retard)`.)*
 
-If a run for that slug is already in progress, the tick refuses to overlap it and logs `<slug>: exécution déjà en cours` *(run already in progress)*.
+If a run for that slug is already in progress, the tick refuses to overlap it and logs `<slug>: run already in progress` (French `<slug>: exécution déjà en cours`).
 
 ### Past the grace window (`late > grace + 1m`)
 
@@ -46,11 +46,11 @@ The automation is **not** launched. Instead:
 
 1. `recordMissed` creates a run entry under `<slug>/runs/<RunID(slot)>` with `trigger = "schedule"`, `started_at = finished_at = slot` (in the automation's timezone), `status = "missed"`, `pid = 0`, and:
    ```text
-   manquée : <late> de retard, délai <grace>
+   missed: <late> late, window <grace>
    ```
-   *(English: "missed: `<late>` late, window `<grace>`".)* No `rapport.md` is written because no agent ran.
-2. The tick posts a macOS **missed** notification (`⊘ créneau manqué`; see [Notifications](/automations/concepts/notifications/)).
-3. The tick logs `<slug>: manquée (<late> de retard, délai <grace>)` to `launchd.log`.
+   *(French: `manquée : <late> de retard, délai <grace>`.)* No `report.md` is written because no agent ran.
+2. The tick posts a macOS **missed** notification (`⊘ missed slot`; French `⊘ créneau manqué`; see [Notifications](/automations/concepts/notifications/)).
+3. The tick logs `<slug>: missed (<late> late, window <grace>)` (French `<slug>: manquée (<late> de retard, délai <grace>)`) to `launchd.log`.
 
 ## First overdue slot and at most one launch per tick
 

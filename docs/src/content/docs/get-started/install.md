@@ -49,7 +49,7 @@ export PATH="$PATH:$(go env GOPATH)/bin"
 
 Homebrew needs no such step, since it links `automation` into its `bin` directory, already on `PATH`.
 
-Check that it worked: `automation help` prints the French command summary (`Usage : automation <commande> [arguments]`) to stderr and exits with code `2`.
+Check that it worked: `automation help` prints the command summary in the active language (`Usage: automation <command> [arguments]` in English, `Usage : automation <commande> [arguments]` in French) to stderr and exits with code `2`.
 
 </details>
 

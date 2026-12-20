@@ -2,5 +2,6 @@
   "footer.docs": "Documentation",
   "footer.changelog": "Journal des modifications",
   "footer.github": "GitHub",
-  "footer.builtFor": "Apache-2.0 · conçu pour macOS et launchd"
+  "footer.builtFor": "Apache-2.0 · conçu pour macOS et launchd",
+  "footer.nav": "Pied de page"
 }
