@@ -25,6 +25,7 @@ const REPO_FILES_READ = [
   'docs/src/content/docs/reference/toml-fields.md',
   'docs/src/content/docs/reference/keybindings.md',
   'docs/src/content/docs/reference/statuses.md',
+  'docs/src/content/docs/fr/reference/statuses.md',
   'docs/src/content/docs/reference/environment.md',
   'docs/src/content/docs/reference/files.md',
 ];
@@ -259,6 +260,14 @@ const MATCHING_STATUSES_MD = `# Statuses
 Triggers: \`schedule\`, \`manual\`.
 `;
 
+const MATCHING_FR_STATUSES_MD = `# Statuts
+
+| Code | Glyphe | Français | Anglais |
+|---|---|---|---|
+| \`completed\` | \`✓\` | \`réussie\` | completed |
+| \`interrupted\` | \`⚠\` | \`interrompue\` | interrupted |
+`;
+
 const MATCHING_ENV_MD = `# Environment
 
 - \`AUTOMATIONS_CONFIG_DIR\`
@@ -307,6 +316,7 @@ function baseFixture(overrides = {}) {
     'docs/src/content/docs/reference/toml-fields.md': MATCHING_TOML_MD,
     'docs/src/content/docs/reference/keybindings.md': MATCHING_KEYS_MD,
     'docs/src/content/docs/reference/statuses.md': MATCHING_STATUSES_MD,
+    'docs/src/content/docs/fr/reference/statuses.md': MATCHING_FR_STATUSES_MD,
     'docs/src/content/docs/reference/environment.md': MATCHING_ENV_MD,
     'docs/src/content/docs/reference/files.md': MATCHING_FILES_MD,
     ...overrides,
@@ -322,6 +332,24 @@ test('readMessageMap returns the message table of a language file', () => {
 
 test('readMessageMap returns null for a language without a message file', () => {
   assert.equal(readMessageMap('xx'), null);
+});
+
+test('readMessageMap names the file and the key on a Go escape JSON cannot decode', () => {
+  const enGo = [
+    'package messages',
+    '',
+    'var English = map[string]string{',
+    '\t"status.bad": "caf\\q",',
+    '}',
+    '',
+  ].join('\n');
+  withTempRepo({ 'internal/i18n/messages/en.go': enGo }, (dir) => {
+    assert.throws(() => readMessageMap('en', dir), (err) => {
+      assert.match(err.message, /internal\/i18n\/messages\/en\.go/);
+      assert.match(err.message, /status\.bad/);
+      return true;
+    });
+  });
 });
 
 test('passes when every extracted Go symbol is documented in its reference page', () => {
@@ -443,6 +471,20 @@ test('a missing French status label on the real page is reported once', () => {
     (dir) => {
       const { errors } = verifyReference(dir);
       assert.deepEqual(errors, ['reference/statuses.md: missing French label "échec"']);
+    }
+  );
+});
+
+test('a missing French status label on the French page is reported', () => {
+  const frStatusesMd = fs.readFileSync(
+    path.join(REPO_ROOT, 'docs/src/content/docs/fr/reference/statuses.md'),
+    'utf8'
+  );
+  withRepoCopy(
+    { 'docs/src/content/docs/fr/reference/statuses.md': frStatusesMd.replace('`échec`', '') },
+    (dir) => {
+      const { errors } = verifyReference(dir);
+      assert.deepEqual(errors, ['fr/reference/statuses.md: missing French label "échec"']);
     }
   );
 });

@@ -1,8 +1,9 @@
 ---
 import { landing } from '../i18n/landing';
 
-const locale = Astro.currentLocale === 'fr' ? 'fr' : 'en';
-const l = landing[locale];
+// Any locale absent from the dictionary falls back to English.
+const locale = Astro.currentLocale ?? 'en';
+const l = landing[locale] ?? landing.en;
 ---
 
 <div class="landing not-content">
@@ -16,6 +17,7 @@ const l = landing[locale];
         <p class="lead reveal d3" set:html={l['hero.lead']} />
         <div class="actions reveal d3">
           <a class="link p" href="#quick">{l['hero.getStarted']}</a>
+          {/* English page until issue #7 ships its French twin; then make it /automations/fr/get-started/requirements/. */}
           <a class="link" href="/automations/get-started/requirements/">{l['hero.browseWiki']}</a>
         </div>
         <p class="install reveal d3">

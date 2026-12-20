@@ -196,7 +196,9 @@ function extractGoFuncBody(strippedGo, funcName) {
  * `var <Name> = map[string]string{…}` literal of
  * `internal/i18n/messages/<code>.go`, one `"key": "value"` pair per line
  * with the Go escapes decoded. Returns null when the file or the literal
- * is missing.
+ * is missing. Back-quoted raw values (`cli.usage`, `cli.notify.*Help`) do
+ * not match the pair regex and are skipped. Throws when a pair holds a Go
+ * escape JSON does not decode, naming the file and the key.
  */
 export function readMessageMap(code, repoRoot = DEFAULT_REPO_ROOT) {
   const raw = readOptionalFile(
@@ -211,8 +213,13 @@ export function readMessageMap(code, repoRoot = DEFAULT_REPO_ROOT) {
   if (closeBrace < 0) return null;
   const body = stripped.slice(openBrace + 1, closeBrace);
   const table = {};
+  const relPath = `internal/i18n/messages/${code}.go`;
   for (const pair of body.matchAll(/"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) {
-    table[JSON.parse(`"${pair[1]}"`)] = JSON.parse(`"${pair[2]}"`);
+    try {
+      table[JSON.parse(`"${pair[1]}"`)] = JSON.parse(`"${pair[2]}"`);
+    } catch (err) {
+      throw new Error(`${relPath}: cannot decode message "${pair[1]}": ${err.message}`);
+    }
   }
   return table;
 }
@@ -471,14 +478,29 @@ export function verifyReference(repoRoot) {
   {
     const listGo = readGo('internal/cli/list.go');
     const statusesMd = readRef('statuses.md');
+    const frStatusesMd = readOptionalFile(
+      path.join(root, 'docs', 'src', 'content', 'docs', 'fr', 'reference', 'statuses.md')
+    );
+    if (frStatusesMd === null) {
+      errors.push('missing reference page: docs/src/content/docs/fr/reference/statuses.md');
+    }
     if (stateGo !== null && listGo !== null && statusesMd !== null) {
       const statuses = extractStringConstants(stateGo, 'Status');
       const triggers = extractStringConstants(stateGo, 'Trigger');
       const glyphBody = extractGoFuncBody(stateGo, 'Glyph');
       const glyphs = glyphBody ? extractReturnStrings(glyphBody) : [];
       const noRunGlyphs = extractNoRunGlyphs(listGo);
-      const enMessages = readMessageMap('en', root);
-      const frMessages = readMessageMap('fr', root);
+      const readMessages = (code) => {
+        try {
+          return { table: readMessageMap(code, root), error: null };
+        } catch (err) {
+          return { table: null, error: err.message };
+        }
+      };
+      const enRead = readMessages('en');
+      const frRead = readMessages('fr');
+      const enMessages = enRead.table;
+      const frMessages = frRead.table;
 
       if (statuses.length === 0) {
         errors.push('internal/state/state.go: could not extract Status* constants');
@@ -489,10 +511,14 @@ export function verifyReference(repoRoot) {
       if (glyphs.length === 0) {
         errors.push('internal/state/state.go: could not extract Glyph symbols');
       }
-      if (enMessages === null) {
+      if (enRead.error !== null) {
+        errors.push(enRead.error);
+      } else if (enMessages === null) {
         errors.push('internal/i18n/messages/en.go: could not extract message map');
       }
-      if (frMessages === null) {
+      if (frRead.error !== null) {
+        errors.push(frRead.error);
+      } else if (frMessages === null) {
         errors.push('internal/i18n/messages/fr.go: could not extract message map');
       }
       if (!noRunGlyphs || noRunGlyphs.length === 0) {
@@ -530,7 +556,6 @@ export function verifyReference(repoRoot) {
         if (frMessages !== null && !(key in frMessages)) {
           errors.push(`internal/i18n/messages/fr.go: missing status key "${key}"`);
         }
-        checked += 1;
         if (!statusesMd.includes(enLabel)) {
           errors.push(`reference/statuses.md: missing English label "${enLabel}"`);
         }
@@ -539,6 +564,10 @@ export function verifyReference(repoRoot) {
           checked += 1;
           if (!statusesMd.includes(frLabel)) {
             errors.push(`reference/statuses.md: missing French label "${frLabel}"`);
+          }
+          checked += 1;
+          if (frStatusesMd !== null && !frStatusesMd.includes(frLabel)) {
+            errors.push(`fr/reference/statuses.md: missing French label "${frLabel}"`);
           }
         }
       }

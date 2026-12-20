@@ -48,8 +48,8 @@ function withTempDocs(files, fn) {
 test('the real docs tree has no orphaned localized page', () => {
   const { errors, missing } = checkTranslations(REAL_DOCS_DIR);
   assert.deepEqual(errors, []);
-  console.log(`pages without a French twin (${missing.length}):`);
-  console.log(missing.map((page) => `  ${page}`).join('\n'));
+  console.log(`pages without a localized twin (${missing.length}):`);
+  console.log(missing.map((page) => `- docs/src/content/docs/${page}`).join('\n'));
 });
 
 test('reports a localized page with no English twin and lists root pages missing a twin', () => {
@@ -64,7 +64,7 @@ test('reports a localized page with no English twin and lists root pages missing
       const { errors, missing } = checkTranslations(path.join(dir, 'src', 'content', 'docs'));
       assert.equal(errors.length, 1);
       assert.match(errors[0], /fr\/orphan\.md/);
-      assert.deepEqual(missing, ['index.md']);
+      assert.deepEqual(missing, ['fr/index.md']);
     }
   );
 });
@@ -86,6 +86,27 @@ test('reads the declared locales from astro.config.mjs', () => {
       assert.equal(errors.length, 1);
       assert.match(errors[0], /de\/seule\.md/);
       assert.deepEqual(missing, []);
+    }
+  );
+});
+
+test('lists a page missing from a second locale even when another locale has it', () => {
+  withTempDocs(
+    {
+      'astro.config.mjs': ASTRO_CONFIG.replace(
+        "fr: { label: 'Français', lang: 'fr' },",
+        "fr: { label: 'Français', lang: 'fr' },\n        de: { label: 'Deutsch', lang: 'de' },"
+      ),
+      'src/content/docs/index.md': '# Home\n',
+      'src/content/docs/guide.md': '# Guide\n',
+      'src/content/docs/fr/index.md': '# Accueil\n',
+      'src/content/docs/fr/guide.md': '# Guide fr\n',
+      'src/content/docs/de/index.md': '# Start\n',
+    },
+    (dir) => {
+      const { errors, missing } = checkTranslations(path.join(dir, 'src', 'content', 'docs'));
+      assert.deepEqual(errors, []);
+      assert.deepEqual(missing, ['de/guide.md']);
     }
   );
 });

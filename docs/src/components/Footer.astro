@@ -12,7 +12,9 @@ const t = Astro.locals.t;
       <strong>automation<span>.</span></strong> {t('footer.builtFor')}
     </p>
     <nav class="auto-footer-links" aria-label={t('footer.nav')}>
+      {/* English page until issue #7 ships its French twin; then make it /automations/fr/get-started/requirements/. */}
       <a href="/automations/get-started/requirements/">{t('footer.docs')}</a>
+      {/* English page until issue #7 ships its French twin; then make it /automations/fr/changelog/. */}
       <a href="/automations/changelog/">{t('footer.changelog')}</a>
       <a href="https://github.com/joyearnaud/automations">{t('footer.github')}</a>
     </nav>

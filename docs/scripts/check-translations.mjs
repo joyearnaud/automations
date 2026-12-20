@@ -129,7 +129,8 @@ function walkPages(dir) {
  * `root`) contributes its pages under docsDir/<locale>. A localized page with
  * no English twin at the same relative path is an error (the site must not
  * ship a translation of a page that does not exist); an English page with no
- * translated twin is only reported as missing.
+ * translated twin is reported as missing under its locale (`<locale>/<path>`),
+ * so a page present in one locale never hides its absence in another.
  */
 export function checkTranslations(docsDir) {
   const configPath = findAstroConfig(docsDir);
@@ -149,8 +150,8 @@ export function checkTranslations(docsDir) {
       }
     }
     for (const rel of rootPages) {
-      if (!localePageSet.has(rel) && !missing.includes(rel)) {
-        missing.push(rel);
+      if (!localePageSet.has(rel)) {
+        missing.push(`${locale}/${rel}`);
       }
     }
   }

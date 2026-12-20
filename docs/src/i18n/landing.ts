@@ -120,9 +120,11 @@ const fr = {
     '# installe le binaire (Homebrew, ou go install …/cmd/automation@latest)',
   'quick.shell.commentLoad': "# charge l'horloge (launchd, un passage par minute)",
   'quick.shell.commentOpen': "# ouvre l'interface, appuyez sur n pour créer",
-  'quick.example.name': 'Rapport de statut du matin',
+  'quick.example.name': 'Morning status report',
   'quick.example.prompt':
     'Exécute `uptime` et `df -h /` : le rapport est leur sortie, conservée telle quelle.',
 } satisfies Record<keyof typeof en, string>;
 
-export const landing = { en, fr };
+// A locale absent from the dictionary is allowed: Landing.astro falls back to
+// English when landing[locale] is undefined.
+export const landing: Partial<Record<string, typeof en>> & { en: typeof en } = { en, fr };

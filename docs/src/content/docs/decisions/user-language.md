@@ -40,7 +40,7 @@ An English page with no French twin falls back to English with a notice; a Frenc
 
 ### A third language
 
-One `internal/i18n/messages/<code>.go` file with its map literal, one registration in `messages.go`, one entry in `i18n.Supported`, and for the site one `docs/src/content/docs/<code>/` directory. Tests fail while a message file misses a key of English or a declared language lacks its file, so the compiler and the test suite say what is missing.
+One `internal/i18n/messages/<code>.go` file with its map literal, one registration in `messages.go`, one entry in `i18n.Supported`, and for the site: the locale in `docs/astro.config.mjs`, a dictionary object in `docs/src/i18n/landing.ts`, its code in `LANGS` in `docs/scripts/generate-snapshots.mjs`, the captures directory `docs/src/assets/captures/<code>/` and the pages directory `docs/src/content/docs/<code>/`. Tests fail while a message file misses a key of English or a declared language lacks its file, so the compiler and the test suite say what is missing.
 
 ## Consequences
 
