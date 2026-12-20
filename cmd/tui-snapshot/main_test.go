@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/tui"
 )
 
@@ -107,6 +108,20 @@ func TestRun_languageFlag(t *testing.T) {
 	if code := run([]string{"-lang", "xx"}, &out, &errb); code != 2 || out.Len() != 0 ||
 		!strings.Contains(errb.String(), `unknown language "xx": en or fr`) || !strings.Contains(errb.String(), "Usage: tui-snapshot") {
 		t.Errorf("-lang xx: exit %d, stdout %q, stderr %q", code, out.String(), errb.String())
+	}
+}
+
+// -lang sets the process default the way cli.Run does: package-level error
+// builders print in the capture's language.
+func TestRun_languageFlagSetsTheDefault(t *testing.T) {
+	t.Cleanup(func() { i18n.SetDefault(i18n.English) })
+	var out, errb bytes.Buffer
+	if code := run([]string{"-lang", "fr"}, &out, &errb); code != 0 || i18n.Default() != i18n.French {
+		t.Errorf("-lang fr: exit %d, default %q, want fr", code, i18n.Default())
+	}
+	out.Reset()
+	if code := run(nil, &out, &errb); code != 0 || i18n.Default() != i18n.English {
+		t.Errorf("no -lang: exit %d, default %q, want en", code, i18n.Default())
 	}
 }
 

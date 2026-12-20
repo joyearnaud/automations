@@ -81,6 +81,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "unknown language %q: en or fr\n%s", *langName, usageText)
 		return 2
 	}
+	// Mirror cli.Run so package-level error builders print in the capture's language.
+	i18n.SetDefault(lang)
 
 	if _, err := fmt.Fprintln(stdout, tui.Snapshot(view, lang, *width, *height)); err != nil {
 		fmt.Fprintf(stderr, "cannot write the view: %v\n", err)

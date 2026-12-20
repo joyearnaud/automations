@@ -264,7 +264,7 @@ func (d Dir) ReadReport(slug, id string) ([]byte, error) {
 // ReadJournal reads the journal.log written by a run, the precheck's output
 // and the agent's stderr; a missed run has none, which wraps fs.ErrNotExist.
 func (d Dir) ReadJournal(slug, id string) ([]byte, error) {
-	b, err := d.readArtifact(d.RunDir(slug, id), "journal.log", "journal.log")
+	b, err := d.readArtifact(d.RunDir(slug, id), "journal.log", "")
 	if err != nil {
 		return nil, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.state.journalRead", id), err)
 	}
@@ -272,13 +272,15 @@ func (d Dir) ReadJournal(slug, id string) ([]byte, error) {
 }
 
 // readArtifact reads one artifact of a run directory under its English
-// name, then under the French name the runs recorded before it carry.
+// name, then — when french is not empty — under the French name the
+// report carried before the English one. The journal name never changed:
+// ReadJournal passes no French name, so a missing journal is one read.
 // The returned error is the read's own, of the file it concerns:
-// fs.ErrNotExist only when both names are missing. ReadReport and
+// fs.ErrNotExist only when every name is missing. ReadReport and
 // ReadJournal wrap it in the sentence the interface shows.
 func (d Dir) readArtifact(runDir, english, french string) ([]byte, error) {
 	b, err := os.ReadFile(filepath.Join(runDir, english))
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) && french != "" {
 		b, err = os.ReadFile(filepath.Join(runDir, french))
 	}
 	return b, err

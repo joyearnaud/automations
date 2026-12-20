@@ -617,6 +617,9 @@ func isLetter(c byte) bool { return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
 // after the previous one.
 func hasInOrder(text string, parts []string) bool {
 	for _, part := range parts {
+		if part == "" {
+			continue // strings.Index(text, "") matches trivially
+		}
 		i := strings.Index(text, part)
 		if i < 0 {
 			return false

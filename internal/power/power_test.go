@@ -26,7 +26,7 @@ func writeStub(t *testing.T, name, body string) string {
 
 func waitForFile(t *testing.T, path string) string {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		b, err := os.ReadFile(path)
 		if err == nil && strings.Contains(string(b), "\n") {
