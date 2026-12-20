@@ -1,32 +1,32 @@
 ---
 title: Statuses and triggers
-description: Every run status with its glyph, French label, English translation, and ANSI 256 color, plus triggers and verdict line signs.
+description: Every run status with its glyph, English and French labels, and ANSI 256 color, plus triggers and verdict line signs.
 sidebar:
   order: 4
 ---
 
-Every run stores a language-neutral `status` code and `trigger` code in `meta.json`. The terminal interface, `automation list`, `automation runs`, and macOS notifications render them with consistent glyphs, French labels, and ANSI 256 colors.
+Every run stores a language-neutral `status` code and `trigger` code in `meta.json`. The terminal interface, `automation list`, `automation runs`, and macOS notifications render them with consistent glyphs, labels in the active language, and ANSI 256 colors.
 
 ## Run statuses
 
-`state.Glyph` and `state.StatusLabel` (`internal/state/state.go`) are the single lookup tables for status marks and French labels; `tui.StatusColor` (`internal/tui/color.go`) is the single color table of the statuses, and `tui.RunColor` the color of a run's marks — the status color, or that of the verdict of a `completed` run (see below). The terminal interface and `automation list` render them with consistent glyphs, French labels, and ANSI 256 colors.
+`state.Glyph` (`internal/state/state.go`) is the single lookup table for status marks; the labels are the `status.<code>` keys of the message maps (`internal/i18n/messages/en.go` and `fr.go`). `tui.StatusColor` (`internal/tui/color.go`) is the single color table of the statuses, and `tui.RunColor` the color of a run's marks — the status color, or that of the verdict of a `completed` run (see below). The terminal interface and `automation list` render them with consistent glyphs, labels, and ANSI 256 colors.
 
-| Code | Glyph | French label | English | ANSI 256 | When set |
+| Code | Glyph | English | French | ANSI 256 | When set |
 |---|---|---|---|---|---|
-| `completed` | `✓` | `réussie` | completed | `10` (green) | Agent or command exited `0` with a non-empty `rapport.md`. |
-| `failed` | `✗` | `échec` | failed | `9` (red) | Non-zero exit code, empty `rapport.md` (`rapport vide`), missing agent binary, or I/O error. |
-| `timeout` | `⏱` | `délai dépassé` | timed out | `214` (orange) | Exceeded `timeout_minutes` (`plafond de <N> min atteint`, `exit_code = -1`). |
-| `interrupted` | `⚠` | `interrompue` | interrupted | `11` (yellow) | Cancelled with `ctrl+c` / `SIGTERM` (`annulée`) or reconciled after process death (`interrompue (pid mort)`). |
-| `skipped_precheck` | `–` | `pré-vérification négative` | skipped by precheck | `8` (grey) | Scheduled run whose `precheck` exited non-zero, hit `precheck_timeout_seconds`, or failed to start. Posts no macOS notification. |
-| `missed` | `⊘` | `manquée` | missed | `8` (grey) | Scheduled slot overdue past `grace_minutes + 1 min`. No agent launched; only `meta.json` is written; posts a missed-slot notification. |
-| `running` | `…` | `en cours` | running | `12` (blue) | Run claimed in `meta.json` while its process PID is still alive. |
+| `completed` | `✓` | completed | `réussie` | `10` (green) | Agent or command exited `0` with a non-empty `report.md`. |
+| `failed` | `✗` | failed | `échec` | `9` (red) | Non-zero exit code, empty `report.md` (`rapport vide`), missing agent binary, or I/O error. |
+| `timeout` | `⏱` | timed out | `délai dépassé` | `214` (orange) | Exceeded `timeout_minutes` (`plafond de <N> min atteint`, `exit_code = -1`). |
+| `interrupted` | `⚠` | interrupted | `interrompue` | `11` (yellow) | Cancelled with `ctrl+c` / `SIGTERM` (`annulée`) or reconciled after process death (`interrompue (pid mort)`). |
+| `skipped_precheck` | `–` | precheck negative | `pré-vérification négative` | `8` (grey) | Scheduled run whose `precheck` exited non-zero, hit `precheck_timeout_seconds`, or failed to start. Posts no macOS notification. |
+| `missed` | `⊘` | missed | `manquée` | `8` (grey) | Scheduled slot overdue past `grace_minutes + 1 min`. No agent launched; only `meta.json` is written; posts a missed-slot notification. |
+| `running` | `…` | running | `en cours` | `12` (blue) | Run claimed in `meta.json` while its process PID is still alive. |
 
 ### Non-status and fallback glyphs
 
 | Condition | Glyph | Display label | English | ANSI 256 | Source |
 |---|---|---|---|---|---|
 | Never run *(no runs yet)* | `∅` | `jamais exécutée` *(TUI detail)* | never run | `241` (dimmed) | `internal/cli/list.go`, `internal/tui/views.go`, `internal/tui/color.go` |
-| Unknown status *(unrecognized code)* | `?` | *(raw status string as-is)* | unknown | `241` (dimmed) | `state.Glyph`, `state.StatusLabel`, `tui.StatusColor` |
+| Unknown status *(unrecognized code)* | `?` | *(raw status string as-is)* | unknown | `241` (dimmed) | `state.Glyph`, `tui.StatusColor` |
 
 ### Derived marks of the agenda and graph views
 

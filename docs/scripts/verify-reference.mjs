@@ -4,6 +4,10 @@ import { fileURLToPath } from 'node:url';
 
 const CLI_EXIT_CODES = ['0', '1', '2', '130'];
 
+const DEFAULT_REPO_ROOT = path.resolve(import.meta.dirname, '../..');
+
+// The key paths of the state tree, English names first, then the French
+// names the runs recorded before the English ones still carry.
 const KEY_FILE_PATHS = [
   'tick.state',
   'launchd.log',
@@ -12,8 +16,10 @@ const KEY_FILE_PATHS = [
   'state.json',
   'meta.json',
   'prompt.txt',
-  'rapport.md',
+  'report.md',
   'journal.log',
+  'output.json',
+  'rapport.md',
   'sortie.json',
   'io.github.joyearnaud.automations.plist',
 ];
@@ -24,6 +30,7 @@ const ENV_SOURCE_FILES = [
   'internal/registry/registry.go',
   'internal/state/state.go',
   'internal/cli/terminal.go',
+  'internal/cli/lang.go',
   'internal/agent/agent.go',
 ];
 
@@ -184,6 +191,32 @@ function extractGoFuncBody(strippedGo, funcName) {
   return strippedGo.slice(openBrace + 1, closeBrace);
 }
 
+/**
+ * Read the message table of a language: the single
+ * `var <Name> = map[string]string{…}` literal of
+ * `internal/i18n/messages/<code>.go`, one `"key": "value"` pair per line
+ * with the Go escapes decoded. Returns null when the file or the literal
+ * is missing.
+ */
+export function readMessageMap(code, repoRoot = DEFAULT_REPO_ROOT) {
+  const raw = readOptionalFile(
+    path.join(repoRoot, 'internal', 'i18n', 'messages', `${code}.go`)
+  );
+  if (raw === null) return null;
+  const stripped = stripGoComments(raw);
+  const open = /\bvar\s+\w+\s*=\s*map\[string\]string\s*\{/.exec(stripped);
+  if (!open) return null;
+  const openBrace = open.index + open[0].length - 1;
+  const closeBrace = findMatchingDelimiter(stripped, openBrace, '{', '}');
+  if (closeBrace < 0) return null;
+  const body = stripped.slice(openBrace + 1, closeBrace);
+  const table = {};
+  for (const pair of body.matchAll(/"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) {
+    table[JSON.parse(`"${pair[1]}"`)] = JSON.parse(`"${pair[2]}"`);
+  }
+  return table;
+}
+
 function extractStructTags(structBody, tagKey) {
   const tags = [];
   const seen = new Set();
@@ -284,6 +317,11 @@ function extractNoRunGlyphs(strippedListGo) {
   return glyphs;
 }
 
+// extractEnvVars collects the environment variable names a Go source reads:
+// the literal arguments of os.Getenv/os.LookupEnv, the second argument of
+// envValue, "NAME=" assignments, and the names of a range over a []string
+// literal that feeds os.Getenv — lang.go reads LANG, LC_ALL and LC_MESSAGES
+// that way; the uppercase-only filter keeps program names and paths out.
 function extractEnvVars(strippedGo) {
   const vars = [];
   const seen = new Set();
@@ -298,6 +336,11 @@ function extractEnvVars(strippedGo) {
   }
   for (const m of strippedGo.matchAll(/\benvValue\(\s*[^,]+,\s*"([A-Z][A-Z0-9_]*)"\s*\)/g)) {
     add(m[1]);
+  }
+  for (const m of strippedGo.matchAll(/\brange\s+\[\]string\s*\{([^}]*)\}/g)) {
+    for (const s of m[1].matchAll(/"([A-Z][A-Z0-9_]*)"/g)) {
+      add(s[1]);
+    }
   }
   for (const m of strippedGo.matchAll(/"([A-Z][A-Z0-9_]*)="/g)) {
     add(m[1]);
@@ -423,7 +466,7 @@ export function verifyReference(repoRoot) {
     }
   }
 
-  // 4. Statuses, triggers, glyphs, French labels, and no-run glyph -> reference/statuses.md
+  // 4. Statuses, triggers, glyphs, labels, and no-run glyph -> reference/statuses.md
   const stateGo = readGo('internal/state/state.go');
   {
     const listGo = readGo('internal/cli/list.go');
@@ -433,9 +476,9 @@ export function verifyReference(repoRoot) {
       const triggers = extractStringConstants(stateGo, 'Trigger');
       const glyphBody = extractGoFuncBody(stateGo, 'Glyph');
       const glyphs = glyphBody ? extractReturnStrings(glyphBody) : [];
-      const labelBody = extractGoFuncBody(stateGo, 'StatusLabel');
-      const labels = labelBody ? extractReturnStrings(labelBody) : [];
       const noRunGlyphs = extractNoRunGlyphs(listGo);
+      const enMessages = readMessageMap('en', root);
+      const frMessages = readMessageMap('fr', root);
 
       if (statuses.length === 0) {
         errors.push('internal/state/state.go: could not extract Status* constants');
@@ -446,8 +489,11 @@ export function verifyReference(repoRoot) {
       if (glyphs.length === 0) {
         errors.push('internal/state/state.go: could not extract Glyph symbols');
       }
-      if (labels.length === 0) {
-        errors.push('internal/state/state.go: could not extract StatusLabel strings');
+      if (enMessages === null) {
+        errors.push('internal/i18n/messages/en.go: could not extract message map');
+      }
+      if (frMessages === null) {
+        errors.push('internal/i18n/messages/fr.go: could not extract message map');
       }
       if (!noRunGlyphs || noRunGlyphs.length === 0) {
         errors.push('internal/cli/list.go: could not extract no-run glyph from lastRun');
@@ -478,12 +524,22 @@ export function verifyReference(repoRoot) {
           );
         }
       }
-      for (const label of labels) {
+      for (const [key, enLabel] of Object.entries(enMessages ?? {})) {
+        if (!key.startsWith('status.')) continue;
         checked += 1;
-        if (!tokens.has(label) && !statusesMd.includes(label)) {
-          errors.push(
-            `reference/statuses.md: missing French label "${label}" (from internal/state/state.go)`
-          );
+        if (frMessages !== null && !(key in frMessages)) {
+          errors.push(`internal/i18n/messages/fr.go: missing status key "${key}"`);
+        }
+        checked += 1;
+        if (!statusesMd.includes(enLabel)) {
+          errors.push(`reference/statuses.md: missing English label "${enLabel}"`);
+        }
+        const frLabel = frMessages?.[key];
+        if (typeof frLabel === 'string') {
+          checked += 1;
+          if (!statusesMd.includes(frLabel)) {
+            errors.push(`reference/statuses.md: missing French label "${frLabel}"`);
+          }
         }
       }
       for (const glyph of noRunGlyphs ?? []) {
