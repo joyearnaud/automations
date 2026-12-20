@@ -201,15 +201,18 @@ environment twice. No line about the language is logged.
   way round); an English page with no French twin gets the fallback and the notice.
 - Landing (`index.mdx`): the hard-coded hero text moves to a `landing` dictionary
   (`docs/src/i18n/landing.ts`, `en` and `fr` objects keyed `hero.eyebrow`, `hero.title`,
-  `hero.lead`, …), the page reads `Astro.currentLocale` (root → `en`). The `lang-note`
-  paragraph is removed: the interface is now in the reader's language.
+  `hero.lead`, …), and `Astro.currentLocale` (root → `en`) is read by the component that renders
+  it. The `lang-note` paragraph is removed: the interface is now in the reader's language.
+  *(Amended 2026-12-18: MDX has no `Astro`, so the landing markup lives in
+  `docs/src/components/Landing.astro`; `index.mdx` imports and renders `<Landing />`.)*
 - Footer (`Footer.astro`): `Astro.locals.t` with custom keys in `src/content/i18n/{en,fr}.json`
   (`footer.docs`, `footer.changelog`, `footer.github`, `footer.builtFor`); `content.config.ts`
   declares the `i18n` collection with `i18nSchema({ extend: … })` for these keys.
-- Sidebar (`astro.config.mjs`): the six hand-written group labels become per-locale objects —
-  Starlight accepts `label: { en: 'Get started', fr: 'Prise en main' }` — so `/fr/` shows a French
-  navigation; the six French labels are `Prise en main`, `Concepts`, `Guides`, `Référence`,
-  `Décisions`, `Journal des modifications`.
+- Sidebar (`astro.config.mjs`): the six hand-written group labels get their French label so
+  `/fr/` shows a French navigation; the six French labels are `Prise en main`, `Concepts`,
+  `Guides`, `Référence`, `Décisions`, `Journal des modifications`.
+  *(Amended 2026-12-18: Starlight 0.43.2 takes the English `label` plus
+  `translations: { fr: 'Prise en main' }`, not a per-locale `label` object.)*
 - Orphan French page: a `docs/scripts/check-translations.mjs` script (run by `pnpm test` through
   a `node --test` case that calls its exported `checkTranslations(docsDir)`) walks
   `docs/src/content/docs/<locale>/**/*.md{,x}` and fails for any file with no twin at the same

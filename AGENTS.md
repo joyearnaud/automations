@@ -11,9 +11,12 @@ Repo-specific guardrails for `github.com/joyearnaud/automations`.
 
 ## Language split
 
-- CLI/TUI messages, help output, and user-facing errors are in French.
-- Code, comments, commits, `README.md`, and the `docs/` Astro Starlight site are in English
-  (translate French UI labels wherever cited).
+- CLI/TUI messages are in the user's language through `internal/i18n`: a new message goes in
+  `internal/i18n/messages/en.go` and `fr.go` first (never a literal in code — `message_test.go`
+  fails on a French literal outside `messages/`), tests assert English and one test per package
+  asserts French; French pages mirror English pages under `docs/src/content/docs/fr/` (same path,
+  `check-translations.mjs` fails on an orphan); code, comments, commits, `README.md` and the
+  English `docs/` stay in English.
 
 ## Verification
 

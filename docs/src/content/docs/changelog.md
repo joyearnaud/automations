@@ -5,6 +5,21 @@ description: Release history for automation.
 
 ## Unreleased
 
+### Features
+
+- The binary prints every message in the user's language, French or English: the language is chosen once per process from `lang = "fr"` in `~/.config/automations/preferences.toml` (optional — a missing file, a missing key, an unknown value or an unreadable file falls through with no error), then `AUTOMATION_LANG`, then the system language (`LANG`/`LC_ALL`/`LC_MESSAGES`, then the macOS `AppleLanguages` preference), then English. Every command follows that order, `tick` and `execute` included, so a Mac in English now gets the English interface — TUI labels, inline help, CLI usage and table headers, errors, `launchd.log` lines and macOS notification banners.
+- The documentation site serves French under `/automations/fr/` — landing, install, first automation, CLI reference and statuses — with a language switcher beside the English pages at their unchanged URLs; a page not translated yet falls back to English with a notice.
+- `tui-snapshot -lang fr|en` renders the interface captures in either language (`en` by default).
+
+### Fixes
+
+- None.
+
+### Breaking changes
+
+- Run artifacts are renamed `rapport.md` → `report.md` and `sortie.json` → `output.json` (`journal.log` is unchanged). Runs recorded with the French names stay readable for one minor version: `automation report`, the TUI's report and journal views and `automation run` read the legacy names when the English one is absent.
+- A Mac in English now shows the English interface instead of French. Set `lang = "fr"` in `~/.config/automations/preferences.toml` (or `AUTOMATION_LANG=fr`) to keep French.
+
 ### Documentation
 
 - The install page gives the Homebrew route in three steps and folds every other explanation (Go install and its `PATH` step, tap trust, what `automation install` does, the notifications check, uninstall, update) into sections closed by default. Long inline code now wraps on phones instead of running off-screen.

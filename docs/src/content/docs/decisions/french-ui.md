@@ -5,6 +5,8 @@ sidebar:
   order: 4
 ---
 
+*Superseded by [Messages in the user's language](user-language.md) on 2026-12-18.*
+
 ## Decision
 
 For **`v0.1.0`**:
