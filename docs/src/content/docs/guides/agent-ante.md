@@ -61,10 +61,10 @@ Run `ante catalog` in your shell to see the model identifiers available on your 
 `agent.PrepareEnv` prepends `/opt/homebrew/bin`, `/usr/local/bin`, `~/.pi/agent/bin`, `~/.local/share/mise/shims`, `~/.ante/bin`, and `~/bin` (when they exist) before the inherited `PATH`, and `agent.Resolve` resolves `ante` against that prepared `PATH`. If `ante` cannot be found or is not executable, the run fails immediately with:
 
 ```text
-« ante » introuvable ou non exécutable dans le PATH
+"ante" not found or not executable in the PATH
 ```
 
-*(English: "`ante` not found or not executable in PATH".)*
+(French `« ante » introuvable ou non exécutable dans le PATH`.)
 
 ## Example
 

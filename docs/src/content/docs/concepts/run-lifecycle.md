@@ -29,12 +29,12 @@ with stdin connected to `/dev/null`, stdout and stderr appended to `~/.local/sta
 Inside `Execute(ctx, slug, trigger)`, steps execute in this exact order:
 
 1. **Load the automation (`Store.Load`)** — decodes `<slug>.toml`. An unknown slug, unreadable file, or unknown TOML key refuses immediately without creating a run directory.
-2. **Reconcile dead PIDs (`Dir.Reconcile`)** — scans existing `runs/*/meta.json` entries whose `status` is `running`. For any entry whose `pid <= 0` or whose process is no longer alive (`kill(pid, 0)` fails with anything other than `EPERM`), `Reconcile` rewrites `meta.json` to `status = "interrupted"`, `error = "interrompue (pid mort)"` *(interrupted (dead pid))*, and `finished_at = started_at`.
+2. **Reconcile dead PIDs (`Dir.Reconcile`)** — scans existing `runs/*/meta.json` entries whose `status` is `running`. For any entry whose `pid <= 0` or whose process is no longer alive (`kill(pid, 0)` fails with anything other than `EPERM`), `Reconcile` rewrites `meta.json` to `status = "interrupted"`, `error = "interrupted (dead pid)"` (French `interrompue (pid mort)`), and `finished_at = started_at`.
 3. **Enforce single-run lock (`Dir.HasRunningRun`)** — if any `running` run for this slug still has a live PID, `Execute` refuses with:
    ```text
-   exécution de « <slug> » déjà en cours
+   run of "<slug>" already in progress
    ```
-   *(English: "run of `<slug>` already in progress".)* At most one live run per slug can execute at a time.
+   (French `exécution de « <slug> » déjà en cours`.) At most one live run per slug can execute at a time.
 4. **Resolve timezone, `cwd`, and trigger** — loads `a.Location()`, expands `a.Cwd` (`~` expanded, must be absolute), and normalizes any trigger other than `"schedule"` to `"manual"`.
 5. **Claim the run (`Dir.StartRun`)** — formats `started_at` in the automation's timezone as `YYYYMMDDTHHMMSS`, atomically creates `<slug>/runs/<id>/` with `os.Mkdir` (appending `-2`, `-3`, … on same-second collisions), and writes `meta.json` with `status = "running"` and `pid = os.Getpid()`.
 6. **Write `prompt.txt` and empty `report.md`** — saves `a.Prompt` to `prompt.txt` and immediately writes an empty `report.md` so every claimed run has a report file regardless of what fails next.
@@ -43,13 +43,13 @@ Inside `Execute(ctx, slug, trigger)`, steps execute in this exact order:
 9. **Acquire sleep inhibition (`caffeinate = true`)** — when `a.Caffeinate` is `true` and an `Inhibitor` is configured (both CLI runs and TUI manual runs), spawns `/usr/bin/caffeinate -i -s -w <os.Getpid()>` in its own process group and defers its release until `run()` exits (covering `precheck`, agent execution, and `ante` report extraction, regardless of whether the run completes, skips precheck, fails, times out, or is cancelled). The `-w <pid>` flag ensures macOS drops the assertion automatically even if `automation execute` dies abruptly (`SIGKILL`). If `caffeinate` fails to start, `Runner` writes `warning: cannot run caffeinate (...)` (French `avertissement : caffeinate impossible (...)`) to `journal.log`, logs the warning, and continues running the automation.
 10. **Scheduled-only `precheck`** — runs **only** when `trigger == "schedule"` and `a.Precheck != ""`. Manual runs (`automation run`, TUI `r`, `automation execute` without `--trigger schedule`) always skip the precheck.
    - Executes `sh -c <precheck>` in `cwd` with `agent.PrepareEnv(os.Environ())`, sending both stdout and stderr to `journal.log`, bounded by `precheck_timeout_seconds` real seconds (default `60`).
-   - Non-zero exit (`precheck: exit code <code>`, French `pré-vérification: code de sortie <code>`), timeout (`precheck: cap of <N> s reached`, French `pré-vérification: plafond de <N> s atteint`), or exec error ends the run with `status = "skipped_precheck"` and skips agent execution.
+   - Non-zero exit (`precheck: exit code <code>`, French `pré-vérification: code de sortie <code>`), timeout (`precheck: cap of <N> s reached`, French `pré-vérification: plafond de <N> s atteint`), or exec error (`precheck: <err>`, French `pré-vérification: <err>`) ends the run with `status = "skipped_precheck"` and skips agent execution.
 11. **Build plan (`agent.Build`) and resolve binary (`agent.Resolve`)**:
     - `pi` → `pi -p --no-session [--model <model>] <prompt>`, stdout → `report.md`.
     - `ante` → `ante -p <prompt> --output-format json [--model <model>]`, stdout → `output.json`.
     - `command` → `sh -c <command>`, stdout → `report.md`, with `AUTOMATION_PROMPT_FILE=<prompt.txt>` and `AUTOMATION_SLUG=<slug>` added to the environment.
     - All agents receive `agent.PrepareEnv(os.Environ())`.
-    - For `pi` and `ante` (`plan.Argv[0] != "sh"`), `agent.Resolve` resolves the binary against the plan's prepared `PATH`; if missing or not executable, the run ends as `failed` (`exit_code = -1`, `« <name> » introuvable ou non exécutable dans le PATH`).
+    - For `pi` and `ante` (`plan.Argv[0] != "sh"`), `agent.Resolve` resolves the binary against the plan's prepared `PATH`; if missing or not executable, the run ends as `failed` (`exit_code = -1`, `"<name>" not found or not executable in the PATH`; French `« <name> » introuvable ou non exécutable dans le PATH`).
     - Opens the stdout target file (`report.md` or `output.json`, truncated).
 12. **Start notification banner (scheduled runs only)** — if `trigger == "schedule"`, posts the start banner via `context.WithoutCancel(ctx)` **before** the agent timeout starts, so notification latency never consumes `timeout_minutes`.
 13. **Execute under `timeout_minutes` with process-group kill** — wraps `ctx` in `context.WithTimeout` for `timeout_minutes` minutes. `systemExecutor.Run` starts the child with `stdin = /dev/null`, `stdout` → report/JSON file, `stderr` → `journal.log`, and `SysProcAttr{Setpgid: true}`. When the timeout expires or the caller cancels (`ctrl+c` / `SIGTERM`), `cmd.Cancel` sends `SIGKILL` to `-cmd.Process.Pid` — killing the entire child process group, not only the top-level shell or agent process.

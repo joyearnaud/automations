@@ -13,7 +13,7 @@ Notifications are posted **only for scheduled runs** (`trigger = "schedule"`). T
 
 - **Manual runs** — `automation run <slug>`, `automation execute <slug>` (without `--trigger schedule`), and pressing `r` in the TUI (the TUI constructs a bare `Runner` with `notifier = nil`).
 - **Precheck skips (`skipped_precheck`)** — when a precheck returns non-zero or times out, nothing started, so neither a Start nor an End banner is sent.
-- **Dead-PID reconciliations** — when `Reconcile` rewrites an orphaned `running` entry to `interrupted (pid mort)`, it only updates `meta.json` and sends no notification.
+- **Dead-PID reconciliations** — when `Reconcile` rewrites an orphaned `running` entry to `interrupted (dead pid)` (French `interrompue (pid mort)`), it only updates `meta.json` and sends no notification.
 
 ## The three notification events
 
@@ -63,7 +63,7 @@ When `AutomationNotifier.app` is absent — an install that predates it, one wit
 /usr/bin/osascript -e 'display notification "<message>" with title "<title>" subtitle "<subtitle>" sound name "default"'
 ```
 
-(omitting the `subtitle` clause if empty). macOS then attributes the banner to **Script Editor**, and a click opens that app on its file-opening panel. `automation install` prints `notificateur installé : <path>` when the helper was built, or a `notificateur indisponible (...)` warning on stderr when it was not; the clock still installs in that case.
+(omitting the `subtitle` clause if empty). macOS then attributes the banner to **Script Editor**, and a click opens that app on its file-opening panel. `automation install` prints `notifier installed: <path>` (French `notificateur installé : <path>`) when the helper was built, or a `notifier unavailable (...)` warning on stderr (French `notificateur indisponible (...)`) when it was not; the clock still installs in that case.
 
 Guardrails built into `internal/notify`:
 - **10-second guard delay (`DefaultTimeout = 10s`)**: `open` or `osascript` runs in its own process group (`SysProcAttr{Setpgid: true}`). If it hangs past 10 seconds, `SIGKILL` is sent to `-pid` (with `WaitDelay = 1s`), so a stuck Notification Center never stalls a run or a minute tick.

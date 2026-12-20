@@ -72,20 +72,20 @@ brew install automation
 1. Checks `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist`. If the file does not exist yet, it creates `~/Library/LaunchAgents/` if needed, writes the plist using the running binary's absolute path, `~/.local/state/automations/launchd.log` (or `$AUTOMATIONS_STATE_DIR/launchd.log`), and your current shell `PATH` (falling back to a static list of standard directories if `PATH` is empty), and prints:
 
    ```text
-   plist généré : /Users/your-name/Library/LaunchAgents/io.github.joyearnaud.automations.plist — ajustable à la main
+   plist generated: /Users/your-name/Library/LaunchAgents/io.github.joyearnaud.automations.plist — editable by hand
    ```
 
-   *(English: "plist generated: `<path>` — editable by hand".)* An existing plist is never overwritten, so hand edits to `PATH` or other keys are preserved across upgrades. If the plist cannot be written, the command prints `écriture du plist « <path> » impossible (...)` *(cannot write plist)* and exits `1`.
+   (French `plist généré : <path> — ajustable à la main`.) An existing plist is never overwritten, so hand edits to `PATH` or other keys are preserved across upgrades. If the plist cannot be written, the command prints `cannot write the plist "<path>" (<detail>)` (French `écriture du plist « <path> » impossible (<détail>)`) and exits `1`.
 
 2. Creates the state root directory (`~/.local/state/automations`, or `AUTOMATIONS_STATE_DIR`) if it does not exist yet so `tick.state` and `launchd.log` can be written.
 
-3. Builds the notifier: writes `open-automation.command` (runs the installed binary with the default terminal when a banner is clicked) and compiles the `AutomationNotifier.app` Swift helper with `swiftc`, signs it ad hoc with `codesign`, registers it with `lsregister`, then prints `notificateur installé : <path>`. macOS attributes its banners to **Automation**, and a click opens the terminal on `automation`. If `swiftc` is missing or the build fails, a `notificateur indisponible (...)` warning is printed on stderr and the clock still installs; notifications then keep using `osascript` (clicking those opens Script Editor).
+3. Builds the notifier: writes `open-automation.command` (runs the installed binary with the default terminal when a banner is clicked) and compiles the `AutomationNotifier.app` Swift helper with `swiftc`, signs it ad hoc with `codesign`, registers it with `lsregister`, then prints `notifier installed: <path>` (French `notificateur installé : <path>`). macOS attributes its banners to **Automation**, and a click opens the terminal on `automation`. If `swiftc` is missing or the build fails, a `notifier unavailable (...)` warning is printed on stderr (French `notificateur indisponible (...)`) and the clock still installs; notifications then keep using `osascript` (clicking those opens Script Editor).
 
 4. Loads the agent with `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/io.github.joyearnaud.automations.plist`.
 
 5. If the agent is already loaded (`launchctl` reports `already` or `: 5: `), restarts it with `launchctl kickstart -k gui/<uid>/io.github.joyearnaud.automations` so the current binary runs right away.
 
-On success it prints `horloge installée` *(clock installed)* and exits `0`. If `launchctl` refuses `bootstrap` (or the fallback `kickstart`), it prints the `launchctl` error prefixed with `chargement de l'horloge refusé par launchctl (...)` and exits `1`.
+On success it prints `clock installed` (French `horloge installée`) and exits `0`. If `launchctl` refuses `bootstrap` (or the fallback `kickstart`), it prints the `launchctl` error prefixed with `loading the clock refused by launchctl (...)` (French `chargement de l'horloge refusé par launchctl (...)`) and exits `1`.
 
 > **Do not run `go run ./cmd/automation install`:** the generated plist would record Go's ephemeral build binary in `ProgramArguments[0]`, and because `automation install` never overwrites an existing plist, running `automation install` later from the installed binary will not repair it.
 
@@ -117,9 +117,9 @@ automation uninstall
 
 This runs `launchctl bootout gui/<uid>/io.github.joyearnaud.automations`:
 
-- Prints `horloge désinstallée` *(clock uninstalled)* and exits `0` when the agent was loaded.
-- Prints `horloge déjà absente` *(clock already absent)* and exits `0` when the service was not loaded (`could not find service`), so the command is safe to repeat.
-- Exits `1` with `déchargement de l'horloge refusé par launchctl (...)` if `launchctl` refuses for another reason.
+- Prints `clock uninstalled` (French `horloge désinstallée`) and exits `0` when the agent was loaded.
+- Prints `clock already absent` (French `horloge déjà absente`) and exits `0` when the service was not loaded (`could not find service`), so the command is safe to repeat.
+- Exits `1` with `unloading the clock refused by launchctl (...)` (French `déchargement de l'horloge refusé par launchctl (...)`) if `launchctl` refuses for another reason.
 
 `automation uninstall` only unloads the `launchd` job. It keeps the plist file, your TOML registry (`~/.config/automations/`), and all run state and reports (`~/.local/state/automations/`) intact.
 
@@ -137,13 +137,13 @@ go install github.com/joyearnaud/automations/cmd/automation@latest
 automation install
 ```
 
-`go install` replaces the binary at the same path, so `ProgramArguments[0]` keeps pointing at it, and `automation install` prints `horloge installée` *(clock installed)* after kickstarting the loaded agent so the new version ticks right away, or bootstrapping it when it is not loaded. `automation upgrade`, which ran `go install` on the latest release until v0.1.9, was removed in v0.2.0.
+`go install` replaces the binary at the same path, so `ProgramArguments[0]` keeps pointing at it, and `automation install` prints `clock installed` (French `horloge installée`) after kickstarting the loaded agent so the new version ticks right away, or bootstrapping it when it is not loaded. `automation upgrade`, which ran `go install` on the latest release until v0.1.9, was removed in v0.2.0.
 
 ```bash
 automation version
 ```
 
-`automation version` prints the version that runs — `v0.1.3` for a release, the pseudo-version of a build from a checkout (`v0.1.3-0.2026…`, `+dirty` when the tree had uncommitted changes), or `développement (<commit>)` *(development)* for a build Go stamped no version into. It is the first thing to check when a changelog announces a feature the binary does not seem to have.
+`automation version` prints the version that runs — `v0.1.3` for a release, the pseudo-version of a build from a checkout (`v0.1.3-0.2026…`, `+dirty` when the tree had uncommitted changes), or `development (<commit>)` (French `développement (<commit>)`) for a build Go stamped no version into. It is the first thing to check when a changelog announces a feature the binary does not seem to have.
 
 </details>
 

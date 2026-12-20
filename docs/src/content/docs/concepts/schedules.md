@@ -24,7 +24,7 @@ Details of the grammar:
 - **Weekdays (`ddd`)** must be one of the seven lowercase English abbreviations: `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`.
 - **Strict two-digit `HH:MM`**: `parseClock` requires exactly five characters (`len == 5`, `:` at index 2) matching Go's `15:04` layout (`00:00`–`23:59`). Single-digit hours such as `9:00` are rejected (`clock "9:00": want HH:MM`).
 - **Cron expressions** must contain **exactly five fields** (`minute hour day-of-month month day-of-week`), parsed by `robfig/cron/v3`'s `cron.ParseStandard`. Six-field seconds expressions and `@daily`-style descriptors are not accepted.
-- **Future occurrence required**: `Validate` checks that `s.Next(time.Now())` is non-zero, rejecting unsatisfiable cron dates such as `cron 0 9 30 2 *` with `planification « <spec> »: aucune occurrence future` *(schedule `<spec>`: no future occurrence)*.
+- **Future occurrence required**: `Validate` checks that `s.Next(time.Now())` is non-zero, rejecting unsatisfiable cron dates such as `cron 0 9 30 2 *` with `schedule "<spec>": no future occurrence` (French `planification « <spec> »: aucune occurrence future`).
 
 `Schedule.String()` renders the canonical form used in `automation list` (for example `weekdays 09:00` or `cron 0 9 * * 1-5`). The TUI detail pane displays a translation in the active language — `hourly`, `daily 09:00`, `weekdays 09:00`, `every Mon 11:00` in English; `chaque heure`, `quotidien 09:00`, `jours ouvrés 09:00`, `chaque lun. 11:00` in French — or the `cron …` spec.
 
@@ -34,7 +34,7 @@ Details of the grammar:
 
 - **Omitted key**: defaults to `"Europe/Paris"` (both in `registry.Decode` and in the TUI creation form).
 - **Empty string (`timezone = ""`)**: uses the machine's local timezone (`time.Local`).
-- **Unknown name**: fails validation with `fuseau horaire « <tz> » inconnu (...)` *(unknown timezone `<tz>`)*.
+- **Unknown name**: fails validation with `unknown timezone "<tz>"` (French `fuseau horaire « <tz> » inconnu`).
 
 `Schedule.Next(after)` converts `after` into the automation's location (`after.In(s.Loc)`) and returns the first occurrence strictly after `after` in that timezone.
 

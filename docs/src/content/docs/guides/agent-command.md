@@ -43,9 +43,9 @@ Printing a `🟢` / `🟡` / `🔴` first line on stdout also feeds the TUI verd
 
 ## Fields specific to `command`
 
-- **`command`** — required when `agent = "command"`. Leaving it empty fails validation with `la commande est obligatoire pour l'agent « command »` *(command is required for the `command` agent)*.
+- **`command`** — required when `agent = "command"`. Leaving it empty fails validation with `the command is required for the "command" agent` (French `la commande est obligatoire pour l'agent « command »`).
 - **`model`** — ignored by `agent.Build` for `command`. In the TUI form, the `model` (`modèle`) field is dimmed and skipped when `agent = "command"`, and saving clears `model = ""` (`form.value`).
-- **`prompt`** — still required by `registry.Validate` (`le prompt est obligatoire`). You can use it either as a human description of what the command does (as in `examples/status.toml` and `examples/backup.toml`) or as the actual prompt text read by a custom wrapper via `"$AUTOMATION_PROMPT_FILE"`.
+- **`prompt`** — still required by `registry.Validate` (`the prompt is required`; French `le prompt est obligatoire`). You can use it either as a human description of what the command does (as in `examples/status.toml` and `examples/backup.toml`) or as the actual prompt text read by a custom wrapper via `"$AUTOMATION_PROMPT_FILE"`.
 
 ### Wrapping another CLI with `AUTOMATION_PROMPT_FILE`
 

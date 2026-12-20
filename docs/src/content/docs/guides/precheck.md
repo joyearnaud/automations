@@ -39,9 +39,9 @@ This lets you run and test an automation on demand even when its scheduled guard
 | Exit `0` | Proceeds to agent | *(from agent)* | *(from agent)* | Yes | Yes (Start + End) |
 | Non-zero exit (`code`) | `skipped_precheck` | `code` | `precheck: exit code <code>` (French `pré-vérification: code de sortie <code>`) | No | **No** |
 | Timed out (`precheck_timeout_seconds`) | `skipped_precheck` | `-1` | `precheck: cap of <N> s reached` (French `pré-vérification: plafond de <N> s atteint`) | No | **No** |
-| Exec error | `skipped_precheck` | `-1` | `pré-vérification: <err>` | No | **No** |
+| Exec error | `skipped_precheck` | `-1` | `precheck: <err>` (French `pré-vérification: <err>`) | No | **No** |
 
-When a run ends as `skipped_precheck` (`– pré-vérification négative`, grey glyph in the TUI and `automation list`):
+When a run ends as `skipped_precheck` (`precheck negative`; French `pré-vérification négative`, grey glyph in the TUI and `automation list`):
 
 - Neither a Start nor an End macOS notification is sent (`notifiable(StatusSkippedPrecheck)` is `false`).
 - `report.md` stays empty. In the TUI, the detail pane and the report view show `– precheck negative: precheck: exit code <code>` (French `– pré-vérification négative : pré-vérification: code de sortie <code>`; or the cap/exec error), then the tail of `journal.log` under `journal:` (French `journal :`).

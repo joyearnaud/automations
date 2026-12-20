@@ -38,7 +38,7 @@ These marks are computed at render time by `internal/tui/activity.go` from the a
 | Catch-up slot within grace | `…` | `waiting` *(graph detail)* | `en attente` | `12` (blue, the `running` colour) | A scheduled slot past due but not yet past `grace_minutes + 2 min`: the tick may still launch it. |
 | Computed missed slot | `⊘` | `missed` *(graph detail)* | `manquée` | `8` (grey, the `missed` colour) | A scheduled slot past its grace window (`slot + grace_minutes + 2 min`) with no recorded run filling it — the tick wrote no `missed` record for it. |
 | Capped day | `+` | `slots left out` *(graph detail)* | `créneaux omis` | `241` (dimmed) | A day whose schedule has more than 96 slots: the first 96 are enumerated, the rest are left out rather than hanging the rendering. |
-| Count in a cell | `+N` | `N entries left out` | `N entrées omises` | `241` (dimmed) | The agenda shows at most four marks per cell, the graph the last entry's mark; `+N` counts the entries left out of that cell. |
+| Count in a cell | `+N` | `+N` | `+N` | `241` (dimmed) | The agenda shows at most four marks per cell, the graph the last entry's mark; `+N` counts the entries left out of that cell. The detail pane prints them on its last line as `… N others` (French `… N autres`; from `tui.agenda.others`). |
 
 A scheduled run fills the earliest unfilled slot whose window `[slot, slot + grace_minutes + 2 min]` contains its start; its mark keeps the run's own glyph (`state.Glyph`) in `tui.RunColor`'s color — the verdict color for a `completed` run — and is not one of the marks above. A disabled automation enumerates no slot, so none of `·`, `…`, `⊘` or `+` appears on its row; its recorded runs of the range are still shown.
 

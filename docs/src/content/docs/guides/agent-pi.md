@@ -49,10 +49,10 @@ Before launching `pi`, `Runner` builds a launchd-safe environment with `agent.Pr
 If `pi` is missing or not executable in that `PATH`, the run fails immediately with:
 
 ```text
-« pi » introuvable ou non exécutable dans le PATH
+"pi" not found or not executable in the PATH
 ```
 
-*(English: "`pi` not found or not executable in PATH".)* See [Troubleshooting](/automations/guides/troubleshooting/) if your `pi` binary lives in a non-standard directory.
+(French `« pi » introuvable ou non exécutable dans le PATH`.) See [Troubleshooting](/automations/guides/troubleshooting/) if your `pi` binary lives in a non-standard directory.
 
 ## Prompt verdict line convention
 

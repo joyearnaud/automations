@@ -26,9 +26,9 @@ supersedes [French tool interface, English documentation](../../src/content/docs
 ## Non-goals
 
 - Translating the prompt or the report of a run: the user writes those, the agent answers them.
-- Translating the 33 documentation pages in one go: this change ships the mechanism and five
-  French pages (landing, install, first automation, CLI, statuses); the remaining 28 pages are
-  the object of a GitHub issue opened at the end of the branch.
+- Translating every documentation page in one go: this change ships the mechanism and five
+  French pages (landing, install, first automation, CLI, statuses); of the 34 English pages,
+  the 29 without a French twin are the object of a GitHub issue opened at the end of the branch.
 - Translating the notes vault (`~/Project/notes`): it stays as it is.
 - Localizing TOML keys, environment variables, status and trigger codes, CLI subcommands,
   example files, or the `usage` of `cmd/tui-snapshot`: machine-facing, they stay English.
@@ -122,16 +122,16 @@ supersedes [French tool interface, English documentation](../../src/content/docs
 
 ### Language selection
 
-Order, first non-empty wins:
+Order, first supported value wins:
 
 1. `lang = "fr"` in `~/.config/automations/preferences.toml` (the registry directory,
    `AUTOMATIONS_CONFIG_DIR` moves it too). The file is optional; a missing file, a missing key,
-   an unknown value, or an unparsable file falls through to 2 with no error printed — the tool
+   an unknown value, or an unreadable or unparsable file falls through to 2 with no error printed — the tool
    never refuses to start over a preference. A `preferences.toml` that `automation list` would
    read as a registry file is excluded by name from the registry (it is not `<slug>.toml`).
 2. `AUTOMATION_LANG=fr|en` when set — the one knob a launchd plist or a wrapper script can set.
 3. The system language, the same order for every command including `tick` and `execute`:
-   - `LANG`/`LC_ALL`/`LC_MESSAGES`, first non-empty, through `i18n.Parse`; absent under
+   - the first of `LANG`/`LC_ALL`/`LC_MESSAGES` that `i18n.Parse` accepts; absent under
      launchd, present in a shell;
    - then the `AppleLanguages` user default, read by
      `cli.systemLanguages = func() []string` (production: `defaults read -g AppleLanguages`,
@@ -217,7 +217,7 @@ environment twice. No line about the language is logged.
   a `node --test` case that calls its exported `checkTranslations(docsDir)`) walks
   `docs/src/content/docs/<locale>/**/*.md{,x}` and fails for any file with no twin at the same
   relative path at the root; it also lists the English pages without a French twin, as information
-  in the test's output (28 today).
+  in the test's output (29 today).
 - TuiFrame (`TuiFrame.astro`): picks the capture by `Astro.currentLocale`: `captures/<name>.html`
   at the root, `captures/fr/<name>.html` under `/fr/`; throws when the localized capture is
   missing (a French page that uses a capture must have it).
@@ -248,7 +248,7 @@ environment twice. No line about the language is logged.
 - `reference/environment.md` gains `AUTOMATION_LANG`; `reference/files.md` documents
   `preferences.toml` and the two generations of artifact names.
 - GitHub issue at the end of the branch: *i18n: translate the remaining documentation pages to
-  French*, listing the 28 pages by path.
+  French*, listing the 29 pages by path.
 - `AGENTS.md` *Language split*: CLI/TUI messages are in the user's language through
   `internal/i18n`; new messages go in `messages/en.go` and `fr.go` first; French pages mirror
   English pages under `docs/src/content/docs/fr/`.
@@ -270,7 +270,8 @@ environment twice. No line about the language is logged.
 - `LANG=fr_FR.UTF-8` set, `preferences.toml` absent: French everywhere, including the
   notifications posted by `tick` with `AppleLanguages` returning `(fr, en)`.
 - `LANG=de_DE.UTF-8` set (unsupported), `AppleLanguages` returning `(fr, "en-US")`: French — an
-  unsupported `LANG` step is skipped, not fatal; `C` or `POSIX` as the only `LANG`: English.
+  unsupported `LANG` step is skipped, not fatal; `C` or `POSIX` as the only `LANG`: skipped, so
+  `AppleLanguages` decides.
 - `AUTOMATION_LANG=xx` (unsupported): ignored like an unset variable, no error.
 - A registry file named `preferences.toml`: skipped by the registry, never listed as invalid.
 - `automation report <slug>` on a run recorded before this change (`rapport.md`): prints it.

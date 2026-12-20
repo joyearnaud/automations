@@ -21,11 +21,11 @@ Packages that build user-facing errors without a receiver (`registry`, `state`, 
 
 ### Language selection
 
-Resolved once per process at the top of `cli.Run`, so every command sees the same language — `tick` and `execute` included, with no shell variable in sight. First non-empty wins:
+Resolved once per process at the top of `cli.Run`, so every command sees the same language — `tick` and `execute` included, with no shell variable in sight. First supported value wins:
 
-1. `lang = "fr"` in `~/.config/automations/preferences.toml` (the registry directory, `AUTOMATIONS_CONFIG_DIR` moves it too). The file is optional: a missing file, a missing key, an unknown value or an unparsable file falls through to 2 with no error printed — the tool never refuses to start over a preference. The registry loader skips `preferences.toml` by name, so the file is never listed as an invalid automation.
+1. `lang = "fr"` in `~/.config/automations/preferences.toml` (the registry directory, `AUTOMATIONS_CONFIG_DIR` moves it too). The file is optional: a missing file, a missing key, an unknown value or an unreadable or unparsable file falls through to 2 with no error printed — the tool never refuses to start over a preference. The registry loader skips `preferences.toml` by name, so the file is never listed as an invalid automation.
 2. `AUTOMATION_LANG=fr|en` — the one knob a `launchd` plist or a wrapper script can set; an unsupported value is ignored like an unset variable.
-3. The system language: `LANG`, `LC_ALL` or `LC_MESSAGES`, first non-empty (absent under `launchd`, present in a shell), then the first entry of the macOS `AppleLanguages` user default that `i18n.Parse` accepts, read through `cli.systemLanguages` so tests replace it. An unsupported value is skipped, never fatal — `C` or `POSIX` alone leaves the next step to decide.
+3. The system language: the first of `LANG`, `LC_ALL` or `LC_MESSAGES` that names a supported language (absent under `launchd`, present in a shell), then the first entry of the macOS `AppleLanguages` user default that `i18n.Parse` accepts, read through `cli.systemLanguages` so tests replace it. An unsupported value is skipped, never fatal — `C` or `POSIX` alone leaves the next step to decide.
 4. English.
 
 ### Run artifact names
