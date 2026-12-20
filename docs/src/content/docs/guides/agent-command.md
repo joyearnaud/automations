@@ -29,7 +29,7 @@ sh -c <command>
 |---|---|
 | Standard output (`stdout`) | Written to `<runDir>/report.md` |
 | Standard error (`stderr`) | Appended to `<runDir>/journal.log` |
-| Non-zero exit code (`code != 0`) | `status = "failed"`, `exit_code = <code>`, `error = "code de sortie <code>"` |
+| Non-zero exit code (`code != 0`) | `status = "failed"`, `exit_code = <code>`, `error = "exit code <code>"` (French `code de sortie <code>`) |
 | Exit code `0`, `report.md` is 0 bytes | `status = "failed"`, `exit_code = 0`, `error = "empty report"` *(French `rapport vide`; CLI `run`/`execute` exits `1`)* |
 | Exit code `0`, `report.md` is non-empty | `status = "completed"`, `exit_code = 0` |
 

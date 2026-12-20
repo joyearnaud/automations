@@ -58,7 +58,7 @@ Inside `Execute(ctx, slug, trigger)`, steps execute in this exact order:
     - Run timeout expired → `status = "timeout"`, `exit_code = -1`, `error = "plafond de <N> min atteint"` *(cap of `<N>` min reached)*.
     - Caller cancelled (`ctrl+c` / `SIGTERM`) → `status = "interrupted"`, `exit_code = -1`, `error = "annulée"` *(cancelled)*; CLI `run`/`execute` exits `130`.
     - Executor error → `status = "failed"`, `exit_code = -1`.
-    - Non-zero child exit code → `status = "failed"`, `exit_code = <code>`, `error = "code de sortie <code>"`.
+    - Non-zero child exit code → `status = "failed"`, `exit_code = <code>`, `error = "exit code <code>"` (French `code de sortie <code>`).
     - Exit code `0`, but `report.md` is 0 bytes → `status = "failed"`, `exit_code = 0`, `error = "empty report"` *(French `rapport vide`)*; CLI `run`/`execute` maps this to exit code `1`.
     - Exit code `0` and non-empty `report.md` → `status = "completed"`, `exit_code = 0`.
 16. **Finish run (`Dir.FinishRun`)** — records `finished_at` and `duration_seconds` and atomically rewrites `meta.json`.
