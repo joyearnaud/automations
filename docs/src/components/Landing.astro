@@ -1,0 +1,120 @@
+---
+import { landing } from '../i18n/landing';
+
+const locale = Astro.currentLocale === 'fr' ? 'fr' : 'en';
+const l = landing[locale];
+---
+
+<div class="landing not-content">
+  <div class="hero">
+    <div class="hero-top">
+      <div>
+        <p class="eyebrow small-caps reveal d1" set:html={l['hero.eyebrow']} />
+        <h1 class="reveal d2" set:html={l['hero.title']} />
+      </div>
+      <div>
+        <p class="lead reveal d3" set:html={l['hero.lead']} />
+        <div class="actions reveal d3">
+          <a class="link p" href="#quick">{l['hero.getStarted']}</a>
+          <a class="link" href="/automations/get-started/requirements/">{l['hero.browseWiki']}</a>
+        </div>
+        <p class="install reveal d3">
+          <code>{'brew tap joyearnaud/tap && brew install joyearnaud/tap/automation'}</code>
+        </p>
+      </div>
+    </div>
+
+    <figure class="timetable reveal d3" aria-label={l['timetable.aria']}>
+      <div class="tt-head">
+        <b>{l['timetable.week']}</b><span class="small-caps muted">Europe/Paris</span>
+      </div>
+      <div class="tt-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th></th><th>{l['timetable.mon']}</th><th>{l['timetable.tue']}</th><th>{l['timetable.wed']}</th><th class="today">{l['timetable.thu']}</th><th>{l['timetable.fri']}</th><th>{l['timetable.sat']}</th><th>{l['timetable.sun']}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><time>07:00</time></td><td></td><td></td><td></td><td class="today"></td><td></td><td></td><td></td></tr>
+            <tr><td><time>09:00</time></td><td><span class="slot done">status <span class="mark ok">✓</span></span></td><td><span class="slot done">status <span class="mark ok">✓</span></span></td><td><span class="slot done">status <span class="mark ok">✓</span></span></td><td class="today"><span class="slot">status</span></td><td><span class="slot">status</span></td><td></td><td></td></tr>
+            <tr><td><time>11:00</time></td><td><span class="slot done missed">inventory <span class="mark skip">⊘</span></span></td><td></td><td></td><td class="today"></td><td></td><td></td><td></td></tr>
+            <tr><td><time>15:00</time></td><td></td><td></td><td></td><td class="today"></td><td></td><td></td><td></td></tr>
+            <tr><td><time>23:00</time></td><td><span class="slot done">backup <span class="mark ok">✓</span></span></td><td><span class="slot done">backup <span class="mark ko">✗</span></span></td><td><span class="slot done">backup <span class="mark ok">✓</span></span></td><td class="today"><span class="slot">backup</span></td><td><span class="slot">backup</span></td><td><span class="slot">backup</span></td><td><span class="slot">backup</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <figcaption class="tt-foot">
+        <span>{l['timetable.summary']}</span><span>{l['timetable.grace']}</span>
+      </figcaption>
+    </figure>
+  </div>
+
+  <section id="features">
+    <div class="kicker">
+      <h2>{l['features.title']}</h2>
+      <p>{l['features.lead']}</p>
+    </div>
+    <ol class="index">
+      <li>
+        <span class="num">01</span>
+        <div>
+          <h3>{l['features.schedules.title']} <i>{l['features.schedules.tag']}</i></h3>
+          <p set:html={l['features.schedules.body']} />
+        </div>
+      </li>
+      <li>
+        <span class="num">02</span>
+        <div>
+          <h3>{l['features.agents.title']} <i>{l['features.agents.tag']}</i></h3>
+          <p set:html={l['features.agents.body']} />
+        </div>
+      </li>
+      <li>
+        <span class="num">03</span>
+        <div>
+          <h3>{l['features.files.title']} <i>{l['features.files.tag']}</i></h3>
+          <p set:html={l['features.files.body']} />
+        </div>
+      </li>
+      <li>
+        <span class="num">04</span>
+        <div>
+          <h3>{l['features.reports.title']} <i>{l['features.reports.tag']}</i></h3>
+          <p set:html={l['features.reports.body']} />
+        </div>
+      </li>
+      <li>
+        <span class="num">05</span>
+        <div>
+          <h3>{l['features.interface.title']} <i>{l['features.interface.tag']}</i></h3>
+          <p set:html={l['features.interface.body']} />
+        </div>
+      </li>
+      <li>
+        <span class="num">06</span>
+        <div>
+          <h3>{l['features.notifications.title']} <i>{l['features.notifications.tag']}</i></h3>
+          <p set:html={l['features.notifications.body']} />
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section id="quick">
+    <div class="kicker">
+      <h2>{l['quick.title']}</h2>
+      <p>{l['quick.lead']}</p>
+    </div>
+    <div class="slip">
+      <div>
+        <h4>{l['quick.shell.title']}</h4>
+        <pre><span class="c">{l['quick.shell.commentInstall']}</span>{'\n'}<span class="p">$</span>{' brew tap joyearnaud/tap && brew install joyearnaud/tap/automation\n\n'}<span class="c">{l['quick.shell.commentLoad']}</span>{'\n'}<span class="p">$</span>{' automation install\n\n'}<span class="c">{l['quick.shell.commentOpen']}</span>{'\n'}<span class="p">$</span>{' automation'}</pre>
+      </div>
+      <div>
+        <h4>{'~/.config/automations/status.toml'}</h4>
+        <pre><span class="k2">name</span>{' = '}<span class="s">{`"${l['quick.example.name']}"`}</span>{'\n'}<span class="k2">agent</span>{' = '}<span class="s">{'"command"'}</span>{'\n'}<span class="k2">command</span>{' = '}<span class="s">{'"uptime; df -h / | tail -1"'}</span>{'\n'}<span class="k2">cwd</span>{' = '}<span class="s">{'"~"'}</span>{'\n'}<span class="k2">schedule</span>{' = '}<span class="s">{'"weekdays 09:00"'}</span>{'\n'}<span class="k2">timezone</span>{' = '}<span class="s">{'"Europe/Paris"'}</span>{'\n\n'}<span class="k2">prompt</span>{' = '}<span class="s">{`'''\n${l['quick.example.prompt']}\n'''`}</span></pre>
+      </div>
+    </div>
+  </section>
+</div>

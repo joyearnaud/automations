@@ -2,18 +2,19 @@
 import Pagination from '@astrojs/starlight/components/Pagination.astro';
 
 const isSplash = Astro.locals.starlightRoute.entry.data.template === 'splash';
+const t = Astro.locals.t;
 ---
 
 <footer class="auto-footer">
   {!isSplash && <Pagination />}
   <div class="auto-footer-bar">
     <p class="auto-footer-brand">
-      <strong>automation<span>.</span></strong> Apache-2.0 · built for macOS and launchd
+      <strong>automation<span>.</span></strong> {t('footer.builtFor')}
     </p>
     <nav class="auto-footer-links" aria-label="Footer">
-      <a href="/automations/get-started/requirements/">Docs</a>
-      <a href="/automations/changelog/">Changelog</a>
-      <a href="https://github.com/joyearnaud/automations">GitHub</a>
+      <a href="/automations/get-started/requirements/">{t('footer.docs')}</a>
+      <a href="/automations/changelog/">{t('footer.changelog')}</a>
+      <a href="https://github.com/joyearnaud/automations">{t('footer.github')}</a>
     </nav>
   </div>
 </footer>
