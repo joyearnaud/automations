@@ -30,7 +30,7 @@ Resolved once per process at the top of `cli.Run`, so every command sees the sam
 
 ### Run artifact names
 
-`rapport.md` becomes `report.md`, `sortie.json` becomes `output.json` (`journal.log` is unchanged); writers only produce the English names. Readers try the English name and fall back to the French one (`state.readArtifact`): `automation report`, the TUI's report and journal views, `state.Dir.ReadReport` and `state.Dir.ReadJournal` still open runs recorded before the rename. The legacy names stay readable for one minor version after this release, then disappear with a changelog line.
+`rapport.md` becomes `report.md`, `sortie.json` becomes `output.json` (`journal.log` is unchanged); writers only produce the English names. Only the report has a legacy name that stays readable: `state.readArtifact` tries `report.md` then `rapport.md`, so `automation report`, `automation run`, the TUI's report view and `state.Dir.ReadReport` still open runs recorded before the rename, for one minor version after this release, then the fallback disappears with a changelog line. `output.json` is written by `ante` runs and never read back by a command or the interface; `sortie.json` is not read.
 
 ### Documentation site
 

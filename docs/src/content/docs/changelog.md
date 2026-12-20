@@ -17,7 +17,8 @@ description: Release history for automation.
 
 ### Breaking changes
 
-- Run artifacts are renamed `rapport.md` → `report.md` and `sortie.json` → `output.json` (`journal.log` is unchanged). Runs recorded with the French names stay readable for one minor version: `automation report`, the TUI's report and journal views and `automation run` read the legacy names when the English one is absent.
+- Run artifacts are renamed `rapport.md` → `report.md` and `sortie.json` → `output.json` (`journal.log` is unchanged). Only the report keeps a readable legacy name: for one minor version, `automation report`, `automation run`, the TUI's report view and `state.Dir.ReadReport` fall back to `rapport.md` when `report.md` is absent. `output.json` is written by `ante` runs and never read back by a command or the interface, and the old `sortie.json` name is not read.
+- An automation named `preferences` (file `preferences.toml`) is now refused by validation and saving, because that file name holds the language preference — rename it before upgrading.
 - A Mac in English now shows the English interface instead of French. Set `lang = "fr"` in `~/.config/automations/preferences.toml` (or `AUTOMATION_LANG=fr`) to keep French.
 
 ### Documentation

@@ -103,6 +103,7 @@ Before saving — and for every file returned by `Store.List` — `Validate` che
 - `timezone` is either `""` (local time) or a valid IANA timezone name.
 - `cwd` expands a leading `~` or `~/` to the home directory and resolves to an absolute path.
 - `grace_minutes >= 0`, `timeout_minutes >= 1`, `precheck_timeout_seconds >= 1`.
+- `preferences` is a reserved slug: `Validate` refuses it (`slug "preferences" is reserved: preferences.toml holds the language preference`; French `identifiant « preferences » réservé : preferences.toml contient la préférence de langue`) because `preferences.toml` holds the language preference (see [Files on disk](/automations/reference/files/)), not an automation.
 
 ---
 

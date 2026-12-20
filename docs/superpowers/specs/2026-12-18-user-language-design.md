@@ -17,10 +17,13 @@ supersedes [French tool interface, English documentation](../../src/content/docs
 - The documentation site serves English at the root (every current URL unchanged) and French
   under `/automations/fr/`, with a language switcher and a fallback to English on a page that is
   not translated yet, carrying a notice.
-- Run artifacts use English names (`report.md`, `journal.log`, `output.json`); runs recorded
-  with the French names stay readable.
+- Run artifacts use English names (`report.md`, `journal.log`, `output.json`); only `report.md`
+  has a readable legacy name (`rapport.md`), and `output.json` — like `sortie.json` — is never
+  read back by a command or the interface.
 - Adding a language is: one `internal/i18n/messages/<code>.go` file, one entry in
-  `i18n.Supported`, and — for the site — one `docs/src/content/docs/<code>/` directory. A test
+  `i18n.Supported`, and — for the site — the locale in `astro.config.mjs`, a dictionary in
+  `src/i18n/landing.ts`, its code in `LANGS` in `scripts/generate-snapshots.mjs`, a
+  `src/assets/captures/<code>/` directory and a `src/content/docs/<code>/` directory. A test
   fails while the message file misses a key.
 
 ## Non-goals
@@ -116,7 +119,7 @@ supersedes [French tool interface, English documentation](../../src/content/docs
     comment, a TOML key, a file name, a status or trigger code, an environment variable, a cron
     or schedule keyword, or one of the allow-listed literals in `messages/allow.go`
     (`"caffeinate"`, `"cron"`, `"prompt"`, `"rapport.md"`, `"journal.log"`, `"sortie.json"` —
-    the legacy names the reader accepts). The literal scan runs over the non-test files of
+    the English words and legacy artifact names the literal scan allows). The literal scan runs over the non-test files of
     `internal/` and `cmd/` and treats `internal/tui/demo.go` (the demonstration registry's user
     data: names, folders, prompts) like a test file.
 
@@ -174,13 +177,17 @@ environment twice. No line about the language is logged.
 
 - `runner.reportFile = "report.md"`, `journalFile = "journal.log"`, `agent.stdoutFile =
   "report.md"`, `sortie.json` becomes `"output.json"` for a JSON agent. Writers use these.
-- Readers try the English name, then the French one: `state.ReadReport`, `state.ReadJournal`,
-  `state.Run`'s report path, `cli.report`, and the TUI's report and journal actions. A helper
-  `state.readArtifact(runDir, english, french string) ([]byte, error)` returns
-  `fs.ErrNotExist` only when both are missing. The legacy names are kept for one minor version
-  after this release, then removed with a changelog line.
+- Only the report keeps a legacy name: `state.ReadReport` and, through it, `cli.report`,
+  `automation run`, the TUI's report view and `state.Dir.ReadReport` fall back from `report.md`
+  to `rapport.md`; the helper `state.readArtifact(runDir, english, french string) ([]byte,
+  error)` tries the English name then the French one when one is given, and returns
+  `fs.ErrNotExist` only when every name is missing. `journal.log` never changed (`ReadJournal`
+  passes no French name). `output.json` is written by `ante` runs and never read back by a
+  command or the interface; `sortie.json` has no reader. `rapport.md` stays readable for one
+  minor version after this release, then disappears with a changelog line.
 - `verify-reference.mjs` `KEY_FILE_PATHS` gains `report.md`, `journal.log`, `output.json` and
-  keeps the French three until the reader drops them. Its *French label* extraction moves from
+  keeps `rapport.md`; `sortie.json` stays listed so `files.md` names it where it says it is
+  not read. Its *French label* extraction moves from
   the `StatusLabel` switch body to `messages/fr.go`: `extractStringConstants` is replaced by a
   `readMessageMap(file)` that parses the `Messages` map literal of `messages/<code>.go` into a
   JS object, and the statuses check requires every `status.*` key of `en` to be in `fr` and to

@@ -32,7 +32,7 @@ sidebar:
             ├── prompt.txt              # exact prompt text written before precheck/agent launch
             ├── report.md               # human-readable report (legacy: rapport.md)
             ├── journal.log             # precheck stdout/stderr and agent/command stderr
-            └── output.json             # ante only: raw NDJSON event stream (legacy: sortie.json)
+            └── output.json             # ante only: raw NDJSON event stream (no legacy name is read)
 ```
 
 Every JSON file (`tick.state`, `state.json`, `meta.json`) is persisted atomically by `writeJSON` (`internal/state/state.go`): 2-space indented with a trailing newline, written to `<file>.tmp-<pid>` (`0o644`), then renamed into place.
@@ -47,15 +47,15 @@ Run IDs use Go layout `20060102T150405` (`YYYYMMDDTHHMMSS`) in the automation's 
 | `prompt.txt` | Claimed non-`missed` runs | Exact `prompt` text (`0o644`) written before `precheck` and agent launch. Passed as `AUTOMATION_PROMPT_FILE` for `agent = "command"`. |
 | `report.md` | Claimed non-`missed` runs | Created empty at run start; receives stdout for `pi` and `command`, or the last `AgentMessage` extracted from `output.json` for `ante` (falling back to raw `output.json` bytes if none is found). A 0-byte `report.md` after exit `0` fails as `empty report` (`rapport vide` in French). Absent for `missed` runs. |
 | `journal.log` | Claimed non-`missed` runs | Append-only log (`0o644`) receiving `precheck` stdout + stderr and the agent/command's stderr. Absent for `missed` runs. The TUI shows its last ten lines in place of an empty report. |
-| `output.json` | `agent = "ante"` runs only | Raw NDJSON stdout stream from `ante --output-format json`, kept alongside `report.md` for debugging. |
+| `output.json` | `agent = "ante"` runs only | Raw NDJSON stdout stream from `ante --output-format json`, kept alongside `report.md` for debugging. A run's `report.md` is extracted from it; no command or interface reads it back afterwards, and the old `sortie.json` name has no reader. |
 
-The run artifacts changed names; runs recorded before the change still carry the French names, and readers try the English name first, then the French one:
+Only the report kept a legacy name: runs recorded before the rename still carry `rapport.md`, and `state.readArtifact` tries `report.md` first, then `rapport.md`. `journal.log` never changed, and `output.json` is written by `ante` runs with no legacy `sortie.json` fallback:
 
-| Artifact | Written now | Still read for one minor version |
+| Artifact | Written now | Legacy name still read |
 |---|---|---|
-| Human-readable report | `report.md` | `rapport.md` |
-| Precheck and agent stderr log | `journal.log` | `journal.log` (unchanged) |
-| Raw agent event stream (`ante` only) | `output.json` | `sortie.json` |
+| Human-readable report | `report.md` | `rapport.md` (for one minor version) |
+| Precheck and agent stderr log | `journal.log` | none (name unchanged) |
+| Raw agent event stream (`ante` only) | `output.json` | none — the old `sortie.json` is not read |
 
 ## JSON schemas
 

@@ -53,7 +53,7 @@ A Homebrew install updates with the usual `brew upgrade`; the plist points at th
    automation run <slug>
    ```
 
-   Every claimed run leaves its report in `report.md` under `~/.local/state/automations/<slug>/runs/`; `automation report <slug>` prints the latest one. Scheduled runs post a macOS notification when they start and end; clicking a banner opens the default terminal on `automation` — a new Ghostty window without its confirmation prompt when Ghostty handles `.command` files — and `automation notify` sends a test banner and says what to check if none appears.
+   Every claimed run leaves its report in `report.md` under `~/.local/state/automations/<slug>/runs/` (a run recorded before the rename keeps its `rapport.md` readable for one minor version); `automation report <slug>` prints the latest one. Scheduled runs post a macOS notification when they start and end; clicking a banner opens the default terminal on `automation` — a new Ghostty window without its confirmation prompt when Ghostty handles `.command` files — and `automation notify` sends a test banner and says what to check if none appears.
 
 ## Language
 
