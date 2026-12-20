@@ -140,6 +140,9 @@ func Validate(a Automation) error {
 	if !slugRegexp.MatchString(a.Slug) {
 		return errors.New(i18n.T(i18n.Default(), "error.registry.slugInvalid", a.Slug))
 	}
+	if a.Slug == "preferences" {
+		return errors.New(i18n.T(i18n.Default(), "error.registry.slugReserved", a.Slug))
+	}
 	if a.Name == "" {
 		return errors.New(i18n.T(i18n.Default(), "error.registry.nameRequired"))
 	}

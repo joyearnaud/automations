@@ -520,6 +520,7 @@ func (f *form) value() (registry.Automation, error) {
 // name a field after the frequency chosen (locate).
 var validationFields = []struct{ key, field string }{
 	{"error.registry.slugInvalid", fieldName},
+	{"error.registry.slugReserved", fieldName},
 	{"error.registry.nameRequired", fieldName},
 	{"error.registry.agentUnknown", fieldAgent},
 	{"error.registry.commandRequired", fieldCommand},

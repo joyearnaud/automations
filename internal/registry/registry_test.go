@@ -189,6 +189,16 @@ func TestValidate_errors(t *testing.T) {
 	}
 }
 
+// preferences.toml holds the user's language preference: the slug
+// "preferences" is refused so an automation never shadows it.
+func TestValidate_reservesPreferencesSlug(t *testing.T) {
+	a := sample()
+	a.Slug = "preferences"
+	if err := registry.Validate(a); err == nil || err.Error() != `slug "preferences" is reserved: preferences.toml holds the language preference` {
+		t.Errorf("Validate(slug preferences) = %v, want the reserved slug error", err)
+	}
+}
+
 func TestValidate_refusesPromptThatBreaksLiteralString(t *testing.T) {
 	for _, p := range []string{"before ''' after", "line one\r\nline two"} {
 		a := sample()
@@ -331,6 +341,9 @@ func TestFrenchMessages(t *testing.T) {
 	t.Cleanup(func() { i18n.SetDefault(i18n.English) })
 	if err := registry.Validate(registry.Automation{}); err == nil || !strings.HasPrefix(err.Error(), "identifiant «  » invalide: ") {
 		t.Errorf("Validate(zero) = %v", err)
+	}
+	if err := registry.Validate(registry.Automation{Slug: "preferences"}); err == nil || err.Error() != "identifiant « preferences » réservé : preferences.toml contient la préférence de langue" {
+		t.Errorf("reserved slug = %v", err)
 	}
 	if err := registry.Validate(registry.Automation{Slug: "ok"}); err == nil || err.Error() != "le nom est obligatoire" {
 		t.Errorf("name required = %v", err)
