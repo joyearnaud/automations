@@ -36,7 +36,7 @@ Resolved once per process at the top of `cli.Run`, so every command sees the sam
 
 Starlight serves English at the root — every current URL unchanged — and French under `/automations/fr/`, with a language switcher (`defaultLocale: 'root'`, `locales: { root, fr }`). The sidebar entries keep their English `label` and carry `translations: { fr: … }`; the footer keys live in `src/content/i18n/{en,fr}.json`; the landing text lives in the `landing` dictionary of `src/i18n/landing.ts`, rendered by `src/components/Landing.astro`, which reads `Astro.currentLocale`. The captures follow the locale (`captures/<name>.html`, `captures/fr/<name>.html`), and `tui-snapshot -lang fr|en` renders either generation.
 
-An English page with no French twin falls back to English with a notice; a French page with no English twin fails the build (`scripts/check-translations.mjs`). Five French pages ship with this change — landing, install, first automation, CLI reference, statuses. The remaining 28 English pages (29 once this record is counted) are tracked by issue #N.
+An English page with no French twin falls back to English with a notice; a French page with no English twin fails the build (`scripts/check-translations.mjs`). Five French pages ship with this change — landing, install, first automation, CLI reference, statuses. The remaining 29 English pages are tracked by issue #7.
 
 ### A third language
 
