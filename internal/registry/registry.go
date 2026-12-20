@@ -132,10 +132,12 @@ func (a Automation) Location() (*time.Location, error) {
 // separated by single dashes, never empty.
 var slugRegexp = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-// Validate reports whether a is a complete, encodable automation. The prompt
-// is checked against the two inputs that would break a TOML multi-line literal
-// string (three consecutive apostrophes and \r), and the schedule must have a
-// next occurrence.
+// Validate reports whether a is a complete, encodable automation: the slug
+// is well-formed and not the reserved "preferences" (that file holds the
+// language preference), the name and the agent's inputs are present, the
+// prompt is checked against the two inputs that would break a TOML
+// multi-line literal string (three consecutive apostrophes and \r), and the
+// schedule must have a next occurrence.
 func Validate(a Automation) error {
 	if !slugRegexp.MatchString(a.Slug) {
 		return errors.New(i18n.T(i18n.Default(), "error.registry.slugInvalid", a.Slug))
