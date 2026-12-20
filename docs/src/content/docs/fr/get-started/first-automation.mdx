@@ -1,0 +1,118 @@
+---
+title: Première automatisation
+description: Créer sa première automatisation planifiée depuis l'interface texte ou depuis l'un des trois fichiers d'exemple, puis l'exécuter et l'inspecter.
+sidebar:
+  order: 3
+---
+
+import TuiFrame from '../../../../components/TuiFrame.astro';
+
+Vous pouvez créer une automatisation soit interactivement depuis l'interface texte, soit en déposant un fichier `.toml` dans `~/.config/automations/`. Si `~/.config/automations/` n'existe pas encore, `automation` le traite comme un registre vide plutôt que comme une erreur — enregistrer depuis l'interface le crée automatiquement, ou vous pouvez le créer explicitement avec `mkdir -p ~/.config/automations`. Les deux chemins écrivent exactement le même format de registre ; voir [Le registre](/automations/concepts/registry/).
+
+## Chemin A : créer depuis l'interface texte
+
+Lancez `automation` sans argument pour ouvrir l'interface texte, puis appuyez sur `n` (`nouveau`) pour ouvrir le formulaire de création (`Nouvelle automatisation`) :
+
+<TuiFrame
+  capture="form"
+  title="automation — Nouvelle automatisation (100×24)"
+  caption="Le formulaire de création prérempli avec les valeurs par défaut du registre : agent pi, quotidien à 09:00, Europe/Paris, rattrapage de 720 min, plafond de 60 min. Les champs qui ne s'appliquent pas à l'agent ou à la fréquence courants sont grisés et sautés. L'interface anglaise montre le même formulaire avec les libellés anglais du tableau ci-dessous."
+/>
+
+Champs du formulaire, libellé français d'abord, libellé anglais entre parenthèses quand il diffère :
+
+| Champ | Signification | Valeur par défaut à la création |
+|---|---|---|
+| `nom` (`name`) | Nom affiché (donne aussi l'identifiant du fichier à la création) | *(vide, obligatoire)* |
+| `agent` | Choix de l'agent : `pi`, `ante` ou `command` | `pi` |
+| `modèle` (`model`) | Identifiant du modèle (`pi` et `ante` seulement ; effacé pour `command`) | *(vide = modèle par défaut de l'agent)* |
+| `commande` (`command`) | Commande shell (`command` seulement ; grisé pour `pi` et `ante`) | *(vide)* |
+| `fréquence` (`frequency`) | Forme de la planification : `quotidien` (`daily`), `jours ouvrés` (`weekdays`), `hebdomadaire` (`weekly`), `horaire` (`hourly`), `cron` | `quotidien` (`daily`) |
+| `heure` (`time`) | `HH:MM` strict sur deux chiffres (pour quotidien, jours ouvrés, hebdomadaire) | `09:00` |
+| `jour` (`weekday`) | Jour de la semaine `lun.`–`dim.` (anglais `Mon`–`Sun` ; hebdomadaire seulement ; écrit `mon`–`sun`) | `lun.` (`Mon`) |
+| `cron` | Expression cron à 5 champs (`cron` seulement) | *(vide)* |
+| `fuseau` (`timezone`) | Nom de fuseau IANA (vide utilise l'heure locale de la machine) | `Europe/Paris` |
+| `dossier` (`folder`) | Dossier de travail (chemin absolu ; `~` est développé, créé s'il manque) | *(vide, obligatoire)* |
+| `rattrapage (min)` (`grace (min)`) | `grace_minutes` : fenêtre de rattrapage en minutes | `720` |
+| `plafond (min)` (`timeout (min)`) | `timeout_minutes` : plafond d'une exécution en minutes | `60` |
+| `pré-vérification` (`precheck`) | Pré-vérification shell facultative des exécutions planifiées | *(vide)* |
+| `caffeinate` | Empêche la veille pendant les exécutions (`oui`/`non` ; anglais `yes`/`no`) et reporte les passages capot fermé sur batterie | `oui` (`yes`) |
+| `prompt` | Prompt multi-ligne (`entrée` ajoute une ligne ici) | *(vide, obligatoire)* |
+
+Raccourcis du formulaire :
+
+- `tab` / `shift+tab` (ou `↑` / `↓` hors des lignes du `prompt` multi-ligne) passent d'un champ actif à l'autre, en sautant automatiquement les champs grisés qui ne s'appliquent pas.
+- `←` / `→`, l'espace ou la première lettre d'une option changent les champs de choix (`agent`, `fréquence`, `jour`, `caffeinate`).
+- `entrée` insère une nouvelle ligne dans `prompt` et passe au champ suivant partout ailleurs.
+- `ctrl+h` ouvre l'aide en ligne du champ (dont une recherche `pi --list-models` en direct quand `agent` vaut `pi`) ; appuyez sur `ctrl+h` ou `échap` pour revenir au formulaire.
+- `ctrl+s` valide et enregistre `~/.config/automations/<slug>.toml` (affichant `<nom> créée` ; anglais `<name> created`) ; `échap` annule sans enregistrer.
+
+## Chemin B : copier un fichier d'exemple
+
+Comme le registre est relu à chaque passage de l'horloge et à chaque rechargement de l'interface texte, vous pouvez déposer un fichier `.toml` directement dans `~/.config/automations/` sans rien redémarrer. Trois exemples génériques sont livrés dans `examples/` :
+
+1. **`examples/status.toml`** — commande shell en semaine (`Morning status report`, `weekdays 09:00`) :
+
+   ```toml
+   # A shell command every weekday morning. Its standard output is the report.
+   name = "Morning status report"
+   enabled = true
+   agent = "command"
+   model = ""
+   command = "uptime; df -h / | tail -1"
+   cwd = "~"
+   schedule = "weekdays 09:00"
+   timezone = "Europe/Paris"           # an IANA name: put your own zone
+   grace_minutes = 720                # a missed slot is still run within 12 h
+   timeout_minutes = 60
+   precheck = ""
+   precheck_timeout_seconds = 60
+   caffeinate = true
+
+   prompt = '''
+   Runs `uptime` and `df -h /`: the report is their output, kept as is.
+   '''
+   ```
+
+2. **`examples/inventory.toml`** — prompt `pi` hebdomadaire (`Old downloads inventory`, `weekly mon 11:00`, `cwd = "~/Downloads"`), qui demande à `pi` de lister les fichiers de plus d'un an sans rien modifier et d'ouvrir par une ligne de verdict (`🟢 done`, `🟡 partly done` ou `🔴 failed`).
+3. **`examples/backup.toml`** — commande shell nocturne avec pré-vérification (`Nightly backup`, `daily 23:00`, `command = "rsync -a --delete ~/Documents/ /Volumes/Backup/Documents/"`, `precheck = "test -d /Volumes/Backup"`).
+
+Pour essayer la plus simple (aucun agent externe nécessaire) :
+
+```bash
+mkdir -p ~/.config/automations
+curl -fsSL -o ~/.config/automations/status.toml \
+  https://raw.githubusercontent.com/joyearnaud/automations/main/examples/status.toml
+```
+
+Ajustez `timezone` (et `cwd` ou les chemins de la commande si vous copiez `inventory.toml` ou `backup.toml`) à votre machine.
+
+## Vérifier en ligne de commande
+
+Vérifiez que le registre accepte le fichier :
+
+```bash
+automation list
+```
+
+`automation list` affiche une ligne par automatisation valide sous les colonnes `SLUG  NOM  AGENT  HORAIRE  ACTIVÉE  PROCHAINE  DERNIER` (anglais `SLUG  NAME  AGENT  SCHEDULE  ENABLED  NEXT  LAST` ; activée `oui`/`non`, anglais `yes`/`no`, prochain créneau ou `—`, glyphe de la dernière exécution et heure de début ou `∅`). Si un fichier contient une faute de frappe ou une valeur invalide, `automation list` le signale sur la sortie d'erreur (`fichier invalide: ...` ; anglais `invalid file: ...`) et sort `1` tout en listant les entrées valides.
+
+Déclenchez une exécution manuelle immédiatement :
+
+```bash
+automation run status
+```
+
+`automation run <slug>` exécute l'automatisation au premier plan avec `trigger = "manual"` (il saute toute `precheck`, laisse le `next_at` planifié intact et ne poste aucune notification macOS), puis affiche son `report.md` sur la sortie standard.
+
+Relisez le dernier rapport enregistré à tout moment :
+
+```bash
+automation report status
+```
+
+Vous pouvez aussi lister toutes les exécutions enregistrées avec `automation runs status` et passer un identifiant d'exécution précis à `automation report status <id>`. Si une automatisation n'a jamais tourné, `automation report` sort `1` avec `aucune exécution de « <slug> » à afficher` (anglais `no run of "<slug>" to display`).
+
+---
+
+*Source de vérité : `examples/status.toml`, `examples/inventory.toml`, `examples/backup.toml`, `internal/tui/form.go`, `internal/cli/list.go`, `internal/cli/report.go`.*
