@@ -30,6 +30,8 @@ func lang() i18n.Language {
 	if l, ok := i18n.Parse(os.Getenv("AUTOMATION_LANG")); ok {
 		return l
 	}
+	// The order of the locale variables is this tool's, not POSIX's:
+	// LC_ALL would come first there.
 	for _, name := range []string{"LANG", "LC_ALL", "LC_MESSAGES"} {
 		if l, ok := i18n.Parse(os.Getenv(name)); ok {
 			return l

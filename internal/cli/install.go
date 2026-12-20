@@ -81,10 +81,8 @@ func buildNotifier(root, binaryPath string) error {
 	if err := os.MkdirAll(macOS, 0o755); err != nil {
 		return errors.New(i18n.T(current, "cli.install.write", appPath, err))
 	}
-	// The usage description is in the process default language, which
-	// Run set from the user's language.
 	if err := os.WriteFile(filepath.Join(tmpApp, "Contents", "Info.plist"),
-		[]byte(notify.HelperPlist(i18n.T(i18n.Default(), "notify.helper.usageDescription"))), 0o644); err != nil {
+		[]byte(notify.HelperPlist(i18n.T(current, "notify.helper.usageDescription"))), 0o644); err != nil {
 		return errors.New(i18n.T(current, "cli.install.write", appPath, err))
 	}
 	src, err := os.CreateTemp(root, "notifier-*.swift")

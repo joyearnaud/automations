@@ -20,11 +20,10 @@ import (
 // click opens: Script Editor's opening panel under osascript, the default
 // terminal on the interface with the notifier app.
 func notifyHelp(n notify.Notifier) string {
-	key := "cli.notify.scriptEditorHelp"
 	if _, ok := n.(notify.Helper); ok {
-		key = "cli.notify.helperHelp"
+		return i18n.T(current, "cli.notify.helperHelp")
 	}
-	return i18n.T(current, key)
+	return i18n.T(current, "cli.notify.scriptEditorHelp")
 }
 
 // testNotification is the banner notify posts: the shape of the end

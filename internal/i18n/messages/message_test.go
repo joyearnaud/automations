@@ -46,12 +46,26 @@ func TestEveryPercentIsAVerb(t *testing.T) {
 			}
 		}
 	}
-	// Both languages of a key take the same arguments.
+	// Both languages of a key take the same arguments, in the same order.
 	for k, en := range messages.English {
-		if n, m := len(verbRe.FindAllString(en, -1)), len(verbRe.FindAllString(messages.French[k], -1)); n != m {
-			t.Errorf("%q: en has %d verbs, fr %d", k, n, m)
+		enVerbs, frVerbs := verbRe.FindAllString(en, -1), verbRe.FindAllString(messages.French[k], -1)
+		if len(enVerbs) != len(frVerbs) {
+			t.Errorf("%q: en has %d verbs, fr %d", k, len(enVerbs), len(frVerbs))
+			continue
+		}
+		for i := range enVerbs {
+			if !sameVerbShape(enVerbs[i], frVerbs[i]) {
+				t.Errorf("%q: verb %d is %q in en, %q in fr", k, i+1, enVerbs[i], frVerbs[i])
+			}
 		}
 	}
+}
+
+// sameVerbShape reports whether two fmt verbs differ at most by their type
+// letter: a translation may choose another verb for the same argument, never
+// another order or another flag, width or precision.
+func sameVerbShape(a, b string) bool {
+	return a == "%%" && b == "%%" || a != "%%" && b != "%%" && a[:len(a)-1] == b[:len(b)-1]
 }
 
 // TestSupportedLanguagesHaveAFile makes a third language one file: every
@@ -81,8 +95,8 @@ func TestSupportedLanguagesHaveAFile(t *testing.T) {
 // exist; a concatenated prefix ("status."+code) must match at least one
 // key; a forwarded key — a plain identifier, the shape of the language-
 // carrying helpers' T methods, or one decorated with a dotted literal
-// suffix, the shape of Count's plural machinery — carries the literals at
-// its callers, which the walk checks there.
+// suffix, the shape of Count's plural machinery — is trusted, not checked
+// at its callers.
 func TestTCallSitesUseExistingKeys(t *testing.T) {
 	literals, prefixes := walkCallSites(t, "../../../internal", "../../../cmd")
 	for _, k := range literals {
@@ -289,9 +303,10 @@ func parseMessageFile(t *testing.T, name string) map[string]bool {
 // the bare T/Count calls of the i18n package itself as well. A string
 // literal key goes to literals, a concatenation whose constant left part
 // ends in "." to prefixes; an i18n.Count call records its "<key>.one" and
-// "<key>.other" keys the same way. A key expression the walk can neither
-// check nor recognise as forwarded is reported with its file:line instead
-// of being dropped silently.
+// "<key>.other" keys the same way. A plain identifier key is trusted, not
+// checked: the walk does not follow it to its callers. A key expression
+// the walk can neither check nor recognise as forwarded is reported with
+// its file:line instead of being dropped silently.
 func walkCallSites(t *testing.T, roots ...string) (literals, prefixes []string) {
 	t.Helper()
 	files := goFiles(t, func(path string) bool {
@@ -372,9 +387,9 @@ func i18nQualifiers(f *ast.File) map[string]bool {
 // prefixes, the prefix its dynamic keys live under; a forwarded key — a
 // plain identifier, as the language-carrying helpers' T methods pass
 // theirs, or an identifier decorated with a dotted literal suffix, as
-// Count builds its plural keys — is recognised and left alone, its
-// literals living at the callers the walk checks. Anything else is
-// reported with its file:line: the walk never drops what it cannot read.
+// Count builds its plural keys — is trusted, not checked: the walk skips
+// it without checking the literals it names. Anything else is reported
+// with its file:line: the walk never drops what it cannot read.
 func addKey(t *testing.T, fset *token.FileSet, e ast.Expr, suffix string, literals, prefixes *[]string) {
 	if s, ok := stringLit(e); ok {
 		*literals = append(*literals, s+suffix)
@@ -392,7 +407,7 @@ func addKey(t *testing.T, fset *token.FileSet, e ast.Expr, suffix string, litera
 		}
 	}
 	if _, ok := e.(*ast.Ident); ok {
-		return // a key forwarded from the caller: check the callers instead
+		return // a plain identifier key: trusted, not checked
 	}
 	t.Errorf("%s: i18n key %s is neither a string literal nor a dotted-literal-prefixed concatenation", fset.Position(e.Pos()), nodeText(e))
 }

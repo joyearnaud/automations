@@ -31,10 +31,10 @@ func toggle(slug string, enabled bool, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	key := "cli.disable.done"
 	if enabled {
-		key = "cli.enable.done"
+		fmt.Fprintln(stdout, i18n.T(current, "cli.enable.done", slug))
+	} else {
+		fmt.Fprintln(stdout, i18n.T(current, "cli.disable.done", slug))
 	}
-	fmt.Fprintln(stdout, i18n.T(current, key, slug))
 	return 0
 }
