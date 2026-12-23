@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/runner"
 	"github.com/joyearnaud/automations/internal/state"
@@ -30,15 +31,15 @@ func newTestActions(t *testing.T) (*actions, registry.Store, state.Dir) {
 	return newActions(st, sd, r), st, sd
 }
 
-// printfAutomation is a valid command automation whose report is "tout va
-// bien".
+// printfAutomation is a valid command automation whose report is "all is
+// well".
 func printfAutomation(slug string) registry.Automation {
 	return registry.Automation{
 		Slug:                   slug,
 		Name:                   "Ok",
 		Enabled:                true,
 		Agent:                  registry.AgentCommand,
-		Command:                "printf 'tout va bien'",
+		Command:                "printf 'all is well'",
 		Cwd:                    "/",
 		Schedule:               "daily 09:00",
 		Timezone:               "Europe/Paris",
@@ -63,12 +64,12 @@ func TestActions_itemsAndWarning(t *testing.T) {
 		t.Errorf("empty registry: %v, %v, warning %q", items, err, a.Warning())
 	}
 	mustSave(t, st, printfAutomation("demo"))
-	mustSave(t, st, printfAutomation("autre"))
+	mustSave(t, st, printfAutomation("alpha")) // sorts before demo
 	if err := os.WriteFile(filepath.Join(st.Dir, "broken.toml"), []byte("name = "), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	items, err = a.Items()
-	if err == nil || len(items) != 2 || items[0].Slug != "autre" || !strings.Contains(a.Warning(), "broken.toml") {
+	if err == nil || len(items) != 2 || items[0].Slug != "alpha" || !strings.Contains(a.Warning(), "broken.toml") {
 		t.Errorf("broken file: %v, %v, warning %q", items, err, a.Warning())
 	}
 	if err := os.Remove(filepath.Join(st.Dir, "broken.toml")); err != nil {
@@ -93,10 +94,10 @@ func TestActions_unknownKeyIsABrokenFile(t *testing.T) {
 	if err == nil || len(items) != 1 || items[0].Slug != "demo" {
 		t.Errorf("unknown key: %v, %v", items, err)
 	}
-	m := newModelWith(nil, none(), tickFresh(), false)
+	m := newModelWith(nil, none(), tickFresh(), false, i18n.English)
 	m.act = a
 	m.reload()
-	if v := Strip(m.View()); !strings.Contains(v, "⚠ fichier « typo.toml »: fichier « typo »: clé inconnue « timeout_minute »") || !strings.Contains(v, "  Ok ") {
+	if v := Strip(m.View()); !strings.Contains(v, "⚠ file \"typo.toml\" (file \"typo\": unknown key \"timeout_minute\")") || !strings.Contains(v, "  Ok ") {
 		t.Errorf("the interface does not treat the file as broken:\n%s", v)
 	}
 }
@@ -112,11 +113,11 @@ func TestActions_missingFolderIsEmpty(t *testing.T) {
 	if err != nil || len(items) != 0 || a.Warning() != "" {
 		t.Errorf("missing folder: %v, %v, warning %q", items, err, a.Warning())
 	}
-	m := newModelWith(nil, none(), tickFresh(), false)
+	m := newModelWith(nil, none(), tickFresh(), false, i18n.English)
 	m.act = a
 	m.reload()
 	v := Strip(m.View())
-	if !strings.Contains(v, "aucune automatisation") || strings.Contains(v, "⚠") {
+	if !strings.Contains(v, "no automations") || strings.Contains(v, "⚠") {
 		t.Errorf("missing folder view must be empty without warnings:\n%s", v)
 	}
 }
@@ -229,7 +230,7 @@ func TestActions_runNowSaveAndDelete(t *testing.T) {
 	if err != nil || m.Status != state.StatusCompleted || m.ID == "" || m.Trigger != state.TriggerManual {
 		t.Errorf("RunNow: %+v, %v", m, err)
 	}
-	if report, err := a.Report("demo", m.ID); err != nil || report != "tout va bien" {
+	if report, err := a.Report("demo", m.ID); err != nil || report != "all is well" {
 		t.Errorf("report = %q, %v", report, err)
 	}
 	if runs, err := a.Runs("demo"); err != nil || len(runs) != 1 || runs[0].ID != m.ID {

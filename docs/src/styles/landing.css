@@ -151,14 +151,6 @@ main:has(.landing) .sl-container {
   white-space: nowrap;
 }
 
-.landing .lang-note {
-  margin: 12px 0 0;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--auto-ink-2);
-  max-width: 52ch;
-}
-
 /* Block 2: Week timetable */
 .landing .timetable {
   margin: 0;

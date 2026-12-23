@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/notify"
 	"github.com/joyearnaud/automations/internal/state"
 )
@@ -39,7 +40,7 @@ func TestBuildNotifier_writesCommandFileAndApp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("notifier Info.plist missing: %v", err)
 	}
-	if string(plist) != notify.HelperPlist {
+	if string(plist) != notify.HelperPlist(i18n.T(i18n.Default(), "notify.helper.usageDescription")) {
 		t.Errorf("Info.plist = %q, want the helper plist", plist)
 	}
 }
@@ -86,13 +87,13 @@ func TestInstall_notifierBuildFailureWarnsAndFallsBack(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("installCmd = %d, want 0", code)
 	}
-	if !strings.Contains(errb.String(), "notificateur indisponible") || !strings.Contains(errb.String(), "no such module") {
+	if !strings.Contains(errb.String(), "notifier unavailable") || !strings.Contains(errb.String(), "no such module") {
 		t.Errorf("stderr = %q, want the notifier warning with the compiler detail", errb.String())
 	}
-	if !strings.Contains(out.String(), "horloge installée") {
+	if !strings.Contains(out.String(), "clock installed") {
 		t.Errorf("stdout = %q, want the clock installed", out.String())
 	}
-	if strings.Contains(out.String(), "notificateur installé") {
+	if strings.Contains(out.String(), "notifier installed") {
 		t.Errorf("stdout = %q, must not claim the notifier was installed", out.String())
 	}
 }

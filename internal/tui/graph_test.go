@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/state"
 )
 
@@ -134,7 +135,7 @@ func TestTallyDays_countsOutcomesAndDurations(t *testing.T) {
 	}
 }
 
-// axisDuration formats a compact French duration for the duration chart's
+// axisDuration formats a compact duration for the duration chart's
 // y-axis; countAxis and durationAxis carry the busiest day's value at the
 // top, about half in the middle and 0 at the bottom.
 func TestAxisDuration_compactLabels(t *testing.T) {
@@ -148,11 +149,11 @@ func TestAxisDuration_compactLabels(t *testing.T) {
 		{12 * time.Minute, "12min"},
 		{time.Hour, "1h"},
 		{5*time.Hour + 24*time.Minute, "5h24"},
-		{24 * time.Hour, "1j"},
-		{30 * time.Hour, "1j6h"},
+		{24 * time.Hour, "1d"},
+		{30 * time.Hour, "1d6h"},
 	}
 	for _, tc := range cases {
-		if got := axisDuration(tc.d); got != tc.want {
+		if got := axisDuration(i18n.English, tc.d); got != tc.want {
 			t.Errorf("axisDuration(%v) = %q, want %q", tc.d, got, tc.want)
 		}
 	}
@@ -165,18 +166,18 @@ func TestAxisDuration_compactLabels(t *testing.T) {
 	if a := countAxis(0); a.top != "0" || a.mid != "" || a.bottom != "0" {
 		t.Errorf("countAxis(0) = %+v, want 0 at top and bottom", a)
 	}
-	if a := durationAxis(5*time.Hour + 24*time.Minute); a.top != "5h24" || a.mid != "2h42" || a.bottom != "0" || a.width() != 5 {
+	if a := durationAxis(i18n.English, 5*time.Hour+24*time.Minute); a.top != "5h24" || a.mid != "2h42" || a.bottom != "0" || a.width() != 5 {
 		t.Errorf("durationAxis(5h24) = %+v width %d, want 5h24/2h42/0 in five columns", a, a.width())
 	}
-	if a := durationAxis(time.Hour); a.top != "1h" || a.mid != "30min" || a.bottom != "0" || a.width() != 6 {
+	if a := durationAxis(i18n.English, time.Hour); a.top != "1h" || a.mid != "30min" || a.bottom != "0" || a.width() != 6 {
 		t.Errorf("durationAxis(1h) = %+v width %d, want 1h/30min/0 in six columns", a, a.width())
 	}
 }
 
 // successSummary counts the window's due slots and days, folds interrupted
-// runs into failures and leaves pending slots out; its String shows each
-// non-zero category in French, pluralising manqués.
-func TestSuccessStats_string(t *testing.T) {
+// runs into failures and leaves pending slots out; its summary shows each
+// non-zero category, pluralising missed.
+func TestSuccessStats_summary(t *testing.T) {
 	tallies := []dayTally{
 		{Due: 4, Completed: 2, Failed: 1, Timeout: 1},
 		{},
@@ -189,24 +190,24 @@ func TestSuccessStats_string(t *testing.T) {
 	if got := s.Percent(); got != 43 {
 		t.Errorf("Percent = %d, want 43", got)
 	}
-	if got := s.String(); got != "réussite 43 % · 2 j · 3 ✓ · 2 ✗ · 1 ⏱ · 1 manqué" {
+	if got := s.summary(i18n.English); got != "success 43 % · 2 d · 3 ✓ · 2 ✗ · 1 ⏱ · 1 missed" {
 		t.Errorf("String = %q", got)
 	}
-	// Skipped runs and runs in flight show only when non-zero; manqués is
+	// Skipped runs and runs in flight show only when non-zero; missed is
 	// plural past one and nothing due reads an em dash.
-	one := successStats{Due: 2, Completed: 1, Skipped: 1, Days: 1}.String()
-	if one != "réussite 50 % · 1 j · 1 ✓ · 1 –" {
+	one := successStats{Due: 2, Completed: 1, Skipped: 1, Days: 1}.summary(i18n.English)
+	if one != "success 50 % · 1 d · 1 ✓ · 1 –" {
 		t.Errorf("skipped: %q", one)
 	}
-	running := successStats{Due: 2, Completed: 2, Running: 1, Days: 1}.String()
-	if running != "réussite 100 % · 1 j · 2 ✓ · 1 en cours" {
+	running := successStats{Due: 2, Completed: 2, Running: 1, Days: 1}.summary(i18n.English)
+	if running != "success 100 % · 1 d · 2 ✓ · 1 running" {
 		t.Errorf("running: %q", running)
 	}
-	plural := successStats{Due: 4, Missed: 4, Days: 1}.String()
-	if !strings.Contains(plural, "4 manqués") || strings.Contains(plural, "✓") || strings.Contains(plural, "✗") {
+	plural := successStats{Due: 4, Missed: 4, Days: 1}.summary(i18n.English)
+	if !strings.Contains(plural, "4 missed") || strings.Contains(plural, "✓") || strings.Contains(plural, "✗") {
 		t.Errorf("plural missed: %q", plural)
 	}
-	if got := (successStats{}).String(); got != "réussite — · 0 j" {
+	if got := (successStats{}).summary(i18n.English); got != "success — · 0 d" {
 		t.Errorf("nothing due: %q", got)
 	}
 }
@@ -253,9 +254,9 @@ func TestTallyDays_manualRunsCountAsExecutions(t *testing.T) {
 }
 
 // durationSummary reports the busiest day, the average over the days that
-// recorded a duration and the number of such runs; its String uses
-// runner.Delay's French units and says aucune durée without one.
-func TestDurationStats_string(t *testing.T) {
+// recorded a duration and the number of such runs; its summary uses
+// i18n.Delay's units and says no duration without one.
+func TestDurationStats_summary(t *testing.T) {
 	tallies := []dayTally{
 		{Total: 3600 * time.Second, Runs: 1},
 		{},
@@ -268,13 +269,13 @@ func TestDurationStats_string(t *testing.T) {
 	if s.Average != 35*time.Minute {
 		t.Errorf("Average = %v, want 35 min", s.Average)
 	}
-	if got := s.String(); got != "durée max 1 h · moyenne 35 min · 3 exécutions" {
+	if got := s.summary(i18n.English); got != "longest 1 h · average 35 min · 3 runs" {
 		t.Errorf("String = %q", got)
 	}
-	if got := (durationStats{Max: time.Second, Average: time.Second, Runs: 1}).String(); got != "durée max 1 s · moyenne 1 s · 1 exécution" {
+	if got := (durationStats{Max: time.Second, Average: time.Second, Runs: 1}).summary(i18n.English); got != "longest 1 s · average 1 s · 1 run" {
 		t.Errorf("singular: %q", got)
 	}
-	if got := (durationSummary([]dayTally{{}})).String(); got != "aucune durée" {
+	if got := (durationSummary([]dayTally{{}})).summary(i18n.English); got != "no duration" {
 		t.Errorf("no duration: %q", got)
 	}
 }
@@ -366,15 +367,15 @@ func TestViewGraph_boxesStatsListAndDetail(t *testing.T) {
 	raw := viewGraph(m)
 	s := Strip(raw)
 	for _, want := range []string{
-		"╭─ réussite / échec · 14 j ", "╭─ durée · 14 j ",
+		"╭─ success / failure · 14 d ", "╭─ duration · 14 d ",
 		"│ 1┤", "1min┤", "30s┤", "0┤", "└27 28 29 30 01 02 03 04 05 06 07 08 09",
-		"réussite 15 % · 13 j · 2 ✓ · 1 ✗ · 10 manqués",
-		"durée max 1 min · moyenne 1 min · 3 exécutions",
-		"▌ backup    15 % · 13 j",
-		"  inventory  0 % · 2 j",
-		"  status    40 % · 10 j",
-		"jeu. 10 · backup",
-		"23:00 · en attente",
+		"success 15 % · 13 d · 2 ✓ · 1 ✗ · 10 missed",
+		"longest 1 min · average 1 min · 3 runs",
+		"▌ backup    15 % · 13 d",
+		"  inventory  0 % · 2 d",
+		"  status    40 % · 10 d",
+		"Thu 10 · backup",
+		"23:00 · waiting",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("graph lacks %q:\n%s", want, s)
@@ -399,7 +400,7 @@ func TestViewGraph_boxesStatsListAndDetail(t *testing.T) {
 	}
 	// At 100 columns the two box titles share one line; at 80 they stack.
 	lines := strings.Split(s, "\n")
-	if !strings.Contains(lines[1], "réussite / échec") || !strings.Contains(lines[1], "durée · 14 j") {
+	if !strings.Contains(lines[1], "success / failure") || !strings.Contains(lines[1], "duration · 14 d") {
 		t.Errorf("the charts are not side by side at 100 columns:\n%s", s)
 	}
 	// Six plot rows stand between the success top border and the baseline:
@@ -421,7 +422,7 @@ func TestViewGraph_boxesStatsListAndDetail(t *testing.T) {
 	m.width, m.height = 80, 24
 	m.resize()
 	stacked := strings.Split(Strip(viewGraph(m)), "\n")
-	if strings.Contains(stacked[1], "durée · 14 j") || !strings.Contains(stacked[1], "réussite / échec") {
+	if strings.Contains(stacked[1], "duration · 14 d") || !strings.Contains(stacked[1], "success / failure") {
 		t.Errorf("the charts are not stacked at 80 columns:\n%s", strings.Join(stacked, "\n"))
 	}
 
@@ -430,7 +431,7 @@ func TestViewGraph_boxesStatsListAndDetail(t *testing.T) {
 	m.resize()
 	m.Update(key(tea.KeyLeft))
 	raw = viewGraph(m)
-	if !strings.Contains(raw, "\x1b[38;5;212m09\x1b[0m") || !strings.Contains(Strip(raw), "mer. 09 · backup") {
+	if !strings.Contains(raw, "\x1b[38;5;212m09\x1b[0m") || !strings.Contains(Strip(raw), "Wed 09 · backup") {
 		t.Errorf("the selected day's label or detail title did not move with the cursor:\n%s", Strip(raw))
 	}
 }
@@ -451,11 +452,11 @@ func TestViewGraph_disabledAndEmptyRegistry(t *testing.T) {
 	if line := rawLineContaining(raw, " wiki"); !strings.Contains(line, "\x1b[38;5;241m wiki\x1b[0m") || Strip(line) != "▌ wiki    —" || strings.ContainsAny(Strip(line), "▁▂▃▄▅▆▇█") {
 		t.Errorf("disabled row = %q, want a dimmed slug and an em dash in the percentage column", line)
 	}
-	if s := Strip(raw); !strings.Contains(s, "réussite — · 0 j") || !strings.Contains(s, "aucune durée") {
+	if s := Strip(raw); !strings.Contains(s, "success — · 0 d") || !strings.Contains(s, "no duration") {
 		t.Errorf("a disabled automation's charts are not empty:\n%s", s)
 	}
 
-	empty := newModelWith(nil, state.RunMeta{}, TickInfo{}, false)
+	empty := newModelWith(nil, state.RunMeta{}, TickInfo{}, false, i18n.English)
 	empty.loc = paris
 	empty.now = func() time.Time { return time.Date(2026, 12, 10, 10, 7, 0, 0, paris) }
 	empty.width, empty.height = 100, 24
@@ -463,12 +464,12 @@ func TestViewGraph_disabledAndEmptyRegistry(t *testing.T) {
 	empty.mode = modeGraph
 	empty.resetGraph()
 	s := Strip(viewGraph(empty))
-	for _, want := range []string{"réussite / échec · 14 j", "durée · 14 j", "aucune automatisation"} {
+	for _, want := range []string{"success / failure · 14 d", "duration · 14 d", "no automations"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("empty graph lacks %q:\n%s", want, s)
 		}
 	}
-	if strings.Contains(s, "jeu. 10 ·") {
+	if strings.Contains(s, "Thu 10 ·") {
 		t.Errorf("empty graph shows a detail panel:\n%s", s)
 	}
 }
@@ -524,12 +525,12 @@ func TestGraphDetail_oneLineShowsFirstEntryAndOthersCount(t *testing.T) {
 	}
 	entries := m.selectedCellEntries()
 	lines := m.graphDetail(entries, m.verdictsFor(a.Slug), 1)
-	if one := Strip(strings.Join(lines, "\n")); len(lines) != 1 || !strings.Contains(one, "09:00 ✓ réussie") || !strings.Contains(one, " · … 2 autres") {
+	if one := Strip(strings.Join(lines, "\n")); len(lines) != 1 || !strings.Contains(one, "09:00 ✓ completed") || !strings.Contains(one, " · … 2 others") {
 		t.Errorf("one-line detail = %q, want the day's first entry with its others count", one)
 	}
 	lines = m.graphDetail(entries[:2], m.verdictsFor(a.Slug), 1)
-	if one := Strip(strings.Join(lines, "\n")); len(lines) != 1 || !strings.Contains(one, " · … 1 autre") || strings.Contains(one, "autres") {
-		t.Errorf("singular one-line detail = %q, want … 1 autre", Strip(strings.Join(lines, "\n")))
+	if one := Strip(strings.Join(lines, "\n")); len(lines) != 1 || !strings.HasSuffix(one, " · … 1 other") {
+		t.Errorf("singular one-line detail = %q, want it to end in · … 1 other", one)
 	}
 }
 
@@ -550,7 +551,7 @@ func TestViewGraph_detailCountsOthersAt80x24(t *testing.T) {
 		m.Update(key(tea.KeyLeft))
 	}
 	s := Strip(viewGraph(m))
-	for _, want := range []string{"lun. 07 · wiki", "09:00 ✓ réussie", "… 4 autres"} {
+	for _, want := range []string{"Mon 07 · wiki", "09:00 ✓ completed", "… 4 others"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("80x24 graph detail lacks %q:\n%s", want, s)
 		}

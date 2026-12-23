@@ -1,6 +1,6 @@
 // Package cli implements the text subcommands of automation: Run dispatches
 // the command line and returns the process exit code. Messages to the user
-// are in French.
+// are in the user's language, the language Run resolves (current).
 package cli
 
 import (
@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/notify"
 	"github.com/joyearnaud/automations/internal/power"
 	"github.com/joyearnaud/automations/internal/registry"
@@ -22,24 +23,28 @@ import (
 	"github.com/joyearnaud/automations/internal/tui"
 )
 
-const usageText = `Usage : automation <commande> [arguments]
+// usageText is the English usage, the text the docs script reads by
+// regex to check the reference page lists every subcommand; usage prints
+// the message cli.usage in the user's language, and a test pins that the
+// English message never diverges from this constant.
+const usageText = `Usage: automation <command> [arguments]
 
-Commandes :
-  (sans argument)                             ouvre l'interface texte
-  list                                        tableau des automatisations
-  run <slug>                                  lance maintenant et affiche le rapport
-  runs <slug>                                 historique des exécutions, la plus récente d'abord
-  report <slug> [id]                          affiche le rapport d'une exécution (la dernière sans id)
-  prune <slug> --keep N | --older-than JOURS  supprime les anciens runs, jamais le plus récent
-  enable <slug>                               active l'automatisation
-  disable <slug>                              désactive l'automatisation
-  install                                     charge l'horloge dans launchd
-  uninstall                                   décharge l'horloge de launchd
-  version                                     affiche la version installée
-  notify                                      envoie une notification de test et dit quoi vérifier si rien n'apparaît
-  execute <slug> [--trigger schedule|manual]  exécute une automatisation sans interface
-  tick                                        un passage de l'horloge (utilisé par launchd)
-  help                                        cette aide
+Commands:
+  (no argument)                               opens the text interface
+  list                                        table of the automations
+  run <slug>                                  runs now and prints the report
+  runs <slug>                                 run history, the most recent first
+  report <slug> [id]                          prints the report of a run (the latest without id)
+  prune <slug> --keep N | --older-than DAYS   deletes the old runs, never the most recent
+  enable <slug>                               enables the automation
+  disable <slug>                              disables the automation
+  install                                     loads the clock into launchd
+  uninstall                                   unloads the clock from launchd
+  version                                     prints the installed version
+  notify                                      sends a test notification and says what to check if nothing appears
+  execute <slug> [--trigger schedule|manual]  runs an automation without the interface
+  tick                                        one pass of the clock (used by launchd)
+  help                                        this help
 `
 
 // Run dispatches one invocation (os.Args[1:]): 0 on success, 1 on a refused
@@ -47,8 +52,12 @@ Commandes :
 // notification `notify` could not post, 130 for a run interrupted with
 // ctrl+c (run and execute), 2 on a usage error (help,
 // an unknown command, a wrong number of arguments). No argument opens the
-// terminal interface.
+// terminal interface. Run resolves the user's language first and makes it
+// the process default, so every message of the command that follows,
+// including a usage or version error, is in it.
 func Run(args []string, stdout, stderr io.Writer) int {
+	current = lang()
+	i18n.SetDefault(current)
 	if len(args) == 0 {
 		return openTUI(stderr)
 	}
@@ -117,12 +126,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 }
 
 func usage(stderr io.Writer) int {
-	fmt.Fprint(stderr, usageText)
+	fmt.Fprint(stderr, i18n.T(current, "cli.usage"))
 	return 2
 }
 
 // OpenTUI opens the terminal interface over the production registry and
-// state; a test replaces it, since the real one needs a terminal.
+// state, in the language Run resolved; a test replaces it, since the real
+// one needs a terminal.
 var OpenTUI = tui.Run
 
 // NewInhibitor, NewPowerChecker and NewNotifier construct the macOS power
@@ -160,7 +170,7 @@ func openTUI(stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if err := OpenTUI(context.Background(), e.st, e.sd); err != nil {
+	if err := OpenTUI(context.Background(), e.st, e.sd, current); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
@@ -180,12 +190,12 @@ func execute(args []string, stdout, stderr io.Writer) int {
 	switch {
 	case len(args) == 3 && args[1] == "--trigger":
 		if args[2] != state.TriggerSchedule && args[2] != state.TriggerManual {
-			fmt.Fprintf(stderr, "déclencheur « %s » inconnu: choisir schedule ou manual\n", args[2])
+			fmt.Fprintln(stderr, i18n.T(current, "cli.execute.unknownTrigger", args[2]))
 			return 1
 		}
 		trigger = args[2]
 	case len(args) != 1:
-		fmt.Fprintf(stderr, "arguments inattendus: %s\n", strings.Join(args[1:], " "))
+		fmt.Fprintln(stderr, i18n.T(current, "cli.execute.unexpectedArgs", strings.Join(args[1:], " ")))
 		return 1
 	}
 
@@ -240,14 +250,17 @@ func exitCode(m state.RunMeta) int {
 	return m.ExitCode
 }
 
-// env is the production registry and state tree the subcommands act on.
+// env is the production registry and state tree the subcommands act on,
+// in the language Run resolved for the process.
 type env struct {
-	st registry.Store
-	sd state.Dir
+	st   registry.Store
+	sd   state.Dir
+	lang i18n.Language
 }
 
 // prodEnv resolves the production registry and state directories from the
-// environment (registry.DefaultDir, state.DefaultRoot).
+// environment (registry.DefaultDir, state.DefaultRoot), with the language
+// Run resolved.
 func prodEnv() (env, error) {
 	cfgDir, err := registry.DefaultDir()
 	if err != nil {
@@ -257,7 +270,7 @@ func prodEnv() (env, error) {
 	if err != nil {
 		return env{}, err
 	}
-	return env{st: registry.Store{Dir: cfgDir}, sd: state.Dir{Root: root}}, nil
+	return env{st: registry.Store{Dir: cfgDir}, sd: state.Dir{Root: root}, lang: current}, nil
 }
 
 // runner builds the production runner over e, the one that posts the
@@ -266,6 +279,7 @@ func prodEnv() (env, error) {
 // own: its manual runs never notify.
 func (e env) runner() *runner.Runner {
 	r := runner.New(e.st, e.sd, runner.SystemClock())
+	r.SetLanguage(e.lang)
 	r.SetNotifier(NewNotifier())
 	if NewInhibitor != nil {
 		r.SetInhibitor(NewInhibitor())

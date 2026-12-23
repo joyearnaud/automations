@@ -11,16 +11,19 @@ Repo-specific guardrails for `github.com/joyearnaud/automations`.
 
 ## Language split
 
-- CLI/TUI messages, help output, and user-facing errors are in French.
-- Code, comments, commits, `README.md`, and the `docs/` Astro Starlight site are in English
-  (translate French UI labels wherever cited).
+- CLI/TUI messages are in the user's language through `internal/i18n`: a new message goes in
+  `internal/i18n/messages/en.go` and `fr.go` first (never a literal in code — `message_test.go`
+  fails on a French literal outside `messages/`), tests assert English and one test per package
+  asserts French; French pages mirror English pages under `docs/src/content/docs/fr/` (same path,
+  `check-translations.mjs` fails on an orphan); code, comments, commits, `README.md` and the
+  English `docs/` stay in English.
 
 ## Verification
 
 - `scripts/verify` runs the Go gate (gofmt, vet, test, build; tests must pass with no host `pi`,
   `ante`, `caffeinate`, `pmset`, or `ioreg` binary on `PATH`) and the docs gate (`docs/`: test,
-  reference check, snapshots check, build, dist check, mobile check), stopping at the first
-  failure. Run it before every push; the `pre-push` hook in `.githooks/` runs it on every push once
+  translations check, reference check, snapshots check, build, dist check, mobile check),
+  stopping at the first failure. Run it before every push; the `pre-push` hook in `.githooks/` runs it on every push once
   `git config core.hooksPath .githooks` is set (one time per clone; `git push --no-verify`
   bypasses it). Docs need Node `>=22.23.4` and `pnpm@12.29.0`; when the host Node is older, the
   script runs pnpm with Node 22 from mise and stops when mise cannot provide it.

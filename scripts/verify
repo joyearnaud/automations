@@ -2,7 +2,7 @@
 # Runs the repository's verification gates and stops at the first failing step:
 #
 #   Go   (repo root)  gofmt, go vet, go test, go build
-#   Docs (docs/)      pnpm test, verify:reference, snapshots:check, build, check:dist,
+#   Docs (docs/)      pnpm test, check:translations, verify:reference, snapshots:check, build, check:dist,
 #                     and test:mobile once docs/scripts/check-mobile.mjs exists
 #
 # Usage: scripts/verify [--go-only | --docs-only]
@@ -83,6 +83,7 @@ docs_gate() {
     step "pnpm install --frozen-lockfile" run_pnpm install --frozen-lockfile
   fi
   step "pnpm test" run_pnpm test
+  step "pnpm check:translations" run_pnpm check:translations
   step "pnpm verify:reference" run_pnpm verify:reference
   step "pnpm snapshots:check" run_pnpm snapshots:check
   step "pnpm build" run_pnpm build

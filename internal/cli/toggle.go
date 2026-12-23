@@ -3,6 +3,8 @@ package cli
 import (
 	"fmt"
 	"io"
+
+	"github.com/joyearnaud/automations/internal/i18n"
 )
 
 // toggle enables or disables slug: the registry file is rewritten, then the
@@ -29,10 +31,10 @@ func toggle(slug string, enabled bool, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	verb := "désactivée"
 	if enabled {
-		verb = "activée"
+		fmt.Fprintln(stdout, i18n.T(current, "cli.enable.done", slug))
+	} else {
+		fmt.Fprintln(stdout, i18n.T(current, "cli.disable.done", slug))
 	}
-	fmt.Fprintln(stdout, slug+" "+verb)
 	return 0
 }

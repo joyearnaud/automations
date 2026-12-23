@@ -35,10 +35,10 @@ The automation's identifier (`Slug`, tagged `toml:"-"`) comes solely from the fi
 Lowercase ASCII letters and digits separated by single dashes, never empty. An invalid filename fails validation with:
 
 ```text
-identifiant « <slug> » invalide: lettres minuscules, chiffres et tirets uniquement
+slug "<slug>" invalid: lowercase letters, digits and dashes only
 ```
 
-*(English: "invalid identifier `<slug>`: lowercase letters, digits, and dashes only".)*
+(French `identifiant « <slug> » invalide: lettres minuscules, chiffres et tirets uniquement`.)
 
 When creating an automation in the TUI form, `registry.Slugify(name)` derives the slug from `name`:
 
@@ -73,22 +73,23 @@ Explicit zero values (such as `enabled = false`, `caffeinate = false`, `timezone
 A key the registry does not define — such as a misspelt `timeout_minute = 5` or an extra `[section]` table — is never ignored silently. `Decode` checks `md.Undecoded()` and refuses the file with an error naming the first unknown key:
 
 ```text
-fichier « <slug> »: clé inconnue « <key> »
+file "<slug>": unknown key "<key>"
 ```
 
-*(English: "file `<slug>`: unknown key `<key>`".)*
+(French `fichier « <slug> »: clé inconnue « <key> »`.)
 
 How that error is surfaced depends on the caller:
 
 - **`Store.List`** (used by `automation list`, `automation tick`, and the TUI) skips the broken file so all valid automations still list and run, and **wraps** `Decode`'s error with the filename:
   ```text
-  fichier « <slug>.toml »: fichier « <slug> »: clé inconnue « <key> »
+  file "<slug>.toml": file "<slug>": unknown key "<key>"
   ```
-  `automation list` prints `fichier invalide: <error>` to stderr and exits `1`; `tick` logs `fichier invalide: <error>` to `launchd.log`; the TUI displays `⚠ <error>` at the top of the list view.
+  (French `fichier « <slug>.toml »: fichier « <slug> »: clé inconnue « <key> »`.) `automation list` prints `invalid file: <error>` (French `fichier invalide: <error>`) to stderr and exits `1`; `tick` logs `invalid file: <error>` to `launchd.log`; the TUI displays `⚠ <error>` at the top of the list view.
 - **`Store.Load`** (used by single-automation commands: `automation run`, `automation execute`, `automation enable`, `automation disable`, and TUI edits/toggles) returns `Decode`'s error **unwrapped**:
   ```text
-  fichier « <slug> »: clé inconnue « <key> »
+  file "<slug>": unknown key "<key>"
   ```
+  (French `fichier « <slug> »: clé inconnue « <key> »`.)
 
 On decode, `BurntSushi/toml` matches known struct keys **case-insensitively** — so `NAME = "X"` decodes into `name` rather than triggering an unknown-key error. Still, keep hand-edited keys in canonical lowercase (as `Encode` writes them), because absent-key default detection checks the lowercase key names (`enabled`, `timezone`, `grace_minutes`, `timeout_minutes`, `precheck_timeout_seconds`, `caffeinate`).
 
@@ -102,6 +103,7 @@ Before saving — and for every file returned by `Store.List` — `Validate` che
 - `timezone` is either `""` (local time) or a valid IANA timezone name.
 - `cwd` expands a leading `~` or `~/` to the home directory and resolves to an absolute path.
 - `grace_minutes >= 0`, `timeout_minutes >= 1`, `precheck_timeout_seconds >= 1`.
+- `preferences` is a reserved slug: `Validate` refuses it (`slug "preferences" is reserved: preferences.toml holds the language preference`; French `identifiant « preferences » réservé : preferences.toml contient la préférence de langue`) because `preferences.toml` holds the language preference (see [Files on disk](/automations/reference/files/)), not an automation.
 
 ---
 

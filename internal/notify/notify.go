@@ -1,16 +1,20 @@
 // Package notify posts macOS notifications through /usr/bin/osascript: the
 // mechanism only, what is worth announcing is the runner's decision. Error
-// strings are in French: they reach launchd.log through the runner's log.
+// strings are in the user's language through internal/i18n, the language
+// being i18n.Default(): they reach launchd.log through the runner's log.
 package notify
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
 	"syscall"
 	"time"
 	"unicode/utf8"
+
+	"github.com/joyearnaud/automations/internal/i18n"
 )
 
 // OsaScriptPath is the osascript binary OsaScript runs when its Path is
@@ -80,14 +84,14 @@ func (o OsaScript) Notify(ctx context.Context, n Notification) error {
 	out, err := cmd.CombinedOutput()
 	switch {
 	case runCtx.Err() != nil && ctx.Err() == nil:
-		return fmt.Errorf("osascript: délai de garde de %s dépassé", seconds(o.timeout()))
+		return errors.New(i18n.T(i18n.Default(), "error.notify.timeout", seconds(o.timeout())))
 	case ctx.Err() != nil:
-		return fmt.Errorf("osascript: appel annulé (%v)", ctx.Err())
+		return errors.New(i18n.T(i18n.Default(), "error.notify.cancelled", ctx.Err()))
 	case err != nil:
 		if detail := strings.TrimSpace(string(out)); detail != "" {
-			return fmt.Errorf("osascript a échoué (%s)", detail)
+			return errors.New(i18n.T(i18n.Default(), "error.notify.failed", detail))
 		}
-		return fmt.Errorf("osascript a échoué (%v)", err)
+		return errors.New(i18n.T(i18n.Default(), "error.notify.failed", err))
 	}
 	return nil
 }

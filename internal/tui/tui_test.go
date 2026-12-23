@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/state"
 )
@@ -60,7 +61,7 @@ func (f failingInhibitor) Acquire(context.Context, int) (func(), error) { return
 func TestNewTUIRunner_discardsLogsAndWiresCaffeinate(t *testing.T) {
 	st := registry.Store{Dir: t.TempDir()}
 	sd := state.Dir{Root: t.TempDir()}
-	r := newTUIRunner(st, sd)
+	r := newTUIRunner(st, sd, i18n.English)
 	if r.Inhibitor() == nil {
 		t.Fatal("newTUIRunner did not wire a sleep inhibitor")
 	}
@@ -68,7 +69,7 @@ func TestNewTUIRunner_discardsLogsAndWiresCaffeinate(t *testing.T) {
 	// Replace with a failing inhibitor so no host binary runs, and verify
 	// warnings go to journal.log without leaking to log.Default() (os.Stderr),
 	// which would corrupt the Bubble Tea alternate screen.
-	r.SetInhibitor(failingInhibitor{err: errors.New("caffeinate impossible (stub)")})
+	r.SetInhibitor(failingInhibitor{err: errors.New("cannot run caffeinate (stub)")})
 	var defaultLog bytes.Buffer
 	prevOut := log.Writer()
 	log.SetOutput(&defaultLog)
@@ -103,7 +104,7 @@ func TestNewTUIRunner_discardsLogsAndWiresCaffeinate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(journal), "avertissement : caffeinate impossible (stub)") {
+	if !strings.Contains(string(journal), "warning: cannot run caffeinate (stub)") {
 		t.Errorf("journal.log = %q, want caffeinate warning", string(journal))
 	}
 }

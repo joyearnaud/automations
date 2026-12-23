@@ -7,6 +7,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/state"
 )
@@ -14,7 +15,7 @@ import (
 // cell cuts a name wider than its column on display width, never inside a
 // rune, and pads a shorter one; a name that fits exactly is not changed.
 func TestCell_truncatesOnDisplayWidth(t *testing.T) {
-	if got := Cell("Sauvegarde de documents", 12); lipgloss.Width(got) != 12 || !strings.HasPrefix(got, "Sauvegarde") || !strings.HasSuffix(Strip(got), "…") {
+	if got := Cell("Nightly document backup", 12); lipgloss.Width(got) != 12 || !strings.HasPrefix(got, "Nightly") || !strings.HasSuffix(Strip(got), "…") {
 		t.Errorf("Cell = %q", got)
 	}
 	if got := Cell("🟢 ok", 6); lipgloss.Width(got) != 6 {
@@ -70,9 +71,9 @@ func TestLayout_widths(t *testing.T) {
 // stacked list showing fewer rows and the detail's report shrinking first.
 // The report shows as text, without its Markdown.
 func TestModel_viewFitsTheTerminal(t *testing.T) {
-	act := &fakeActions{reports: map[string]string{"backup/20261203T090005": strings.Repeat("🟢 **Sauvegarde — aujourd'hui** `fileCount = 0` lorem ipsum dolor sit amet ", 8)}}
+	act := &fakeActions{reports: map[string]string{"backup/20261203T090005": strings.Repeat("🟢 **Backup — today** `fileCount = 0` lorem ipsum dolor sit amet ", 8)}}
 	for _, size := range [][2]int{{120, 40}, {100, 24}, {80, 24}, {62, 20}, {69, 20}, {40, 12}, {20, 5}} {
-		m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false)
+		m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false, i18n.English)
 		m.act = act
 		m.Update(key(tea.KeyDown)) // backup is selected second; its report loads as the selection moves
 		m.width, m.height = size[0], size[1]
@@ -86,7 +87,7 @@ func TestModel_viewFitsTheTerminal(t *testing.T) {
 				t.Errorf("%dx%d: line %d is %d columns wide: %q", size[0], size[1], i, w, Strip(line))
 			}
 		}
-		if size[0] >= 70 && strings.Contains(Strip(v), "documentspi") {
+		if size[0] >= 70 && strings.Contains(Strip(v), "backuppi") {
 			t.Errorf("%dx%d: name runs into the agent column", size[0], size[1])
 		}
 		if strings.Contains(v, "**") || strings.Contains(v, "`") {
@@ -100,11 +101,11 @@ func TestModel_viewFitsTheTerminal(t *testing.T) {
 // the old width where it would overflow the pane's height.
 func TestModel_reloadWrapsTheDetailAtItsNewWidth(t *testing.T) {
 	short := []registry.Automation{
-		{Slug: "inventory", Name: "Léo", Enabled: true, Agent: "pi", Schedule: "daily 09:00"},
-		{Slug: "backup", Name: "SAUVEGARDE", Enabled: true, Agent: "pi", Schedule: "daily 09:00"},
+		{Slug: "inventory", Name: "Leo", Enabled: true, Agent: "pi", Schedule: "daily 09:00"},
+		{Slug: "backup", Name: "BACKUP", Enabled: true, Agent: "pi", Schedule: "daily 09:00"},
 	}
 	act := &fakeActions{items: short, runs: map[string][]state.RunMeta{"backup": {backupRun()}}, reports: map[string]string{"backup/20261203T090005": strings.Repeat("lorem ipsum dolor sit amet ", 20)}}
-	m := newModelWith(short, latestOf("backup", backupRun()), tickFresh(), false)
+	m := newModelWith(short, latestOf("backup", backupRun()), tickFresh(), false, i18n.English)
 	m.act = act
 	m.Update(key(tea.KeyDown)) // backup is selected second; its report loads as the selection moves
 	m.width, m.height = 110, 24
@@ -130,13 +131,13 @@ func TestModel_reloadWrapsTheDetailAtItsNewWidth(t *testing.T) {
 // A report hidden for lack of room does not scroll: ↓ with the focus leaves
 // it at its top, so that a taller terminal shows its first line.
 func TestModel_hiddenReportDoesNotScroll(t *testing.T) {
-	act := &fakeActions{reports: map[string]string{"backup/20261203T090005": "🟢 Sauvegarde — aujourd'hui\n" + strings.Repeat("détail\n", 30)}}
-	m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false)
+	act := &fakeActions{reports: map[string]string{"backup/20261203T090005": "🟢 Backup — today\n" + strings.Repeat("lorem\n", 30)}}
+	m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false, i18n.English)
 	m.act = act
 	m.Update(key(tea.KeyDown)) // backup is selected second; its report loads as the selection moves
 	m.width, m.height = 62, 9  // the list, the blank line, then the detail's first two lines only
 	m.resize()
-	if v := m.View(); strings.Contains(v, "détail") || m.detail.Height != 0 {
+	if v := m.View(); strings.Contains(v, "lorem") || m.detail.Height != 0 {
 		t.Fatalf("the report must be hidden at 62x9 (viewport height %d):\n%s", m.detail.Height, Strip(v))
 	}
 	m.Update(key(tea.KeyTab))
@@ -145,7 +146,7 @@ func TestModel_hiddenReportDoesNotScroll(t *testing.T) {
 		t.Errorf("↓ ran through the hidden report: offset %d", m.detail.YOffset)
 	}
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	if v := m.View(); m.detail.YOffset != 0 || !strings.Contains(Strip(v), "🟢 Sauvegarde — aujourd'hui") {
+	if v := m.View(); m.detail.YOffset != 0 || !strings.Contains(Strip(v), "🟢 Backup — today") {
 		t.Errorf("the report does not show its first line once there is room (offset %d):\n%s", m.detail.YOffset, Strip(v))
 	}
 }
@@ -155,14 +156,14 @@ func TestModel_hiddenReportDoesNotScroll(t *testing.T) {
 // whole, the detail keeping the rest of the width.
 func TestModel_twoPanesShowTheLongestNameWhole(t *testing.T) {
 	for _, size := range [][2]int{{100, 24}, {120, 40}} {
-		m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false)
-		m.act = &fakeActions{reports: map[string]string{"backup/20261203T090005": "🟢 Sauvegarde — aujourd'hui\nDossiers : 18/18"}}
+		m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false, i18n.English)
+		m.act = &fakeActions{reports: map[string]string{"backup/20261203T090005": "🟢 Backup — today\nFolders: 18/18"}}
 		m.Update(key(tea.KeyDown)) // backup is selected second; its report loads as the selection moves
 		m.width, m.height = size[0], size[1]
 		m.resize()
 		v := Strip(m.View())
-		row := rowLine(v, "Sauvegarde de documents")
-		if !strings.Contains(row, "▌ Sauvegarde de documents  pi") || strings.Contains(row, "…") {
+		row := rowLine(v, "Nightly document backup")
+		if !strings.Contains(row, "▌ Nightly document backup  pi") || strings.Contains(row, "…") {
 			t.Errorf("%dx%d: the name is cut in its row %q:\n%s", size[0], size[1], row, v)
 		}
 	}
@@ -219,19 +220,19 @@ func TestViewGraph_fitsTheTerminal(t *testing.T) {
 // Under 100 columns the panes are stacked: the list on top, then the detail,
 // whose title stays on screen; the report shows as text.
 func TestModel_stackedLayoutKeepsTheDetailTitle(t *testing.T) {
-	m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false)
-	m.act = &fakeActions{reports: map[string]string{"backup/20261203T090005": "🟢 Sauvegarde — aujourd'hui\nDossiers : 18/18"}}
+	m := newModelWith(twoAutomations(), latestOf("backup", backupRun()), tickFresh(), false, i18n.English)
+	m.act = &fakeActions{reports: map[string]string{"backup/20261203T090005": "🟢 Backup — today\nFolders: 18/18"}}
 	m.Update(key(tea.KeyDown)) // backup is selected second; its report loads as the selection moves
 	m.width, m.height = 62, 20
 	m.resize()
 	v := Strip(m.View())
 	lines := strings.Split(v, "\n")
-	if !strings.Contains(lines[len(lines)-1-4], "Sauvegarde de documents") && !strings.Contains(v, "Sauvegarde de documents") {
+	if !strings.Contains(lines[len(lines)-1-4], "Nightly document backup") && !strings.Contains(v, "Nightly document backup") {
 		t.Errorf("detail title missing:\n%s", v)
 	}
 	// The list keeps two rows here (title, two rows), then the blank line:
 	// the detail's title is the fifth line.
-	if len(lines) < 5 || !strings.Contains(lines[4], "Sauvegarde de documents ─") {
+	if len(lines) < 5 || !strings.Contains(lines[4], "Nightly document backup ─") {
 		t.Errorf("the detail's title is not under the list:\n%s", v)
 	}
 	if strings.Contains(v, "**") || strings.Contains(v, "`") {
@@ -245,7 +246,7 @@ func TestModel_stackedLayoutKeepsTheDetailTitle(t *testing.T) {
 func TestForm_scrollsToTheFocusedField(t *testing.T) {
 	items := twoAutomations()
 	items[0].Prompt = strings.Repeat("ligne de prompt\n", 30)
-	m := newModelWith(items, latestOf("backup", backupRun()), tickFresh(), false)
+	m := newModelWith(items, latestOf("backup", backupRun()), tickFresh(), false, i18n.English)
 	m.width, m.height = 100, 24
 	m.resize()
 	m.openForm(items[0], false)
@@ -253,27 +254,27 @@ func TestForm_scrollsToTheFocusedField(t *testing.T) {
 	if n := RenderedLines(v); n > m.height {
 		t.Fatalf("edit form renders %d lines at height %d:\n%s", n, m.height, Strip(v))
 	}
-	if s := Strip(v); !strings.Contains(s, "Modification — ") || !strings.Contains(s, "nom") {
+	if s := Strip(v); !strings.Contains(s, "Edit — ") || !strings.Contains(s, "name") {
 		t.Errorf("the top fields must show when the form opens:\n%s", s)
 	}
-	for m.form.focusLabel() != labelPrompt {
+	for m.form.focusLabel() != fieldPrompt {
 		m.Update(key(tea.KeyTab))
 	}
 	v = m.View()
 	if n := RenderedLines(v); n > m.height {
 		t.Errorf("prompt focused: %d lines at height %d", n, m.height)
 	}
-	if s := Strip(v); strings.Contains(s, "Modification — ") || !strings.Contains(s, "ligne de prompt") {
+	if s := Strip(v); strings.Contains(s, "Edit — ") || !strings.Contains(s, "ligne de prompt") {
 		t.Errorf("the prompt must be in view, its top fields scrolled away:\n%s", s)
 	}
-	for m.form.focusLabel() != labelNom {
+	for m.form.focusLabel() != fieldName {
 		m.Update(key(tea.KeyShiftTab))
 	}
 	v = m.View()
 	if n := RenderedLines(v); n > m.height {
 		t.Errorf("top field focused: %d lines at height %d", n, m.height)
 	}
-	if s := Strip(v); !strings.Contains(s, "Modification — ") || !strings.Contains(s, "nom") {
+	if s := Strip(v); !strings.Contains(s, "Edit — ") || !strings.Contains(s, "name") {
 		t.Errorf("the top fields must come back with shift+tab:\n%s", s)
 	}
 }
@@ -284,18 +285,18 @@ func TestForm_scrollsToTheFocusedField(t *testing.T) {
 func TestForm_tabsInPromptAreExpanded(t *testing.T) {
 	items := twoAutomations()
 	items[0].Prompt = "avant\tapres\n" + strings.Repeat("x", 300)
-	m := newModelWith(items, latestOf("backup", backupRun()), tickFresh(), false)
+	m := newModelWith(items, latestOf("backup", backupRun()), tickFresh(), false, i18n.English)
 	m.width, m.height = 80, 20
 	m.resize()
 	m.openForm(items[0], false)
-	for m.form.focusLabel() != labelPrompt {
+	for m.form.focusLabel() != fieldPrompt {
 		m.Update(key(tea.KeyTab))
 	}
 	v := Strip(m.View())
 	if strings.Contains(v, "\t") {
 		t.Errorf("the view keeps a raw tab:\n%s", v)
 	}
-	if !strings.Contains(v, "avant apres") {
+	if !strings.Contains(v, "avant    apres") {
 		t.Errorf("the tab is not expanded to its stop:\n%s", v)
 	}
 }

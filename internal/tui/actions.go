@@ -13,7 +13,8 @@ import (
 
 // Actions is what the model does to the registry, the state tree and the
 // runner: the production implementation is below, the tests a fake. Errors
-// are in French.
+// are in the user's language: the registry's and the state tree's through
+// the process default, the runner's through its own language.
 type Actions interface {
 	// Items lists the valid automations, sorted by slug. A broken registry
 	// file leaves the others listed and is named by the returned error and
@@ -30,7 +31,7 @@ type Actions interface {
 	// RunsBetween returns the slug's runs whose StartedAt falls in [from, to]
 	// (inclusive, instant comparison), newest first.
 	RunsBetween(slug string, from, to time.Time) ([]state.RunMeta, error)
-	// Report returns the rapport.md of one run; a missing report wraps
+	// Report returns the report.md of one run; a missing report wraps
 	// fs.ErrNotExist.
 	Report(slug, id string) (string, error)
 	// Journal returns the journal.log of one run; a missing journal wraps

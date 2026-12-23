@@ -63,7 +63,7 @@ func TestInstallUninstall(t *testing.T) {
 	var calls [][]string
 	var out, errb bytes.Buffer
 	code := installCmd(&out, &errb, plist, "fr.test", "/usr/bin:/bin", resolveBin, launchctlRecorder(&calls, "", nil))
-	if code != 0 || !strings.Contains(out.String(), "horloge installée") {
+	if code != 0 || !strings.Contains(out.String(), "clock installed") {
 		t.Errorf("install = %d %q %q", code, out.String(), errb.String())
 	}
 	if want := "launchctl bootstrap " + domain + " " + plist; len(calls) != 1 || strings.Join(calls[0], " ") != want {
@@ -80,7 +80,7 @@ func TestInstallUninstall(t *testing.T) {
 		out.Reset()
 		errb.Reset()
 		code = installCmd(&out, &errb, plist, "fr.test", "/usr/bin:/bin", resolveBin, launchctlScript(&calls, errors.New(answer), nil))
-		if code != 0 || !strings.Contains(out.String(), "horloge installée") || errb.Len() != 0 {
+		if code != 0 || !strings.Contains(out.String(), "clock installed") || errb.Len() != 0 {
 			t.Errorf("re-install after %q = %d %q %q", answer, code, out.String(), errb.String())
 		}
 		if got := callsLine(calls); got != "launchctl bootstrap "+domain+" "+plist+"; launchctl kickstart -k "+domain+"/fr.test" {
@@ -95,7 +95,7 @@ func TestInstallUninstall(t *testing.T) {
 	errb.Reset()
 	code = installCmd(&out, &errb, plist, "fr.test", "/usr/bin:/bin", resolveBin, launchctlScript(&calls,
 		errors.New("Bootstrap failed: 5: Input/output error"), errors.New("Could not find service \"fr.test\" in domain for uid: 501")))
-	want := "chargement de l'horloge refusé par launchctl (Bootstrap failed: 5: Input/output error), redémarrage impossible (Could not find service \"fr.test\" in domain for uid: 501)\n"
+	want := "loading the clock refused by launchctl (Bootstrap failed: 5: Input/output error), cannot restart (Could not find service \"fr.test\" in domain for uid: 501)\n"
 	if code != 1 || len(calls) != 2 || out.Len() != 0 || errb.String() != want {
 		t.Errorf("refused kickstart = %d, calls = %v, stdout = %q, stderr = %q", code, calls, out.String(), errb.String())
 	}
@@ -122,7 +122,7 @@ func TestInstallUninstall(t *testing.T) {
 		out.Reset()
 		errb.Reset()
 		code = uninstallCmd(&out, &errb, "fr.test", launchctlRecorder(&calls, answer.out, answer.err))
-		if code != 0 || !strings.Contains(out.String(), "horloge déjà absente") {
+		if code != 0 || !strings.Contains(out.String(), "clock already absent") {
 			t.Errorf("uninstall of an absent agent (%q, %v) = %d %q %q", answer.out, answer.err, code, out.String(), errb.String())
 		}
 		if got := callsLine(calls); got != "launchctl bootout "+domain+"/fr.test" {
@@ -132,7 +132,7 @@ func TestInstallUninstall(t *testing.T) {
 	calls = nil
 	out.Reset()
 	code = uninstallCmd(&out, &errb, "fr.test", launchctlRecorder(&calls, "", nil))
-	if code != 0 || !strings.Contains(out.String(), "horloge désinstallée") {
+	if code != 0 || !strings.Contains(out.String(), "clock uninstalled") {
 		t.Errorf("uninstall = %d %q %q", code, out.String(), errb.String())
 	}
 	calls = nil
@@ -170,12 +170,12 @@ func TestRun_installGeneratesPlist(t *testing.T) {
 	if code != 0 || errb.Len() != 0 {
 		t.Fatalf("install = %d, stdout = %q, stderr = %q", code, out.String(), errb.String())
 	}
-	wantGenerated := "plist généré : " + plistPath + " — ajustable à la main"
+	wantGenerated := "plist generated: " + plistPath + " — editable by hand"
 	if !strings.Contains(out.String(), wantGenerated) {
 		t.Errorf("stdout = %q, want substring %q", out.String(), wantGenerated)
 	}
-	if !strings.Contains(out.String(), "horloge installée") {
-		t.Errorf("stdout = %q, want substring %q", out.String(), "horloge installée")
+	if !strings.Contains(out.String(), "clock installed") {
+		t.Errorf("stdout = %q, want substring %q", out.String(), "clock installed")
 	}
 	domain := "gui/" + strconv.Itoa(os.Getuid())
 	if len(calls) != 1 || !reflect.DeepEqual(calls[0], []string{"launchctl", "bootstrap", domain, plistPath}) {
@@ -230,10 +230,10 @@ func TestInstall_doesNotOverwriteExistingPlist(t *testing.T) {
 	if code != 0 || errb.Len() != 0 {
 		t.Fatalf("installCmd = %d, stdout = %q, stderr = %q", code, out.String(), errb.String())
 	}
-	if strings.Contains(out.String(), "plist généré") {
+	if strings.Contains(out.String(), "plist generated") {
 		t.Errorf("stdout = %q, should not mention plist generation", out.String())
 	}
-	wantNotifier := "notificateur installé : " + filepath.Join(home, "state", "AutomationNotifier.app")
+	wantNotifier := "notifier installed: " + filepath.Join(home, "state", "AutomationNotifier.app")
 	if !strings.Contains(out.String(), wantNotifier) {
 		t.Errorf("stdout = %q, want substring %q", out.String(), wantNotifier)
 	}
@@ -282,7 +282,7 @@ func TestInstall_emptyPathFallback(t *testing.T) {
 }
 
 // TestInstall_unwritableLaunchAgents verifies that failing to write the plist
-// prints the French refusal on stderr, leaves stdout empty, and never invokes
+// prints the refusal on stderr, leaves stdout empty, and never invokes
 // launchctl.
 func TestInstall_unwritableLaunchAgents(t *testing.T) {
 	home := t.TempDir()
@@ -304,7 +304,7 @@ func TestInstall_unwritableLaunchAgents(t *testing.T) {
 	code := installCmd(&out, &errb, plist, state.LaunchdLabel, "/usr/bin:/bin", func() (string, error) {
 		return "/opt/test/bin/automation", nil
 	}, launchctlRecorder(&calls, "", nil))
-	wantPrefix := "écriture du plist « " + plist + " » impossible"
+	wantPrefix := "cannot write the plist \"" + plist + "\""
 	if code != 1 || len(calls) != 0 || out.Len() != 0 || !strings.Contains(errb.String(), wantPrefix) {
 		t.Errorf("unwritable LaunchAgents = %d, calls = %v, stdout = %q, stderr = %q (want %q)", code, calls, out.String(), errb.String(), wantPrefix)
 	}
@@ -350,8 +350,8 @@ func TestInstall_reinstallAfterBinaryMoveKeepsExistingPlist(t *testing.T) {
 }
 
 // TestInstall_executablePathError verifies that a failure resolving the binary
-// path while generating a missing plist exits 1 with the French error and
-// never calls launchctl.
+// path while generating a missing plist exits 1 with the error and never
+// calls launchctl.
 func TestInstall_executablePathError(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -363,7 +363,7 @@ func TestInstall_executablePathError(t *testing.T) {
 	code := installCmd(&out, &errb, plist, state.LaunchdLabel, "/usr/bin:/bin", func() (string, error) {
 		return "", errors.New("exec path unavailable")
 	}, launchctlRecorder(&calls, "", nil))
-	if code != 1 || len(calls) != 0 || out.Len() != 0 || !strings.Contains(errb.String(), "chemin du binaire introuvable") {
+	if code != 1 || len(calls) != 0 || out.Len() != 0 || !strings.Contains(errb.String(), "binary path not found") {
 		t.Errorf("executablePathError = %d, calls = %v, stdout = %q, stderr = %q", code, calls, out.String(), errb.String())
 	}
 }
@@ -411,7 +411,7 @@ func TestRun_installUninstall(t *testing.T) {
 	var out, errb bytes.Buffer
 	plist := filepath.Join(home, "Library", "LaunchAgents", state.LaunchdPlistName)
 	domain := "gui/" + strconv.Itoa(os.Getuid())
-	if code := Run([]string{"install"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "horloge installée") {
+	if code := Run([]string{"install"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "clock installed") {
 		t.Errorf("install = %d %q %q", code, out.String(), errb.String())
 	}
 	if len(calls) != 1 || !reflect.DeepEqual(calls[0], []string{"launchctl", "bootstrap", domain, plist}) { // the path with a space is one argument
@@ -419,7 +419,7 @@ func TestRun_installUninstall(t *testing.T) {
 	}
 	calls = nil
 	out.Reset()
-	if code := Run([]string{"uninstall"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "horloge désinstallée") {
+	if code := Run([]string{"uninstall"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "clock uninstalled") {
 		t.Errorf("uninstall = %d %q %q", code, out.String(), errb.String())
 	}
 	if got := callsLine(calls); got != "launchctl bootout "+domain+"/"+state.LaunchdLabel {

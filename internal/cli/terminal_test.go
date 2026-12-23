@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -33,10 +34,28 @@ func TestIsTerminal(t *testing.T) {
 	mustSave(t, st, backup())
 	recordRun(t, sd, state.RunMeta{Slug: "backup", StartedAt: time.Date(2026, 12, 3, 9, 0, 0, 0, paris), Status: state.StatusCompleted, Trigger: state.TriggerManual})
 	var out, errb bytes.Buffer
-	if code := cli.Run([]string{"list"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "✓ 03/12 09:00") {
+	if code := cli.Run([]string{"list"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "✓ 12/03 09:00") {
 		t.Fatalf("exit %d: %s%s", code, out.String(), errb.String())
 	}
 	if strings.Contains(out.String(), "\x1b[") {
 		t.Error("NO_COLOR set but list emitted a sequence")
+	}
+}
+
+// A run recorded before the English artifact names still has its
+// rapport.md printed by report.
+func TestReport_legacyRun(t *testing.T) {
+	_, sd := freshDirs(t)
+	started := time.Date(2026, 12, 1, 9, 0, 0, 0, paris)
+	recordRun(t, sd, state.RunMeta{Slug: "legacy", StartedAt: started, Status: state.StatusCompleted, Trigger: state.TriggerManual})
+	if err := os.WriteFile(filepath.Join(sd.RunDir("legacy", state.RunID(started)), "rapport.md"), []byte("legacy report"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := cli.Run([]string{"report", "legacy"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s%s", code, out.String(), errb.String())
+	}
+	if out.String() != "legacy report" {
+		t.Errorf("report = %q, want %q", out.String(), "legacy report")
 	}
 }

@@ -70,7 +70,7 @@ Each `automation tick` finishes quickly and never waits for an agent to complete
 2. Connects stdin to `/dev/null` and appends stdout and stderr to `~/.local/state/automations/launchd.log`.
 3. Starts the child in a new session (`SysProcAttr{Setsid: true}`) and immediately calls `cmd.Process.Release()`.
 
-Without `AbandonProcessGroup = true` in the plist, `launchd` would tear down the tick's process tree as soon as `tick` exits — killing runs mid-flight so the next tick marks them `interrompue (pid mort)`. See [Detached runs and process groups](/automations/decisions/detached-runs/) for the full design rationale.
+Without `AbandonProcessGroup = true` in the plist, `launchd` would tear down the tick's process tree as soon as `tick` exits — killing runs mid-flight so the next tick marks them `interrupted (dead pid)` (French `interrompue (pid mort)`). See [Detached runs and process groups](/automations/decisions/detached-runs/) for the full design rationale.
 
 ## Loading and reloading (`automation install`)
 
@@ -80,11 +80,11 @@ automation install
 
 `internal/cli/install.go` performs these steps in order:
 
-1. Checks `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist`. If it does not exist yet, it creates `~/Library/LaunchAgents/` if needed, generates the plist (recording the running binary path, state log path, and current shell `PATH`, or the static fallback if `PATH` is empty), and prints `plist généré : <path> — ajustable à la main` *(plist generated: `<path>` — editable by hand)*. If the plist already exists, it is left untouched.
+1. Checks `~/Library/LaunchAgents/io.github.joyearnaud.automations.plist`. If it does not exist yet, it creates `~/Library/LaunchAgents/` if needed, generates the plist (recording the running binary path, state log path, and current shell `PATH`, or the static fallback if `PATH` is empty), and prints `plist generated: <path> — editable by hand` (French `plist généré : <path> — ajustable à la main`). If the plist already exists, it is left untouched.
 2. Creates the state root (`~/.local/state/automations`, or `AUTOMATIONS_STATE_DIR`) if missing so `tick.state` and `launchd.log` can be written.
 3. Runs `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/io.github.joyearnaud.automations.plist`.
 4. If the service is already loaded (`launchctl` outputs `already` or `: 5: `), runs `launchctl kickstart -k gui/<uid>/io.github.joyearnaud.automations` instead so the current binary starts right away.
-5. Prints `horloge installée` *(clock installed)* and exits `0`. If writing the plist fails, it prints `écriture du plist « <path> » impossible (...)` and exits `1`; if `bootstrap` fails for another reason — or if the fallback `kickstart` fails — it prints `chargement de l'horloge refusé par launchctl (...)` and exits `1`.
+5. Prints `clock installed` (French `horloge installée`) and exits `0`. If writing the plist fails, it prints `cannot write the plist "<path>" (<detail>)` (French `écriture du plist « <path> » impossible (<détail>)`) and exits `1`; if `bootstrap` fails for another reason — or if the fallback `kickstart` fails — it prints `loading the clock refused by launchctl (...)` (French `chargement de l'horloge refusé par launchctl (...)`) and exits `1`.
 
 Because `automation install` never overwrites an existing plist and `kickstart -k` restarts the already-bootstrapped definition rather than re-reading modified XML keys, follow the matching recovery procedure when you change your setup:
 
@@ -111,9 +111,9 @@ automation uninstall
 
 `automation uninstall` runs `launchctl bootout gui/<uid>/io.github.joyearnaud.automations`:
 
-- Prints `horloge désinstallée` *(clock uninstalled)* and exits `0` when the service was loaded.
-- Prints `horloge déjà absente` *(clock already absent)* and exits `0` when `launchctl` replies `could not find service`, making `uninstall` safe and idempotent to run repeatedly.
-- Prints `déchargement de l'horloge refusé par launchctl (...)` and exits `1` on any other `launchctl` error.
+- Prints `clock uninstalled` (French `horloge désinstallée`) and exits `0` when the service was loaded.
+- Prints `clock already absent` (French `horloge déjà absente`) and exits `0` when `launchctl` replies `could not find service`, making `uninstall` safe and idempotent to run repeatedly.
+- Prints `unloading the clock refused by launchctl (...)` (French `déchargement de l'horloge refusé par launchctl (...)`) and exits `1` on any other `launchctl` error.
 
 Uninstalling only unloads the `launchd` job. It never removes the plist file, `~/.config/automations/`, or `~/.local/state/automations/`.
 
@@ -138,7 +138,7 @@ cat ~/.local/state/automations/tick.state
 tail -n 30 ~/.local/state/automations/launchd.log
 ```
 
-`tick.state` holds `{"last_tick_at": "..."}` updated at the start of every tick; the TUI uses it to show the `horloge arrêtée ?` banner if more than 3 minutes pass without a tick.
+`tick.state` holds `{"last_tick_at": "..."}` updated at the start of every tick; the TUI uses it to show the `clock stopped?` banner (French `horloge arrêtée ?`) if more than 3 minutes pass without a tick.
 
 ## Sleep, `DarkWake`, and battery deferral
 
@@ -148,10 +148,10 @@ macOS laptops periodically wake briefly from sleep (`DarkWake`, typically 2–45
 - **On battery with the lid closed:** macOS forbids non-root processes from preventing `Maintenance Sleep` (`-s` is ignored on battery and `-i` only blocks idle sleep). Rather than burning the scheduled slot in a 6-second wake and letting the agent freeze mid-request, `tick` checks `pmset -g ps` and `ioreg` (`AppleClamshellState = Yes`) and logs:
 
   ```text
-  <slug>: reportée (capot fermé sur batterie, planifiée HH:MM)
+  <slug>: deferred (lid closed on battery, scheduled HH:MM)
   ```
 
-  *(English: "`<slug>`: deferred (lid closed on battery, scheduled `HH:MM`)".)* `next_at` is left untouched so a subsequent tick catches up once the lid opens or AC power is connected, as long as the delay stays within `grace_minutes`. If the lid remains closed past `grace_minutes + 1 min`, the slot is recorded as `missed` as usual.
+  (French `<slug>: reportée (capot fermé sur batterie, planifiée HH:MM)`.) `next_at` is left untouched so a subsequent tick catches up once the lid opens or AC power is connected, as long as the delay stays within `grace_minutes`. If the lid remains closed past `grace_minutes + 1 min`, the slot is recorded as `missed` as usual.
 
 See [Requirements](/automations/get-started/requirements/) and [Sleep prevention with caffeinate and battery deferral](/automations/decisions/sleep-and-caffeinate/) for full details and limits.
 

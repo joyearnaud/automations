@@ -18,7 +18,7 @@ import (
 func backup() registry.Automation {
 	return registry.Automation{
 		Slug:                   "backup",
-		Name:                   "Sauvegarde de documents",
+		Name:                   "Document backup",
 		Enabled:                true,
 		Agent:                  "pi",
 		Cwd:                    "~/.local/share/automations/backup",
@@ -35,7 +35,7 @@ func backup() registry.Automation {
 func inventory() registry.Automation {
 	return registry.Automation{
 		Slug:                   "inventory",
-		Name:                   "Inventaire hebdomadaire",
+		Name:                   "Weekly inventory",
 		Enabled:                true,
 		Agent:                  "pi",
 		Model:                  "zai/glm-5.3-flash",
@@ -58,7 +58,7 @@ func listRows(t *testing.T) ([]string, string, *bytes.Buffer) {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
-	if !strings.HasPrefix(lines[0], "SLUG  NOM  AGENT  HORAIRE  ACTIVÉE  PROCHAINE  DERNIER") {
+	if !strings.HasPrefix(lines[0], "SLUG  NAME  AGENT  SCHEDULE  ENABLED  NEXT  LAST") {
 		t.Fatalf("output:\n%s", out.String())
 	}
 	return lines[1:], out.String(), &errb
@@ -83,10 +83,10 @@ func TestList(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("output:\n%s", output)
 	}
-	if want := "backup  Sauvegarde de documents  pi  daily 09:00  oui  mar. 08/12 09:00  ✓ 03/12 09:00"; rows[0] != want {
+	if want := "backup  Document backup  pi  daily 09:00  yes  Tue 12/08 09:00  ✓ 12/03 09:00"; rows[0] != want {
 		t.Errorf("row = %q, want %q", rows[0], want)
 	}
-	if want := "inventory  Inventaire hebdomadaire  pi  weekdays 09:00  non  —  ∅"; rows[1] != want {
+	if want := "inventory  Weekly inventory  pi  weekdays 09:00  no  —  ∅"; rows[1] != want {
 		t.Errorf("row = %q, want %q", rows[1], want)
 	}
 	if errb.Len() != 0 {
@@ -127,11 +127,11 @@ func TestList_statusMarks(t *testing.T) {
 		bySlug[strings.SplitN(row, "  ", 2)[0]] = row
 	}
 	for _, tc := range cases {
-		if !strings.HasSuffix(bySlug[tc.slug], "  "+tc.mark+" 05/12 09:00") {
-			t.Errorf("%s: row = %q, want DERNIER %q 05/12 09:00 (output:\n%s)", tc.slug, bySlug[tc.slug], tc.mark, output)
+		if !strings.HasSuffix(bySlug[tc.slug], "  "+tc.mark+" 12/05 09:00") {
+			t.Errorf("%s: row = %q, want LAST %q 12/05 09:00 (output:\n%s)", tc.slug, bySlug[tc.slug], tc.mark, output)
 		}
 	}
-	if want := "utc  UTC  pi  weekly sun 09:00  oui  dim. 06/12 09:00  ⊘ 05/12 09:00"; bySlug["utc"] != want {
+	if want := "utc  UTC  pi  weekly sun 09:00  yes  Sun 12/06 09:00  ⊘ 12/05 09:00"; bySlug["utc"] != want {
 		t.Errorf("utc row = %q, want %q", bySlug["utc"], want)
 	}
 }
@@ -146,7 +146,7 @@ func TestList_noState(t *testing.T) {
 	c.Slug, c.Name, c.Schedule = "cron", "Cron", "cron 0  9 * * 1-5"
 	mustSave(t, st, c)
 	rows, _, _ := listRows(t)
-	if len(rows) != 2 || rows[0] != "backup  Sauvegarde de documents  pi  daily 09:00  oui  —  ∅" || rows[1] != "cron  Cron  pi  cron 0 9 * * 1-5  oui  —  ∅" {
+	if len(rows) != 2 || rows[0] != "backup  Document backup  pi  daily 09:00  yes  —  ∅" || rows[1] != "cron  Cron  pi  cron 0 9 * * 1-5  yes  —  ∅" {
 		t.Errorf("rows = %q", rows)
 	}
 }
@@ -166,7 +166,7 @@ func TestList_registryErrors(t *testing.T) {
 	if rows := strings.Split(strings.TrimRight(out.String(), "\n"), "\n"); len(rows) != 2 || !strings.HasPrefix(rows[0], "SLUG  ") || !strings.HasPrefix(rows[1], "backup  ") {
 		t.Errorf("output:\n%s", out.String())
 	}
-	if log := errb.String(); !strings.Contains(log, "fichier invalide") || !strings.Contains(log, "broken.toml") {
+	if log := errb.String(); !strings.Contains(log, "invalid file") || !strings.Contains(log, "broken.toml") {
 		t.Errorf("stderr = %q, want the broken file named", log)
 	}
 
@@ -177,7 +177,7 @@ func TestList_registryErrors(t *testing.T) {
 	t.Setenv("AUTOMATIONS_CONFIG_DIR", notDir)
 	out.Reset()
 	errb.Reset()
-	if code := cli.Run([]string{"list"}, &out, &errb); code != 1 || out.Len() != 0 || !strings.Contains(errb.String(), "lecture du dossier") {
+	if code := cli.Run([]string{"list"}, &out, &errb); code != 1 || out.Len() != 0 || !strings.Contains(errb.String(), "cannot read the directory") {
 		t.Errorf("unreadable registry: exit = %d, stdout = %q, stderr = %q", code, out.String(), errb.String())
 	}
 }
@@ -191,7 +191,7 @@ func TestList_missingFolderIsEmpty(t *testing.T) {
 	if code := cli.Run([]string{"list"}, &out, &errb); code != 0 || errb.Len() != 0 {
 		t.Errorf("missing registry: exit = %d, stdout = %q, stderr = %q", code, out.String(), errb.String())
 	}
-	if want := "SLUG  NOM  AGENT  HORAIRE  ACTIVÉE  PROCHAINE  DERNIER\n"; out.String() != want {
+	if want := "SLUG  NAME  AGENT  SCHEDULE  ENABLED  NEXT  LAST\n"; out.String() != want {
 		t.Errorf("missing registry stdout = %q, want %q", out.String(), want)
 	}
 }
@@ -213,12 +213,12 @@ func TestList_unknownKeyIsABrokenFile(t *testing.T) {
 	if rows := strings.Split(strings.TrimRight(out.String(), "\n"), "\n"); len(rows) != 2 || !strings.HasPrefix(rows[0], "SLUG  ") || !strings.HasPrefix(rows[1], "backup  ") {
 		t.Errorf("output:\n%s", out.String())
 	}
-	if log := errb.String(); !strings.Contains(log, "fichier invalide: fichier « typo.toml »: fichier « typo »: clé inconnue « timeout_minute »") {
+	if log := errb.String(); !strings.Contains(log, "invalid file: file \"typo.toml\" (file \"typo\": unknown key \"timeout_minute\")") {
 		t.Errorf("stderr = %q, want the file and the key named", log)
 	}
 	out.Reset()
 	errb.Reset()
-	if code := cli.Run([]string{"run", "typo"}, &out, &errb); code != 1 || out.Len() != 0 || !strings.Contains(errb.String(), "clé inconnue « timeout_minute »") {
+	if code := cli.Run([]string{"run", "typo"}, &out, &errb); code != 1 || out.Len() != 0 || !strings.Contains(errb.String(), "unknown key \"timeout_minute\"") {
 		t.Errorf("run of the faulty file: exit = %d, stdout = %q, stderr = %q", code, out.String(), errb.String())
 	}
 }

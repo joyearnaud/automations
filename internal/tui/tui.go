@@ -2,12 +2,13 @@
 // argument: two panes listing the automations next to the selected one's
 // detail, a full-width report and the history of a slug's runs, a form to
 // create or edit an automation and its help on ctrl+h, a confirmation to
-// delete one, with keys to run now and to enable or disable. The model holds what the views show
-// and reaches the registry, the state tree and the runner through Actions
-// only, so views.go formats and nothing else, and the tests never need a
-// terminal.
+// delete one, with keys to run now and to enable or disable. The model holds
+// what the views show and reaches the registry, the state tree and the
+// runner through Actions only, so views.go formats and nothing else, and the
+// tests never need a terminal.
 //
-// Text shown to the user is in French.
+// Text shown to the user is in the model's language (lang, English when
+// zero).
 package tui
 
 import (
@@ -21,6 +22,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/power"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/runner"
@@ -41,15 +43,16 @@ type systemClock struct{}
 func (systemClock) Now() time.Time { return time.Now() }
 
 // Run opens the interface over the registry st and the state tree sd until
-// the user quits. A run still in flight when the program ends is cancelled
-// and waited for, so its agent dies with the interface and the run is
-// recorded as interrupted. The error is non-nil when the interface could not
-// run.
-func Run(ctx context.Context, st registry.Store, sd state.Dir) error {
+// the user quits, every message in lang: the views', and the runner's for
+// the errors of the runs it launches. A run still in flight when the program
+// ends is cancelled and waited for, so its agent dies with the interface and
+// the run is recorded as interrupted. The error is non-nil when the
+// interface could not run.
+func Run(ctx context.Context, st registry.Store, sd state.Dir, lang i18n.Language) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	act := newActions(st, sd, newTUIRunner(st, sd))
-	m := newModel(act, ctx, SystemClock().Now, clockInstalled())
+	act := newActions(st, sd, newTUIRunner(st, sd, lang))
+	m := newModel(act, ctx, SystemClock().Now, clockInstalled(), lang)
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx))
 	_, err := p.Run()
 	// bubbletea returns without waiting for a command still running: the
@@ -58,18 +61,20 @@ func Run(ctx context.Context, st registry.Store, sd state.Dir) error {
 	cancel()
 	m.waitRun()
 	if err != nil {
-		return fmt.Errorf("ouverture de l'interface impossible (%w)", err)
+		return fmt.Errorf("%s (%w)", i18n.T(lang, "tui.openFailed"), err)
 	}
 	return nil
 }
 
-// newTUIRunner builds the foreground manual runner used by the TUI: its
-// logger is discarded so auxiliary warnings (already persisted in journal.log)
-// never write raw stderr over Bubble Tea's alternate screen.
-func newTUIRunner(st registry.Store, sd state.Dir) *runner.Runner {
+// newTUIRunner builds the foreground manual runner used by the TUI, its
+// messages in lang: its logger is discarded so auxiliary warnings (already
+// persisted in journal.log) never write raw stderr over Bubble Tea's
+// alternate screen.
+func newTUIRunner(st registry.Store, sd state.Dir, lang i18n.Language) *runner.Runner {
 	r := runner.New(st, sd, runner.SystemClock())
 	r.Log = log.New(io.Discard, "", 0)
 	r.SetInhibitor(power.Caffeinate{})
+	r.SetLanguage(lang)
 	return r
 }
 

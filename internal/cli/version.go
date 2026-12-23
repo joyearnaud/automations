@@ -4,11 +4,9 @@ import (
 	"fmt"
 	"io"
 	"runtime/debug"
-)
 
-// devVersion names a build the Go toolchain stamped no version into, such
-// as one built outside a repository.
-const devVersion = "développement"
+	"github.com/joyearnaud/automations/internal/i18n"
+)
 
 // readBuildInfo returns what the Go toolchain stamped into the running
 // binary, and whether there is any. A test replaces it, so version does not
@@ -17,7 +15,7 @@ var readBuildInfo = debug.ReadBuildInfo
 
 // injectedVersion is the release tag GoReleaser passes with -ldflags -X:
 // a go build from a checkout stamps no module version, so prebuilt release
-// binaries would otherwise report développement.
+// binaries would otherwise report the development version.
 var injectedVersion string
 
 // buildVersion names the build of the running binary.
@@ -32,11 +30,12 @@ func buildVersion() string {
 // versionString names the build bi describes: the version `go install
 // pkg@version` stamped into it (v0.1.3, or the pseudo-version Go derives for
 // a build from a checkout, such as v0.1.3-0.20261212222225-bc54610dd518),
-// or "développement" followed by the commit when there is a revision but no
-// version.
+// or the development version followed by the commit when there is a
+// revision but no version.
 func versionString(bi *debug.BuildInfo) string {
+	dev := i18n.T(current, "cli.version.development")
 	if bi == nil {
-		return devVersion
+		return dev
 	}
 	if v := bi.Main.Version; v != "" && v != "(devel)" {
 		return v
@@ -51,7 +50,7 @@ func versionString(bi *debug.BuildInfo) string {
 		}
 	}
 	if revision == "" {
-		return devVersion
+		return dev
 	}
 	// The twelve characters of a Go pseudo-version: enough to find the
 	// commit in git log.
@@ -59,9 +58,9 @@ func versionString(bi *debug.BuildInfo) string {
 		revision = revision[:12]
 	}
 	if modified == "true" {
-		return devVersion + " (" + revision + " modifié)"
+		return i18n.T(current, "cli.version.modified", dev, revision)
 	}
-	return devVersion + " (" + revision + ")"
+	return i18n.T(current, "cli.version.revision", dev, revision)
 }
 
 // version prints the version of the running binary on stdout ("automation

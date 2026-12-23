@@ -2,13 +2,15 @@ package notify
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/joyearnaud/automations/internal/i18n"
 )
 
 // HelperName is the .app bundle `automation install` builds under the state
@@ -63,14 +65,14 @@ func (h Helper) timeout() time.Duration {
 // the message, title and subtitle as arguments, and waits (open -W) for it to
 // quit or for the guard delay. The helper writes "ok" once macOS accepted the
 // notification, or the refusal it got; Notify reads it back and returns the
-// French error of a refusal.
+// user-language error of a refusal.
 func (h Helper) Notify(ctx context.Context, n Notification) error {
 	if h.Path == "" {
-		return fmt.Errorf("notificateur: application absente")
+		return errors.New(i18n.T(i18n.Default(), "error.notify.helperAppMissing"))
 	}
 	statusFile, err := os.CreateTemp("", "automation-notify-*.status")
 	if err != nil {
-		return fmt.Errorf("notificateur: fichier d'état impossible (%v)", err)
+		return errors.New(i18n.T(i18n.Default(), "error.notify.helperStatusFile", err))
 	}
 	statusPath := statusFile.Name()
 	statusFile.Close()
@@ -87,25 +89,25 @@ func (h Helper) Notify(ctx context.Context, n Notification) error {
 	out, err := cmd.CombinedOutput()
 	switch {
 	case runCtx.Err() != nil && ctx.Err() == nil:
-		return fmt.Errorf("notificateur: délai de garde de %s dépassé", seconds(h.timeout()))
+		return errors.New(i18n.T(i18n.Default(), "error.notify.helperTimeout", seconds(h.timeout())))
 	case ctx.Err() != nil:
-		return fmt.Errorf("notificateur: appel annulé (%v)", ctx.Err())
+		return errors.New(i18n.T(i18n.Default(), "error.notify.helperCancelled", ctx.Err()))
 	case err != nil:
 		if detail := strings.TrimSpace(string(out)); detail != "" {
-			return fmt.Errorf("notificateur a échoué (%s)", detail)
+			return errors.New(i18n.T(i18n.Default(), "error.notify.helperFailed", detail))
 		}
-		return fmt.Errorf("notificateur a échoué (%v)", err)
+		return errors.New(i18n.T(i18n.Default(), "error.notify.helperFailed", err))
 	}
 	raw, err := os.ReadFile(statusPath)
 	if err != nil {
-		return fmt.Errorf("notificateur: réponse de l'application introuvable (%v)", err)
+		return errors.New(i18n.T(i18n.Default(), "error.notify.helperResponseMissing", err))
 	}
 	status := strings.TrimSpace(string(raw))
 	if status != "ok" {
 		if status == "" {
-			status = "refus sans message"
+			status = i18n.T(i18n.Default(), "error.notify.emptyRefusal")
 		}
-		return fmt.Errorf("notificateur a échoué (%s)", status)
+		return errors.New(i18n.T(i18n.Default(), "error.notify.helperFailed", status))
 	}
 	return nil
 }
@@ -186,7 +188,7 @@ if args.count >= 5 {
     let subtitle = args[4]
     center.requestAuthorization(options: [.alert, .sound]) { granted, requestError in
         guard granted else {
-            let reason = requestError.map { "\($0.localizedDescription)" } ?? "notifications refusées pour Automation"
+            let reason = requestError.map { "\($0.localizedDescription)" } ?? "notifications denied for Automation"
             writeStatus(statusPath, reason)
             exit(1)
         }
@@ -230,8 +232,18 @@ func ShellQuote(s string) string {
 
 // HelperPlist is the Info.plist of the helper bundle: an accessory app (no
 // Dock icon, launchable and activatable by a notification click) named
-// Automation, under HelperBundleID.
-const HelperPlist = `<?xml version="1.0" encoding="UTF-8"?>
+// Automation, under HelperBundleID. usageDescription fills the
+// NSAppleEventsUsageDescription — the sentence macOS shows the user in the
+// consent dialog of the helper's Apple event — XML-escaped; the caller
+// passes it in the user's language.
+func HelperPlist(usageDescription string) string {
+	return strings.ReplaceAll(helperPlistTemplate, "__USAGE_DESCRIPTION__", xmlText(usageDescription))
+}
+
+// helperPlistTemplate is the plist of HelperPlist with a
+// __USAGE_DESCRIPTION__ placeholder for the usage description; the two
+// constants it interpolates hold no user text.
+const helperPlistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -248,10 +260,20 @@ const HelperPlist = `<?xml version="1.0" encoding="UTF-8"?>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Automation ouvre une fenêtre Ghostty sur l'interface au clic sur une notification.</string>
+	<string>__USAGE_DESCRIPTION__</string>
 </dict>
 </plist>
 `
+
+// xmlText is s as the text of an XML element — the ampersand and the angle
+// brackets escaped — so a usage description holding them keeps the plist
+// valid XML.
+func xmlText(s string) string {
+	s = strings.ReplaceAll(s, "&", "&amp;")
+	s = strings.ReplaceAll(s, "<", "&lt;")
+	s = strings.ReplaceAll(s, ">", "&gt;")
+	return s
+}
 
 // HelperExecutablePath is the Mach-O binary inside the helper bundle at app.
 func HelperExecutablePath(app string) string {

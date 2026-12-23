@@ -78,7 +78,7 @@ func (e *execSeen) Run(ctx context.Context, plan agent.Plan, cwd string, so, se 
 // non-empty line of the report, the verdict.
 func TestExecute_scheduledRunNotifiesStartAndEnd(t *testing.T) {
 	r, st, nf := notifiedRunner(t, 4*time.Minute)
-	x := &execSeen{fakeExec: fakeExec{stdout: []byte("\n   \n🟢 Sauvegarde — aujourd'hui, 9 h\n**Dossiers** : 18/18 copiés\n"), code: 0}, nf: nf}
+	x := &execSeen{fakeExec: fakeExec{stdout: []byte("\n   \n🟢 Backup — today, 9 h\n**Folders**: 18/18 copied\n"), code: 0}, nf: nf}
 	r.SetExecutor(x)
 	mustSave(t, st, commandAutomation(t, "backup", "x"))
 	m, err := r.Execute(context.Background(), "backup", state.TriggerSchedule)
@@ -89,8 +89,8 @@ func TestExecute_scheduledRunNotifiesStartAndEnd(t *testing.T) {
 		t.Errorf("%d notifications posted when the agent was launched, want the start one alone", x.postsAtRun)
 	}
 	want := []notify.Notification{
-		{Title: "Faux backup", Subtitle: "exécution lancée à 10:00", Message: "commande shell · au plus 60 min"},
-		{Title: "Faux backup", Subtitle: "✓ réussie · 4 min", Message: "🟢 Sauvegarde — aujourd'hui, 9 h"},
+		{Title: "Fake backup", Subtitle: "run started at 10:00", Message: "shell command · at most 60 min"},
+		{Title: "Fake backup", Subtitle: "✓ completed · 4 min", Message: "🟢 Backup — today, 9 h"},
 	}
 	if !reflect.DeepEqual(nf.posted, want) {
 		t.Errorf("posted =\n%+v\nwant\n%+v", nf.posted, want)
@@ -132,8 +132,8 @@ func TestExecute_precheckSkipPostsNothing(t *testing.T) {
 // failure; with a partial report, the line, then the reason.
 func TestExecute_failedRunTellsWhy(t *testing.T) {
 	cases := map[string]struct{ command, message string }{
-		"empty report":   {"true", "rapport vide"},
-		"partial report": {"printf 'partiel'; exit 3", "partiel — code de sortie 3"},
+		"empty report":   {"true", "empty report"},
+		"partial report": {"printf 'partial'; exit 3", "partial — exit code 3"},
 	}
 	for name, tc := range cases {
 		r, st, nf := notifiedRunner(t, 0)
@@ -143,8 +143,8 @@ func TestExecute_failedRunTellsWhy(t *testing.T) {
 			t.Fatalf("%s: meta = %+v, err = %v", name, m, err)
 		}
 		want := []notify.Notification{
-			{Title: "Faux backup", Subtitle: "exécution lancée à 10:00", Message: "commande shell · au plus 60 min"},
-			{Title: "Faux backup", Subtitle: "✗ échec", Message: tc.message},
+			{Title: "Fake backup", Subtitle: "run started at 10:00", Message: "shell command · at most 60 min"},
+			{Title: "Fake backup", Subtitle: "✗ failed", Message: tc.message},
 		}
 		if !reflect.DeepEqual(nf.posted, want) {
 			t.Errorf("%s: posted =\n%+v\nwant\n%+v", name, nf.posted, want)
@@ -163,10 +163,10 @@ func TestExecute_interruptedRunStillNotifies(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	m, err := r.Execute(ctx, "annulee", state.TriggerSchedule)
-	if err != nil || m.Status != state.StatusInterrupted || m.Error != "annulée" {
+	if err != nil || m.Status != state.StatusInterrupted || m.Error != "cancelled" {
 		t.Fatalf("meta = %+v, err = %v", m, err)
 	}
-	want := notify.Notification{Title: "Faux annulee", Subtitle: "⚠ interrompue", Message: "annulée"}
+	want := notify.Notification{Title: "Fake annulee", Subtitle: "⚠ interrupted", Message: "cancelled"}
 	if len(nf.posted) != 2 || nf.posted[1] != want {
 		t.Errorf("posted =\n%+v\nwant the end %+v", nf.posted, want)
 	}
@@ -179,7 +179,7 @@ func TestExecute_interruptedRunStillNotifies(t *testing.T) {
 // returns no error. Each failure is one log line, the slug first.
 func TestExecute_notifierFailureChangesNothing(t *testing.T) {
 	r, st, nf := notifiedRunner(t, 0)
-	nf.err = errors.New("osascript a échoué (execution error: Not authorized to send Apple events to System Events. (-1743))")
+	nf.err = errors.New("osascript failed (execution error: Not authorized to send Apple events to System Events. (-1743))")
 	var buf bytes.Buffer
 	r.Log = log.New(&buf, "", 0)
 	mustSave(t, st, commandAutomation(t, "backup", "printf 'rapport ok'"))
@@ -187,7 +187,7 @@ func TestExecute_notifierFailureChangesNothing(t *testing.T) {
 	if err != nil || m.Status != state.StatusCompleted || m.ExitCode != 0 {
 		t.Errorf("meta = %+v, err = %v", m, err)
 	}
-	if n := strings.Count(buf.String(), "backup: notification impossible ("+nf.err.Error()+")\n"); n != 2 {
+	if n := strings.Count(buf.String(), "backup: notification failed ("+nf.err.Error()+")\n"); n != 2 {
 		t.Errorf("log = %q, want the two failures", buf.String())
 	}
 }
@@ -204,10 +204,10 @@ func TestExecute_missingAgentNotifiesTheFailureOnly(t *testing.T) {
 	t.Setenv("PATH", "/nonexistent")
 	r.SetExecutor(nil) // the production executor, as a scheduled run has it
 	m, err := r.Execute(context.Background(), "sans-agent", state.TriggerSchedule)
-	if err != nil || m.Status != state.StatusFailed || !strings.Contains(m.Error, "« pi » introuvable") {
+	if err != nil || m.Status != state.StatusFailed || !strings.Contains(m.Error, `"pi" not found`) {
 		t.Fatalf("meta = %+v, err = %v", m, err)
 	}
-	want := []notify.Notification{{Title: "Faux sans-agent", Subtitle: "✗ échec", Message: m.Error}}
+	want := []notify.Notification{{Title: "Fake sans-agent", Subtitle: "✗ failed", Message: m.Error}}
 	if !reflect.DeepEqual(nf.posted, want) {
 		t.Errorf("posted =\n%+v\nwant\n%+v", nf.posted, want)
 	}

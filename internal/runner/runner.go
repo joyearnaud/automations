@@ -5,10 +5,10 @@
 // given a Notifier, announces the scheduled runs by macOS notifications
 // (start, end, missed slot; never a manual run).
 //
-// Error strings and tick log lines produced by this package are in French:
-// they reach the user through the CLI and the TUI, or launchd.log. Wrapped
-// errors from os or exec keep the French sentence first, with the original
-// detail in parentheses.
+// Error strings and tick log lines produced by this package are in the
+// runner's language (SetLanguage, English when unset): they reach the user
+// through the CLI and the TUI, or launchd.log. Wrapped errors from os or
+// exec keep the sentence first, with the original detail in parentheses.
 package runner
 
 import (
@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/joyearnaud/automations/internal/agent"
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/notify"
 	"github.com/joyearnaud/automations/internal/power"
 	"github.com/joyearnaud/automations/internal/registry"
@@ -33,7 +34,7 @@ import (
 // Files of a run directory, next to meta.json.
 const (
 	promptFile  = "prompt.txt"
-	reportFile  = "rapport.md"
+	reportFile  = "report.md"
 	journalFile = "journal.log"
 )
 
@@ -69,6 +70,7 @@ type Runner struct {
 	notifier     notify.Notifier // nil: the runs post no notification
 	inhibitor    power.Inhibitor // nil: runs hold no sleep assertion
 	powerChecker power.Checker   // nil: ticks never defer for closed-lid battery
+	lang         i18n.Language   // language of every message; the zero value is English
 
 	// Log receives the lines of a tick and the failures to post a
 	// notification; New sets it to log.Default().
@@ -103,6 +105,21 @@ func (r *Runner) SetPowerChecker(c power.Checker) { r.powerChecker = c }
 // PowerChecker returns the configured power checker, or nil when unset.
 func (r *Runner) PowerChecker() power.Checker { return r.powerChecker }
 
+// SetLanguage sets the language of every message the runner produces —
+// errors, tick log lines, notifications. The zero value, the default, is
+// English.
+func (r *Runner) SetLanguage(lang i18n.Language) { r.lang = lang }
+
+// language returns the language of the runner's messages; the zero
+// language is English, which every i18n function maps it to.
+func (r *Runner) language() i18n.Language { return r.lang }
+
+// T returns the message of key in the runner's language, formatted with
+// args when there are any.
+func (r *Runner) T(key string, args ...any) string {
+	return i18n.T(r.language(), key, args...)
+}
+
 func (r *Runner) executor() Executor {
 	if r.exec != nil {
 		return r.exec
@@ -132,7 +149,7 @@ func (r *Runner) Execute(ctx context.Context, slug, trigger string) (state.RunMe
 		return state.RunMeta{}, err
 	}
 	if r.sd.HasRunningRun(slug) {
-		return state.RunMeta{}, fmt.Errorf("exécution de « %s » déjà en cours", slug)
+		return state.RunMeta{}, errors.New(r.T("runner.alreadyRunning", slug))
 	}
 	loc, err := a.Location()
 	if err != nil {
@@ -178,7 +195,7 @@ func (r *Runner) Execute(ctx context.Context, slug, trigger string) (state.RunMe
 		// must not be silenced by it. The notifier's guard delay bounds the
 		// post.
 		report, _ := r.sd.ReadReport(a.Slug, id)
-		r.post(context.WithoutCancel(ctx), a.Slug, finishedNotification(a, m, report))
+		r.post(context.WithoutCancel(ctx), a.Slug, r.finishedNotification(a, m, report))
 	}
 	return m, runErr
 }
@@ -191,26 +208,26 @@ func (r *Runner) run(ctx context.Context, a registry.Automation, cwd string, m s
 	prompt := filepath.Join(dir, promptFile)
 	report := filepath.Join(dir, reportFile)
 	if err := os.WriteFile(prompt, []byte(a.Prompt), 0o644); err != nil {
-		return ioFailure(m, fmt.Errorf("écriture de « %s » impossible (%w)", promptFile, err))
+		return ioFailure(m, fmt.Errorf("%s (%w)", r.T("io.write", promptFile), err))
 	}
 	// Empty from the start, so every run has a report whatever happens next.
 	if err := os.WriteFile(report, nil, 0o644); err != nil {
-		return ioFailure(m, fmt.Errorf("écriture de « %s » impossible (%w)", reportFile, err))
+		return ioFailure(m, fmt.Errorf("%s (%w)", r.T("io.write", reportFile), err))
 	}
 	// Before the precheck, which runs in cwd too.
 	if err := os.MkdirAll(cwd, 0o755); err != nil {
-		return ioFailure(m, fmt.Errorf("création du dossier « %s » impossible (%w)", cwd, err))
+		return ioFailure(m, fmt.Errorf("%s (%w)", r.T("io.mkdir", cwd), err))
 	}
 	journal, err := os.OpenFile(filepath.Join(dir, journalFile), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
-		return ioFailure(m, fmt.Errorf("ouverture de « %s » impossible (%w)", journalFile, err))
+		return ioFailure(m, fmt.Errorf("%s (%w)", r.T("io.open", journalFile), err))
 	}
 	defer journal.Close()
 
 	if a.Caffeinate && r.inhibitor != nil {
 		release, err := r.inhibitor.Acquire(ctx, os.Getpid())
 		if err != nil {
-			fmt.Fprintf(journal, "avertissement : %v\n", err)
+			fmt.Fprintf(journal, "%s\n", r.T("runner.warning", err))
 			r.logf("%s: %v", a.Slug, err)
 		} else {
 			defer release()
@@ -219,7 +236,7 @@ func (r *Runner) run(ctx context.Context, a registry.Automation, cwd string, m s
 
 	x := r.executor()
 	if m.Trigger == state.TriggerSchedule && a.Precheck != "" {
-		if code, reason := precheck(ctx, x, a, cwd, journal); reason != "" {
+		if code, reason := r.precheck(ctx, x, a, cwd, journal); reason != "" {
 			return outcome(m, state.StatusSkippedPrecheck, code, reason), nil
 		}
 	}
@@ -230,8 +247,8 @@ func (r *Runner) run(ctx context.Context, a registry.Automation, cwd string, m s
 	}
 	// Launch through the path found in the plan's PATH: exec looks a bare
 	// name up in the parent's PATH, which lacks the user directories under
-	// launchd, and never consults plan.Env for that. Fails fast, in French,
-	// when the agent is nowhere. sh is left to exec itself: a command
+	// launchd, and never consults plan.Env for that. Fails fast when the
+	// agent is nowhere. sh is left to exec itself: a command
 	// automation must not depend on PATH.
 	if plan.Argv[0] != "sh" {
 		plan.Argv[0], err = agent.Resolve(plan.Argv[0], plan.Env)
@@ -241,7 +258,7 @@ func (r *Runner) run(ctx context.Context, a registry.Automation, cwd string, m s
 	}
 	stdout, err := os.OpenFile(filepath.Join(dir, plan.StdoutFile), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
-		return ioFailure(m, fmt.Errorf("ouverture de « %s » impossible (%w)", plan.StdoutFile, err))
+		return ioFailure(m, fmt.Errorf("%s (%w)", r.T("io.open", plan.StdoutFile), err))
 	}
 	defer stdout.Close()
 
@@ -250,7 +267,7 @@ func (r *Runner) run(ctx context.Context, a registry.Automation, cwd string, m s
 		// ended already; the notifier's guard delay bounds it. Posted before
 		// the run's timeout starts: the delay of a post is the notifier's,
 		// not the agent's.
-		r.post(context.WithoutCancel(ctx), a.Slug, startedNotification(a, m))
+		r.post(context.WithoutCancel(ctx), a.Slug, r.startedNotification(a, m))
 	}
 	runCtx, cancel := context.WithTimeout(ctx, time.Duration(a.TimeoutMinutes)*r.timeoutUnit)
 	defer cancel()
@@ -260,10 +277,10 @@ func (r *Runner) run(ctx context.Context, a registry.Automation, cwd string, m s
 	if plan.StdoutFile != reportFile {
 		raw, err := os.ReadFile(filepath.Join(dir, plan.StdoutFile))
 		if err != nil {
-			return ioFailure(m, fmt.Errorf("lecture de « %s » impossible (%w)", plan.StdoutFile, err))
+			return ioFailure(m, fmt.Errorf("%s (%w)", r.T("io.read", plan.StdoutFile), err))
 		}
 		if err := os.WriteFile(report, agent.ExtractReport(a.Agent, raw), 0o644); err != nil {
-			return ioFailure(m, fmt.Errorf("écriture de « %s » impossible (%w)", reportFile, err))
+			return ioFailure(m, fmt.Errorf("%s (%w)", r.T("io.write", reportFile), err))
 		}
 	}
 
@@ -271,20 +288,20 @@ func (r *Runner) run(ctx context.Context, a registry.Automation, cwd string, m s
 	// caller's cancellation (ctrl+c), the executor having killed the group.
 	switch {
 	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
-		return outcome(m, state.StatusTimeout, -1, fmt.Sprintf("plafond de %d min atteint", a.TimeoutMinutes)), nil
+		return outcome(m, state.StatusTimeout, -1, r.T("runner.timeout", a.TimeoutMinutes)), nil
 	case runCtx.Err() != nil:
-		return outcome(m, state.StatusInterrupted, -1, "annulée"), nil
+		return outcome(m, state.StatusInterrupted, -1, r.T("runner.cancelled")), nil
 	case runErr != nil:
 		return outcome(m, state.StatusFailed, -1, runErr.Error()), nil
 	case code != 0:
-		return outcome(m, state.StatusFailed, code, fmt.Sprintf("code de sortie %d", code)), nil
+		return outcome(m, state.StatusFailed, code, r.T("runner.exitCode", code)), nil
 	}
 	info, err := os.Stat(report)
 	if err != nil {
-		return ioFailure(m, fmt.Errorf("lecture de « %s » impossible (%w)", reportFile, err))
+		return ioFailure(m, fmt.Errorf("%s (%w)", r.T("io.read", reportFile), err))
 	}
 	if info.Size() == 0 {
-		return outcome(m, state.StatusFailed, code, "rapport vide"), nil
+		return outcome(m, state.StatusFailed, code, r.T("runner.emptyReport")), nil
 	}
 	return outcome(m, state.StatusCompleted, code, ""), nil
 }
@@ -294,18 +311,18 @@ func (r *Runner) run(ctx context.Context, a registry.Automation, cwd string, m s
 // precheck_timeout_seconds real seconds. A non-empty reason means the run
 // is skipped; code is the precheck's exit code, -1 when the cap was hit or
 // the shell could not run.
-func precheck(ctx context.Context, x Executor, a registry.Automation, cwd string, journal io.Writer) (code int, reason string) {
+func (r *Runner) precheck(ctx context.Context, x Executor, a registry.Automation, cwd string, journal io.Writer) (code int, reason string) {
 	preCtx, cancel := context.WithTimeout(ctx, time.Duration(a.PrecheckTimeoutSeconds)*time.Second)
 	defer cancel()
 	plan := agent.Plan{Argv: []string{"sh", "-c", a.Precheck}, Env: agent.PrepareEnv(os.Environ())}
 	code, err := x.Run(preCtx, plan, cwd, journal, journal)
 	switch {
 	case preCtx.Err() != nil:
-		return -1, fmt.Sprintf("pré-vérification: plafond de %d s atteint", a.PrecheckTimeoutSeconds)
+		return -1, r.T("runner.precheckTimeout", a.PrecheckTimeoutSeconds)
 	case err != nil:
-		return -1, "pré-vérification: " + err.Error()
+		return -1, r.T("runner.precheckFailed", err)
 	case code != 0:
-		return code, fmt.Sprintf("pré-vérification: code de sortie %d", code)
+		return code, r.T("runner.precheckExit", code)
 	}
 	return 0, ""
 }

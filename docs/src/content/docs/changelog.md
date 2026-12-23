@@ -3,6 +3,28 @@ title: Changelog
 description: Release history for automation.
 ---
 
+## Unreleased
+
+### Features
+
+- The binary prints every message in the user's language, French or English: the language is chosen once per process from `lang = "fr"` in `~/.config/automations/preferences.toml` (optional — a missing file, a missing key, an unknown value or an unreadable or unparsable file falls through with no error), then `AUTOMATION_LANG`, then the system language (`LANG`/`LC_ALL`/`LC_MESSAGES`, then the macOS `AppleLanguages` preference), then English. Every command follows that order, `tick` and `execute` included, so a Mac in English now gets the English interface — TUI labels, inline help, CLI usage and table headers, errors, `launchd.log` lines and macOS notification banners.
+- The documentation site serves French under `/automations/fr/` — landing, install, first automation, CLI reference and statuses — with a language switcher beside the English pages at their unchanged URLs; a page not translated yet falls back to English with a notice.
+- `tui-snapshot -lang fr|en` renders the interface captures in either language (`en` by default).
+
+### Fixes
+
+- None.
+
+### Breaking changes
+
+- Run artifacts are renamed `rapport.md` → `report.md` and `sortie.json` → `output.json` (`journal.log` is unchanged). Only the report keeps a readable legacy name: for one minor version, `automation report`, `automation run`, the TUI's report view and `state.Dir.ReadReport` fall back to `rapport.md` when `report.md` is absent. `output.json` is written by `ante` runs and never read back by a command or the interface, and the old `sortie.json` name is not read.
+- An automation named `preferences` (file `preferences.toml`) is now refused by validation and saving, because that file name holds the language preference — rename it before upgrading.
+- A Mac in English now shows the English interface instead of French. Set `lang = "fr"` in `~/.config/automations/preferences.toml` (or `AUTOMATION_LANG=fr`) to keep French.
+
+### Internal
+
+- `pnpm check:translations` runs in `scripts/verify`: a French page with no English page at the same path fails the gate, while English-only pages are counted.
+
 ## v0.2.1
 
 ### Fixed

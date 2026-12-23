@@ -7,7 +7,7 @@ sidebar:
 
 `automation` is built for macOS. Before installing it, make sure the platform, Go toolchain, and any optional agent binaries match what the tool expects.
 
-> **Language note (`v0.1.0`):** The tool's interface, subcommands, notifications, and error messages speak French for `v0.1.0`. This documentation is written in English and translates every French label it quotes.
+> **Language note:** The interface, subcommands, notifications, and error messages follow the Mac's language, English or French; force one with `lang` in `preferences.toml` or with `AUTOMATION_LANG` (see [Environment variables](/automations/reference/environment/)). This documentation is written in English.
 
 ## Platform and toolchain
 
@@ -52,10 +52,10 @@ Home-relative directories are resolved against `HOME` from the environment (fall
 When running `pi` or `ante`, `automation` resolves the binary explicitly against this prepared `PATH` (`agent.Resolve`). If the executable is missing or not executable, the run fails immediately with:
 
 ```text
-« <name> » introuvable ou non exécutable dans le PATH
+"<name>" not found or not executable in the PATH
 ```
 
-*(English: "`<name>` not found or not executable in PATH".)*
+(French `« <name> » introuvable ou non exécutable dans le PATH`.)
 
 You should also keep `EnvironmentVariables.PATH` in your `launchd` plist up to date so any tools invoked directly match your machine; see [Install](/automations/get-started/install/).
 

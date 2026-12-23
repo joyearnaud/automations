@@ -53,15 +53,29 @@ A Homebrew install updates with the usual `brew upgrade`; the plist points at th
    automation run <slug>
    ```
 
-   Scheduled runs post a macOS notification when they start and end; clicking a banner opens the default terminal on `automation` — a new Ghostty window without its confirmation prompt when Ghostty handles `.command` files — and `automation notify` sends a test banner and says what to check if none appears.
+   Every claimed run leaves its report in `report.md` under `~/.local/state/automations/<slug>/runs/` (a run recorded before the rename keeps its `rapport.md` readable for one minor version); `automation report <slug>` prints the latest one. Scheduled runs post a macOS notification when they start and end; clicking a banner opens the default terminal on `automation` — a new Ghostty window without its confirmation prompt when Ghostty handles `.command` files — and `automation notify` sends a test banner and says what to check if none appears.
+
+## Language
+
+The binary speaks French or English, chosen once per process. First supported value wins:
+
+1. `lang = "fr"` (or `"en"`) in `~/.config/automations/preferences.toml`. The file is optional: a missing file, a missing key, an unknown value or an unreadable or unparsable file falls through with no error. It lives in the registry folder (`AUTOMATIONS_CONFIG_DIR` moves it too) and is never read as an automation.
+2. `AUTOMATION_LANG=fr` or `AUTOMATION_LANG=en` — for a `launchd` plist or a wrapper script; an unsupported value is ignored.
+3. The system language: the first of `LANG`, `LC_ALL` or `LC_MESSAGES` that names a supported language, then the macOS `AppleLanguages` preference. The same order for every command, `tick` and `execute` included.
+4. English.
+
+To force French, create the file with one line:
+
+```toml
+# ~/.config/automations/preferences.toml
+lang = "fr"
+```
+
+Every message follows it — TUI labels, inline help, CLI usage and table headers, errors, `launchd.log` lines and macOS notification banners. Machine-facing interfaces (subcommands, TOML keys, environment variables, status and trigger codes) stay English.
 
 ## Documentation
 
-Full documentation lives at <https://joyearnaud.github.io/automations/>: getting started, concepts, guides, reference (commands and exit codes), troubleshooting, and changelog.
-
-The tool's messages are in French; the documentation translates every label it shows.
-
-`automation help` prints the commands.
+Full documentation lives at <https://joyearnaud.github.io/automations/>: getting started, concepts, guides, reference (commands and exit codes), troubleshooting, and changelog. The site is English at the root and French under [/automations/fr/](https://joyearnaud.github.io/automations/fr/); a page not translated yet falls back to English with a notice. `automation help` prints the commands.
 
 ## Development
 

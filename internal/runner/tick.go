@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/state"
 )
@@ -38,7 +39,7 @@ func (r *Runner) spawner() Spawner {
 	if r.spawn != nil {
 		return r.spawn
 	}
-	return systemSpawner{self: r.self, log: filepath.Join(r.sd.Root, launchdLogFile)}
+	return systemSpawner{self: r.self, log: filepath.Join(r.sd.Root, launchdLogFile), lang: r.lang}
 }
 
 // Tick runs one pass of the clock, what launchd starts every minute. It
@@ -65,7 +66,7 @@ func (r *Runner) Tick(ctx context.Context) error {
 			return err
 		}
 		for _, e := range files {
-			r.logf("fichier invalide: %v", e)
+			r.logf("%s", r.T("tick.invalidFile", e))
 		}
 	}
 	var pcache powerCache
@@ -90,7 +91,7 @@ func (r *Runner) isLidClosedOnBattery(ctx context.Context, cache *powerCache) bo
 		cache.checked = true
 		closed, err := r.powerChecker.LidClosedOnBattery(ctx)
 		if err != nil {
-			r.logf("vérification alimentation impossible (%v)", err)
+			r.logf("%s", r.T("tick.powerCheck", err))
 			return false
 		}
 		cache.lidClosed = closed
@@ -148,7 +149,7 @@ func (r *Runner) tickAutomation(ctx context.Context, a registry.Automation, now 
 	}
 	sched, err := a.ParsedSchedule()
 	if err != nil {
-		r.logf("%s: fichier invalide: %v", slug, err)
+		r.logf("%s: %s", slug, r.T("tick.invalidFile", err))
 		return
 	}
 	// The first occurrence from now is the next_at of a fresh state, and
@@ -156,7 +157,7 @@ func (r *Runner) tickAutomation(ctx context.Context, a registry.Automation, now 
 	// none: no next_at to keep, nothing to do and no state to write.
 	next := sched.Next(now)
 	if next.IsZero() {
-		r.logf("%s: horaire sans prochaine occurrence", slug)
+		r.logf("%s: %s", slug, r.T("tick.noOccurrence"))
 		return
 	}
 	st, err := r.sd.LoadAutomationState(slug)
@@ -192,13 +193,13 @@ func (r *Runner) tickAutomation(ctx context.Context, a registry.Automation, now 
 			r.logf("%s: %v", slug, err)
 			return
 		}
-		detail := fmt.Sprintf("%s de retard, délai %s", Delay(late), Delay(grace))
-		if err := r.recordMissed(a, slot.In(sched.Loc), "manquée : "+detail); err != nil {
+		detail := r.T("tick.missedDetail", i18n.Delay(r.language(), late), i18n.Delay(r.language(), grace))
+		if err := r.recordMissed(a, slot.In(sched.Loc), r.T("tick.missedReason", detail)); err != nil {
 			r.logf("%s: %v", slug, err)
 			return
 		}
-		r.post(ctx, slug, missedNotification(a, slot.In(sched.Loc), late, grace))
-		r.logf("%s: manquée (%s)", slug, detail)
+		r.post(ctx, slug, r.missedNotification(a, slot.In(sched.Loc), late, grace))
+		r.logf("%s: %s", slug, r.T("tick.missed", detail))
 		return
 	}
 	if r.sd.HasRunningRun(slug) {
@@ -207,11 +208,12 @@ func (r *Runner) tickAutomation(ctx context.Context, a registry.Automation, now 
 			r.logf("%s: %v", slug, err)
 			return
 		}
-		r.logf("%s: exécution déjà en cours", slug)
+		r.logf("%s: %s", slug, r.T("tick.alreadyRunning"))
 		return
 	}
 	if a.Caffeinate && r.isLidClosedOnBattery(ctx, pcache) {
-		r.logf("%s: reportée (capot fermé sur batterie, planifiée %s)", slug, slot.In(sched.Loc).Format("15:04"))
+		_, _, clock := i18n.DateFormat(r.language())
+		r.logf("%s: %s", slug, r.T("tick.deferred", slot.In(sched.Loc).Format(clock)))
 		return
 	}
 	// Due and eligible: consume next_at before spawning so a launch failure
@@ -225,8 +227,8 @@ func (r *Runner) tickAutomation(ctx context.Context, a registry.Automation, now 
 		r.logf("%s: %v", slug, err)
 		return
 	}
-	r.logf("%s: lancée (planifiée %s, %s de retard)", slug,
-		slot.In(sched.Loc).Format("15:04"), Delay(late))
+	_, _, clock := i18n.DateFormat(r.language())
+	r.logf("%s: %s", slug, r.T("tick.launched", slot.In(sched.Loc).Format(clock), i18n.Delay(r.language(), late)))
 }
 
 // recordMissed writes the run that was not launched: the missed slot is its
@@ -252,29 +254,6 @@ func (r *Runner) recordMissed(a registry.Automation, slot time.Time, reason stri
 	return r.sd.FinishRun(a.Slug, id, m)
 }
 
-// Delay renders d as a short French duration, for the tick's lines and
-// missed records and for the length of a run in `automation runs`:
-// "30 s", "2 min", "13 h", "5 h 5 min", "4 j", "4 j 3 h" (days and
-// hours past a day).
-func Delay(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return fmt.Sprintf("%d s", d/time.Second)
-	case d < time.Hour:
-		return fmt.Sprintf("%d min", d/time.Minute)
-	case d < 24*time.Hour:
-		if m := d % time.Hour / time.Minute; m != 0 {
-			return fmt.Sprintf("%d h %d min", d/time.Hour, m)
-		}
-		return fmt.Sprintf("%d h", d/time.Hour)
-	default:
-		if h := d % (24 * time.Hour) / time.Hour; h != 0 {
-			return fmt.Sprintf("%d j %d h", d/(24*time.Hour), h)
-		}
-		return fmt.Sprintf("%d j", d/(24*time.Hour))
-	}
-}
-
 // logf writes one line of the tick to r.Log, the standard logger when unset.
 func (r *Runner) logf(format string, args ...any) {
 	lg := r.Log
@@ -290,8 +269,9 @@ func (r *Runner) logf(format string, args ...any) {
 // the run alone. Stdin is the null device; stdout and stderr append to
 // <state root>/launchd.log. Nothing waits on the child.
 type systemSpawner struct {
-	self string // the executable to re-exec; empty means the current one
-	log  string // the launchd.log path
+	self string        // the executable to re-exec; empty means the current one
+	log  string        // the launchd.log path
+	lang i18n.Language // the language of its errors; the zero value is English
 }
 
 func (s systemSpawner) Spawn(slug string) error {
@@ -299,17 +279,17 @@ func (s systemSpawner) Spawn(slug string) error {
 	if self == "" {
 		var err error
 		if self, err = os.Executable(); err != nil {
-			return fmt.Errorf("exécutable actuel introuvable (%w)", err)
+			return fmt.Errorf("%s (%w)", i18n.T(s.lang, "runner.executableNotFound"), err)
 		}
 	}
 	out, err := os.OpenFile(s.log, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
-		return fmt.Errorf("ouverture de « %s » impossible (%w)", launchdLogFile, err)
+		return fmt.Errorf("%s (%w)", i18n.T(s.lang, "io.open", launchdLogFile), err)
 	}
 	defer out.Close()
 	in, err := os.Open(os.DevNull)
 	if err != nil {
-		return fmt.Errorf("ouverture de « %s » impossible (%w)", os.DevNull, err)
+		return fmt.Errorf("%s (%w)", i18n.T(s.lang, "io.open", os.DevNull), err)
 	}
 	defer in.Close()
 
@@ -317,7 +297,7 @@ func (s systemSpawner) Spawn(slug string) error {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("lancement de « %s » impossible (%w)", self, err)
+		return fmt.Errorf("%s (%w)", i18n.T(s.lang, "runner.launch", self), err)
 	}
 	// Nobody waits on the run: release it.
 	return cmd.Process.Release()

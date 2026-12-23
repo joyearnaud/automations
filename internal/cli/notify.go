@@ -5,52 +5,26 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/notify"
 )
 
-// notifyHelpText follows the confirmation of notifyTest: what to look at
-// when no banner appeared. osascript exits 0 whether macOS shows the banner
-// or silences it, so the command cannot tell, and macOS leaves both
-// silencings — a Focus mode, an app never allowed to notify — out of every
-// log automation writes. The first one is told apart in Notification Center:
-// a muted notification sits in its history, an unauthorized one never
-// reaches it. The closing paragraph says what a click opens: the banner is
-// attributed to Script Editor, so the click launches that app on its
-// opening panel.
-const notifyScriptEditorHelpText = `Si la bannière n'apparaît pas, ouvrez le Centre de notifications
-(cliquez sur l'heure dans la barre des menus) :
-  • elle y est, sans bannière ni son : un mode de concentration la met en
-    sourdine. Dans Réglages Système → Concentration, ajoutez « Éditeur de
-    script » aux applications autorisées du mode actif, ou désactivez ce
-    mode.
-  • elle n'y est pas : « Éditeur de script » n'est pas autorisé à envoyer
-    des notifications, et macOS ne le demande jamais pour osascript.
-    Exécutez une fois « display notification "Bonjour" » dans Éditeur de
-    script, puis autorisez « Éditeur de script » dans Réglages Système →
-    Notifications.
-Pour que la bannière reste à l'écran, choisissez « Alertes » pour « Éditeur
-de script » dans Réglages Système → Notifications.
-Si vous cliquez sur la bannière ou sur « Afficher », macOS ouvre « Éditeur de
-script », l'application à laquelle il attribue la notification, sur sa
-fenêtre d'ouverture : il n'y a rien à y choisir, fermez-la.
-Pour que le clic ouvre le terminal sur l'interface d'automation, lancez
-« automation install » : il compile le notificateur « Automation » qui
-poste alors les bannières.`
-
-// notifyAppletHelpText is notifyScriptEditorHelpText for the applet
-// notifier: the banner is attributed to « Automation », and a click opens
-// the default terminal on the interface.
-const notifyAppletHelpText = `Si la bannière n'apparaît pas, ouvrez le Centre de notifications
-(cliquez sur l'heure dans la barre des menus) :
-  • elle y est, sans bannière ni son : un mode de concentration la met en
-    sourdine. Dans Réglages Système → Concentration, ajoutez « Automation »
-    aux applications autorisées du mode actif, ou désactivez ce mode.
-  • elle n'y est pas : « Automation » n'est pas autorisé à envoyer des
-    notifications. Autorisez-le dans Réglages Système → Notifications.
-Pour que la bannière reste à l'écran, choisissez « Alertes » pour
-« Automation » dans Réglages Système → Notifications.
-Un clic sur la bannière ou sur « Afficher » ouvre le terminal par défaut,
-celui que macOS associe aux fichiers .command, sur l'interface d'automation.`
+// notifyHelp is what to look at when no banner appeared, for the notifier n:
+// the text of the osascript fallback (cli.notify.scriptEditorHelp) or the
+// one of the notifier app (cli.notify.helperHelp). osascript exits 0 whether
+// macOS shows the banner or silences it, so the command cannot tell, and
+// macOS leaves both silencings — a Focus mode, an app never allowed to
+// notify — out of every log automation writes. The first one is told apart
+// in Notification Center: a muted notification sits in its history, an
+// unauthorized one never reaches it. The closing paragraph says what a
+// click opens: Script Editor's opening panel under osascript, the default
+// terminal on the interface with the notifier app.
+func notifyHelp(n notify.Notifier) string {
+	if _, ok := n.(notify.Helper); ok {
+		return i18n.T(current, "cli.notify.helperHelp")
+	}
+	return i18n.T(current, "cli.notify.scriptEditorHelp")
+}
 
 // testNotification is the banner notify posts: the shape of the end
 // notification of a scheduled run, so what the user sees is what the runs
@@ -58,8 +32,8 @@ celui que macOS associe aux fichiers .command, sur l'interface d'automation.`
 func testNotification() notify.Notification {
 	return notify.Notification{
 		Title:    "automation",
-		Subtitle: "notification de test",
-		Message:  "Les notifications des exécutions planifiées arriveront comme celle-ci.",
+		Subtitle: i18n.T(current, "cli.notify.subtitle"),
+		Message:  i18n.T(current, "cli.notify.message"),
 	}
 }
 
@@ -71,13 +45,9 @@ func testNotification() notify.Notification {
 func notifyTest(stdout, stderr io.Writer) int {
 	n := NewNotifier()
 	if err := n.Notify(context.Background(), testNotification()); err != nil {
-		fmt.Fprintf(stderr, "notification impossible (%v)\n", err)
+		fmt.Fprintln(stderr, i18n.T(current, "cli.notify.failed", err))
 		return 1
 	}
-	help := notifyScriptEditorHelpText
-	if _, ok := n.(notify.Helper); ok {
-		help = notifyAppletHelpText
-	}
-	fmt.Fprintf(stdout, "notification de test envoyée\n\n%s\n", help)
+	fmt.Fprintf(stdout, "%s\n\n%s\n", i18n.T(current, "cli.notify.sent"), notifyHelp(n))
 	return 0
 }

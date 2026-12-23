@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/notify"
 )
 
@@ -31,11 +32,11 @@ func fakeOsaScript(t *testing.T, body string) (notify.OsaScript, string) {
 // become spaces, and the clauses come in the order osascript expects.
 func TestScript_escapesAndOrdersTheClauses(t *testing.T) {
 	n := notify.Notification{
-		Title:    `Contrôle "SAUVEGARDE"`,
+		Title:    `Control "BACKUP"`,
 		Subtitle: `C:\runs\3`,
-		Message:  "ligne 1\nligne\t2 « fin »",
+		Message:  "line 1\nline\t2 \"end\"",
 	}
-	want := `display notification "ligne 1 ligne 2 « fin »" with title "Contrôle \"SAUVEGARDE\"" subtitle "C:\\runs\\3" sound name "default"`
+	want := `display notification "line 1 line 2 \"end\"" with title "Control \"BACKUP\"" subtitle "C:\\runs\\3" sound name "default"`
 	if got := notify.Script(n); got != want {
 		t.Errorf("Script =\n%s\nwant\n%s", got, want)
 	}
@@ -56,9 +57,9 @@ func TestScript_clipsLongTexts(t *testing.T) {
 	n := notify.Notification{
 		Title:    strings.Repeat("t", 80),
 		Subtitle: strings.Repeat("s", 81),
-		Message:  strings.Repeat("é", 199) + `\` + strings.Repeat("x", 40),
+		Message:  strings.Repeat("ü", 199) + `\` + strings.Repeat("x", 40),
 	}
-	want := `display notification "` + strings.Repeat("é", 199) + `\\…" with title "` + strings.Repeat("t", 80) + `" subtitle "` + strings.Repeat("s", 80) + `…" sound name "default"`
+	want := `display notification "` + strings.Repeat("ü", 199) + `\\…" with title "` + strings.Repeat("t", 80) + `" subtitle "` + strings.Repeat("s", 80) + `…" sound name "default"`
 	if got := notify.Script(n); got != want {
 		t.Errorf("Script =\n%s\nwant\n%s", got, want)
 	}
@@ -68,14 +69,14 @@ func TestScript_clipsLongTexts(t *testing.T) {
 // shell reinterprets.
 func TestOsaScript_passesTheScriptAsOneArgument(t *testing.T) {
 	osa, argsFile := fakeOsaScript(t, "")
-	if err := osa.Notify(context.Background(), notify.Notification{Title: `Dire "non"`, Message: `c:\x`}); err != nil {
+	if err := osa.Notify(context.Background(), notify.Notification{Title: `Say "no"`, Message: `c:\x`}); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(argsFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "-e\n" + `display notification "c:\\x" with title "Dire \"non\"" sound name "default"` + "\n"
+	want := "-e\n" + `display notification "c:\\x" with title "Say \"no\"" sound name "default"` + "\n"
 	if string(raw) != want {
 		t.Errorf("arguments = %q, want %q", raw, want)
 	}
@@ -107,7 +108,7 @@ func TestOsaScript_guardDelayCutsTheCall(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Errorf("the call lasted %s: the guard delay did not cut it", elapsed)
 	}
-	if err == nil || err.Error() != "osascript: délai de garde de 1 s dépassé" {
+	if err == nil || err.Error() != "osascript: guard delay of 1 s exceeded" {
 		t.Errorf("err = %v, want the guard delay named, in seconds as the tool writes it", err)
 	}
 	raw, err := os.ReadFile(pidFile)
@@ -134,9 +135,9 @@ func TestOsaScript_guardDelayCutsTheCall(t *testing.T) {
 // nothing is posted.
 func TestScript_compilesAsAppleScript(t *testing.T) {
 	cases := map[string]notify.Notification{
-		"all three":   {Title: `Contrôle "SAUVEGARDE"`, Subtitle: `C:\runs\3`, Message: "ligne 1\nligne\t2 « fin » 🟢"},
+		"all three":   {Title: `Control "BACKUP"`, Subtitle: `C:\runs\3`, Message: "line 1\nline\t2 \"end\" 🟢"},
 		"no subtitle": {Title: "N", Message: "m"},
-		"cut texts":   {Title: strings.Repeat("t", 90), Subtitle: strings.Repeat("s", 90), Message: strings.Repeat("é", 250) + `\`},
+		"cut texts":   {Title: strings.Repeat("t", 90), Subtitle: strings.Repeat("s", 90), Message: strings.Repeat("ü", 250) + `\`},
 	}
 	for name, n := range cases {
 		out := filepath.Join(t.TempDir(), "out.scpt")
@@ -144,5 +145,21 @@ func TestScript_compilesAsAppleScript(t *testing.T) {
 		if combined, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("%s: osacompile refuses the script (%v): %s\nscript: %s", name, err, combined, notify.Script(n))
 		}
+	}
+}
+
+// TestFrenchMessages asserts the user-facing strings of the package once,
+// in French; every other test of the package asserts English.
+func TestFrenchMessages(t *testing.T) {
+	i18n.SetDefault(i18n.French)
+	t.Cleanup(func() { i18n.SetDefault(i18n.English) })
+	err := (notify.OsaScript{Path: "/nonexistent-osascript"}).Notify(context.Background(), notify.Notification{Title: "t", Message: "m"})
+	if err == nil || !strings.HasPrefix(err.Error(), "osascript a échoué (") {
+		t.Errorf("Notify = %v", err)
+	}
+	// One helper error pinned verbatim: the missing-app one, the first a
+	// helper without a bundle returns.
+	if err := (notify.Helper{Path: ""}).Notify(context.Background(), notify.Notification{Title: "t", Message: "m"}); err == nil || err.Error() != "notificateur: application absente" {
+		t.Errorf("Helper.Notify = %v", err)
 	}
 }

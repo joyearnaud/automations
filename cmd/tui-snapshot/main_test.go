@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/tui"
 )
 
@@ -27,7 +28,7 @@ func TestRun_printsTheRequestedView(t *testing.T) {
 		if code := run(tc.args, &out, &errb); code != 0 || errb.Len() != 0 {
 			t.Errorf("%v: exit %d, stderr %q", tc.args, code, errb.String())
 		}
-		if want := tui.Snapshot(tc.view, tc.w, tc.h) + "\n"; out.String() != want {
+		if want := tui.Snapshot(tc.view, "", tc.w, tc.h) + "\n"; out.String() != want {
 			t.Errorf("%v: the output is not the snapshot and one newline", tc.args)
 		}
 	}
@@ -61,7 +62,7 @@ func TestRun_clampsOutOfBoundsSize(t *testing.T) {
 		if code := run(tc.args, &out, &errb); code != 0 || errb.Len() != 0 {
 			t.Errorf("%v: exit %d, stderr %q", tc.args, code, errb.String())
 		}
-		if want := tui.Snapshot(tui.ViewList, tc.w, tc.h) + "\n"; out.String() != want {
+		if want := tui.Snapshot(tui.ViewList, "", tc.w, tc.h) + "\n"; out.String() != want {
 			t.Errorf("%v: output does not match clamped %dx%d snapshot", tc.args, tc.w, tc.h)
 		}
 	}
@@ -81,6 +82,46 @@ func TestRun_usageErrors(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := run([]string{"-view", "report"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), `unknown view "report": list, history, form, agenda or graph`) {
 		t.Errorf("the unknown view is not named with the five ones: %q", errb.String())
+	}
+}
+
+// -lang chooses the language of the view: fr prints the French title, no
+// -lang prints the English one, an unknown value is a usage error.
+func TestRun_languageFlag(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"-view", "list", "-lang", "fr"}, &out, &errb); code != 0 || errb.Len() != 0 {
+		t.Errorf("-lang fr: exit %d, stderr %q", code, errb.String())
+	}
+	if first, _, _ := strings.Cut(out.String(), "\n"); !strings.Contains(tui.Strip(first), "Automatisations") {
+		t.Errorf("-lang fr: the first line is not the French list title: %q", out.String())
+	}
+
+	out.Reset()
+	if code := run([]string{"-view", "list"}, &out, &errb); code != 0 || errb.Len() != 0 {
+		t.Errorf("no -lang: exit %d, stderr %q", code, errb.String())
+	}
+	if first, _, _ := strings.Cut(out.String(), "\n"); !strings.Contains(tui.Strip(first), "Automations") {
+		t.Errorf("no -lang: the first line is not the English list title: %q", out.String())
+	}
+
+	out.Reset()
+	if code := run([]string{"-lang", "xx"}, &out, &errb); code != 2 || out.Len() != 0 ||
+		!strings.Contains(errb.String(), `unknown language "xx": en or fr`) || !strings.Contains(errb.String(), "Usage: tui-snapshot") {
+		t.Errorf("-lang xx: exit %d, stdout %q, stderr %q", code, out.String(), errb.String())
+	}
+}
+
+// -lang sets the process default the way cli.Run does: package-level error
+// builders print in the capture's language.
+func TestRun_languageFlagSetsTheDefault(t *testing.T) {
+	t.Cleanup(func() { i18n.SetDefault(i18n.English) })
+	var out, errb bytes.Buffer
+	if code := run([]string{"-lang", "fr"}, &out, &errb); code != 0 || i18n.Default() != i18n.French {
+		t.Errorf("-lang fr: exit %d, default %q, want fr", code, i18n.Default())
+	}
+	out.Reset()
+	if code := run(nil, &out, &errb); code != 0 || i18n.Default() != i18n.English {
+		t.Errorf("no -lang: exit %d, default %q, want en", code, i18n.Default())
 	}
 }
 

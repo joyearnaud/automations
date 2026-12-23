@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/joyearnaud/automations/internal/agent"
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 )
 
@@ -18,6 +19,9 @@ func TestBuild_pi(t *testing.T) {
 	}
 	if got, want := strings.Join(p.Argv, "\x00"), "pi\x00-p\x00--no-session\x00--model\x00zai/glm-5.3-flash\x00P"; got != want {
 		t.Errorf("Argv = %q, want %q", got, want)
+	}
+	if p.StdoutFile != "report.md" {
+		t.Errorf("StdoutFile = %q, want report.md", p.StdoutFile)
 	}
 	if strings.Contains(strings.Join(p.Env, "\n"), "AUTOMATION_PROMPT_FILE") {
 		t.Error("pi plan carries the command-agent variables")
@@ -35,6 +39,9 @@ func TestBuild_ante(t *testing.T) {
 	if got, want := strings.Join(p.Argv, "\x00"), "ante\x00-p\x00P\x00--output-format\x00json\x00--model\x00m"; got != want {
 		t.Errorf("Argv = %q, want %q", got, want)
 	}
+	if p.StdoutFile != "output.json" {
+		t.Errorf("StdoutFile = %q, want output.json", p.StdoutFile)
+	}
 }
 
 func TestBuild_command(t *testing.T) {
@@ -45,6 +52,9 @@ func TestBuild_command(t *testing.T) {
 	}
 	if got, want := strings.Join(p.Argv, "\x00"), "sh\x00-c\x00"+a.Command; got != want {
 		t.Errorf("Argv = %q", got)
+	}
+	if p.StdoutFile != "report.md" {
+		t.Errorf("StdoutFile = %q, want report.md", p.StdoutFile)
 	}
 	env := strings.Join(p.Env, "\n")
 	if !strings.Contains(env, "AUTOMATION_PROMPT_FILE=/r/prompt.txt\n") && !strings.HasSuffix(env, "AUTOMATION_PROMPT_FILE=/r/prompt.txt") {
@@ -120,5 +130,19 @@ func TestResolve(t *testing.T) {
 	}
 	if _, err := agent.Resolve("definitely-missing-xyz", env); err == nil || !strings.Contains(err.Error(), "definitely-missing-xyz") {
 		t.Errorf("Resolve error = %v, want it to name the binary", err)
+	}
+}
+
+// TestFrenchMessages asserts the user-facing strings of the package once,
+// in French; every other test of the package asserts English.
+func TestFrenchMessages(t *testing.T) {
+	i18n.SetDefault(i18n.French)
+	t.Cleanup(func() { i18n.SetDefault(i18n.English) })
+	_, err := agent.Build(registry.Automation{Agent: "zzz"}, "")
+	if err == nil || err.Error() != "agent « zzz » inconnu: choisir parmi pi, ante, command" {
+		t.Errorf("Build = %v", err)
+	}
+	if _, err := agent.Resolve("nope-xyz", nil); err == nil || err.Error() != "« nope-xyz » introuvable ou non exécutable dans le PATH" {
+		t.Errorf("Resolve = %v", err)
 	}
 }

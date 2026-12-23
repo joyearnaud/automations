@@ -1,10 +1,13 @@
 package registry
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/joyearnaud/automations/internal/i18n"
 )
 
 // Encode validates a then renders the fixed registry layout. Every field is
@@ -43,10 +46,10 @@ func Decode(slug string, data []byte) (Automation, error) {
 	var a Automation
 	md, err := toml.Decode(string(data), &a)
 	if err != nil {
-		return Automation{}, fmt.Errorf("fichier « %s »: TOML illisible (%w)", slug, err)
+		return Automation{}, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.registry.tomlUnreadable", slug), err)
 	}
 	if unknown := md.Undecoded(); len(unknown) > 0 {
-		return Automation{}, fmt.Errorf("fichier « %s »: clé inconnue « %s »", slug, unknown[0])
+		return Automation{}, errors.New(i18n.T(i18n.Default(), "error.registry.unknownKey", slug, unknown[0]))
 	}
 	present := make(map[string]bool, len(md.Keys()))
 	for _, k := range md.Keys() {

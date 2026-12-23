@@ -7,6 +7,11 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'automation',
+      defaultLocale: 'root',
+      locales: {
+        root: { label: 'English', lang: 'en' },
+        fr: { label: 'Français', lang: 'fr' },
+      },
       lastUpdated: false,
       customCss: [
         '@fontsource-variable/fraunces',
@@ -21,25 +26,30 @@ export default defineConfig({
       sidebar: [
         {
           label: 'Get started',
+          translations: { fr: 'Prise en main' },
           items: [{ autogenerate: { directory: 'get-started' } }],
         },
         {
           label: 'Concepts',
+          translations: { fr: 'Concepts' },
           items: [{ autogenerate: { directory: 'concepts' } }],
         },
         {
           label: 'Guides',
+          translations: { fr: 'Guides' },
           items: [{ autogenerate: { directory: 'guides' } }],
         },
         {
           label: 'Reference',
+          translations: { fr: 'Référence' },
           items: [{ autogenerate: { directory: 'reference' } }],
         },
         {
           label: 'Decisions',
+          translations: { fr: 'Décisions' },
           items: [{ autogenerate: { directory: 'decisions' } }],
         },
-        { label: 'Changelog', slug: 'changelog' },
+        { label: 'Changelog', translations: { fr: 'Journal des modifications' }, slug: 'changelog' },
       ],
       social: [
         {

@@ -15,8 +15,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
-	"github.com/joyearnaud/automations/internal/runner"
 	"github.com/joyearnaud/automations/internal/state"
 )
 
@@ -60,10 +60,6 @@ const (
 	defaultHeight = 40
 )
 
-// unreadableReport prefixes the line that stands in for a report that could
-// not be read.
-const unreadableReport = "Rapport illisible : "
-
 // TickInfo is what the model keeps of tick.state: the daemon's last pass
 // and the error reading it (nil when read, fs.ErrNotExist when missing).
 type TickInfo struct {
@@ -87,6 +83,7 @@ type model struct {
 	now            func() time.Time
 	loc            *time.Location // the timezone the agenda and the graph render in; the machine's unless pinned
 	clockInstalled bool
+	lang           i18n.Language   // the language of every message shown; English when zero
 	ctx            context.Context // of a RunNow and of the listing of the models; Run cancels it when the program ends
 
 	items         []registry.Automation
@@ -141,11 +138,11 @@ type model struct {
 	help          help.Model
 }
 
-// newModel builds the model over act, its runs following ctx, and loads
-// everything it shows: the help of the form lists pi's models, read once a
-// process once a listing succeeded.
-func newModel(act Actions, ctx context.Context, now func() time.Time, clockInstalled bool) *model {
-	m := newModelWith(nil, state.RunMeta{}, TickInfo{}, clockInstalled)
+// newModel builds the model over act, its runs following ctx, in lang, and
+// loads everything it shows: the help of the form lists pi's models, read
+// once a process once a listing succeeded.
+func newModel(act Actions, ctx context.Context, now func() time.Time, clockInstalled bool, lang i18n.Language) *model {
+	m := newModelWith(nil, state.RunMeta{}, TickInfo{}, clockInstalled, lang)
 	m.act, m.ctx, m.now = act, ctx, now
 	m.listModels = newPiModelsLister(ctx)
 	m.reload()
@@ -155,12 +152,13 @@ func newModel(act Actions, ctx context.Context, now func() time.Time, clockInsta
 // newModelWith builds a model over data already loaded, so that nothing
 // touches the disk: the tests use it and set act afterwards. latest is the
 // latest run of one slug, filed under its Slug; the zero value means none.
-// The first row is selected.
-func newModelWith(items []registry.Automation, latest state.RunMeta, tick TickInfo, clockInstalled bool) *model {
+// The first row is selected. The messages are shown in lang.
+func newModelWith(items []registry.Automation, latest state.RunMeta, tick TickInfo, clockInstalled bool, lang i18n.Language) *model {
 	m := &model{
 		now:            time.Now,
 		loc:            time.Local,
 		clockInstalled: clockInstalled,
+		lang:           lang,
 		ctx:            context.Background(),
 		items:          items,
 		latest:         map[string]state.RunMeta{},
@@ -182,6 +180,9 @@ func newModelWith(items []registry.Automation, latest state.RunMeta, tick TickIn
 	m.resize()
 	return m
 }
+
+// T is the message of key in the model's language, formatted with args.
+func (m *model) T(key string, args ...any) string { return i18n.T(m.lang, key, args...) }
 
 // reload refreshes everything the views show, after every action: the
 // automations, their latest run, its verdict and their next slot, and the
@@ -299,7 +300,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resize()
 	case runDoneMsg:
 		m.running = ""
-		m.status = runStatus(msg.meta, msg.err)
+		m.status = m.runStatus(msg.meta, msg.err)
 		m.reload()
 	case actionErrMsg:
 		m.status = "✗ " + msg.err.Error()
@@ -398,7 +399,7 @@ func (m *model) listKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // abandon it, and ctrl+c stays the way out.
 func (m *model) quit() (tea.Model, tea.Cmd) {
 	if m.running != "" {
-		m.status = "exécution en cours… — attendez la fin (ctrl-c pour abandonner)"
+		m.status = m.T("tui.footer.quitRefused")
 		return m, nil
 	}
 	return m, tea.Quit
@@ -481,7 +482,7 @@ func (m *model) activityKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.openGraph()
 	case bkey.Matches(msg, keys.Focus) && m.mode == modeAgenda:
 		if len(m.selectedCellEntries()) == 0 {
-			m.status = "aucune exécution ce jour"
+			m.status = m.T("tui.agenda.noRun")
 			return m, nil
 		}
 		m.agendaPanelFocus = true
@@ -515,7 +516,7 @@ func (m *model) activityKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if run, ok := m.selectedRun(); ok {
 			m.openReport(run, m.mode)
 		} else {
-			m.status = "aucune exécution ce jour"
+			m.status = m.T("tui.agenda.noRun")
 		}
 	case bkey.Matches(msg, keys.Run):
 		return m.runNow()
@@ -571,7 +572,7 @@ func (m *model) agendaPanelKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if e := entries[m.agendaSel]; e.kind == entryRun {
 			m.openReport(e.run, modeAgenda)
 		} else {
-			m.status = "cette entrée n'a pas de rapport"
+			m.status = m.T("tui.agenda.noReport")
 		}
 	case bkey.Matches(msg, keys.Run):
 		return m.runNow()
@@ -633,7 +634,7 @@ func (m *model) selectedRun() (state.RunMeta, bool) {
 // edit; the list's status line does not carry over. The view the form is
 // opened from is where a cancel or a save returns.
 func (m *model) openForm(a registry.Automation, creating bool) {
-	m.form = newForm(a, creating, m.slugs())
+	m.form = newForm(a, creating, m.slugs(), m.lang)
 	m.form.width, m.form.height = m.width, m.height
 	m.form.lister = m.listModels
 	m.formFrom = m.mode
@@ -733,9 +734,9 @@ func (m *model) submitForm(a registry.Automation) (tea.Model, tea.Cmd) {
 	created := m.form.creating
 	m.closeForm()
 	m.reload()
-	m.status = a.Name + " enregistrée"
+	m.status = m.T("tui.footer.saved", a.Name)
 	if created {
-		m.status = a.Name + " créée"
+		m.status = m.T("tui.footer.created", a.Name)
 		m.selectSlug(a.Slug)
 	}
 	return m, nil
@@ -823,7 +824,7 @@ func (m *model) runNow() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.running = slug
-	m.status = "exécution en cours…"
+	m.status = m.T("tui.footer.running")
 	m.runWG.Add(1)
 	return m, func() tea.Msg {
 		defer m.runWG.Done()
@@ -848,9 +849,9 @@ func (m *model) toggle() (tea.Model, tea.Cmd) {
 		return m, func() tea.Msg { return actionErrMsg{err} }
 	}
 	m.reload()
-	m.status = a.Name + " désactivée"
+	m.status = m.T("tui.footer.disabled", a.Name)
 	if enabled {
-		m.status = a.Name + " activée"
+		m.status = m.T("tui.footer.enabled", a.Name)
 	}
 	return m, nil
 }
@@ -880,7 +881,7 @@ func (m *model) openHistory() (tea.Model, tea.Cmd) {
 // escape returns to from.
 func (m *model) openReport(run state.RunMeta, from viewMode) {
 	a := m.selected()
-	m.reportHead = "Rapport — " + a.Name + " · " + styledRunID(run.ID, unstyled) + " · " + runFacts(run, locationOf(a))
+	m.reportHead = m.T("tui.report.title", a.Name) + " · " + styledRunID(run.ID, unstyled) + " · " + m.runFacts(run, locationOf(a))
 	m.reportText, _ = m.reportBody(a.Slug, run)
 	m.setReport()
 	m.report.GotoTop()
@@ -903,7 +904,7 @@ func (m *model) setReport() {
 func (m *model) reportBody(slug string, run state.RunMeta) (text string, isReport bool) {
 	text, err := m.act.Report(slug, run.ID)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return unreadableReport + err.Error(), false
+		return m.T("tui.report.unreadable") + " " + err.Error(), false
 	}
 	if err == nil && strings.TrimSpace(text) != "" {
 		return text, true
@@ -916,28 +917,29 @@ func (m *model) reportBody(slug string, run state.RunMeta) (text string, isRepor
 // its journal.log (the agent's stderr, the precheck's output) when it has
 // one — what the tabs of a failed run are read in.
 func (m *model) noReportBody(slug string, run state.RunMeta) string {
-	if line := noReportLine(run.Status); line != "" {
+	if line := m.noReportLine(run.Status); line != "" {
 		return line
 	}
-	line := state.Glyph(run.Status) + " " + statusLabel(run.Status)
+	glyph, status := state.Glyph(run.Status), m.statusLabel(run.Status)
+	line := glyph + " " + status
 	if run.Error != "" {
-		line += " : " + run.Error
+		line = m.T("tui.report.outcome", glyph, status, run.Error)
 	}
 	journal, err := m.act.Journal(slug, run.ID)
 	if err != nil || strings.TrimSpace(journal) == "" {
 		return line
 	}
-	return line + "\n\njournal :\n" + journalTail(journal)
+	return line + "\n\n" + m.T("tui.report.journal") + "\n" + journalTail(journal)
 }
 
 // noReportLine explains, in one line, why a run that never reached the
 // agent has no report; "" for the runs noReportBody details.
-func noReportLine(status string) string {
+func (m *model) noReportLine(status string) string {
 	switch status {
 	case state.StatusMissed:
-		return "Exécution manquée : l'agent n'a pas été lancé, il n'y a pas de rapport."
+		return m.T("tui.report.missed")
 	case state.StatusRunning:
-		return "Exécution en cours : le rapport n'est pas encore écrit."
+		return m.T("tui.report.running")
 	}
 	return ""
 }
@@ -964,16 +966,25 @@ func journalTail(journal string) string {
 
 // runStatus is the status line for a finished run: how long a completed one
 // took, why the others did not complete.
-func runStatus(run state.RunMeta, err error) string {
+func (m *model) runStatus(run state.RunMeta, err error) string {
 	switch {
 	case err != nil:
-		return "✗ échec : " + err.Error()
+		return m.T("tui.footer.failed", err.Error())
 	case run.Status == state.StatusCompleted:
-		return "✓ exécutée en " + runner.Delay(time.Duration(run.DurationSeconds)*time.Second)
+		return m.T("tui.footer.completed", i18n.Delay(m.lang, time.Duration(run.DurationSeconds)*time.Second))
 	case run.Error != "":
-		return state.Glyph(run.Status) + " " + statusLabel(run.Status) + " : " + run.Error
+		return m.T("tui.report.outcome", state.Glyph(run.Status), m.statusLabel(run.Status), run.Error)
 	}
-	return state.Glyph(run.Status) + " " + statusLabel(run.Status)
+	return state.Glyph(run.Status) + " " + m.statusLabel(run.Status)
+}
+
+// statusLabel names a run status in the model's language (the catalogue's
+// status.* keys); a status it has no name for is shown as written.
+func (m *model) statusLabel(status string) string {
+	if label := m.T("status." + status); label != "status."+status {
+		return label
+	}
+	return status
 }
 
 // View renders the current view.

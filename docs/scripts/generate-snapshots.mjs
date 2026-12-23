@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { ansiToHtml } from './ansi-to-html.mjs';
 
 const VIEWS = ['list', 'history', 'form', 'agenda', 'graph'];
+const LANGS = ['en', 'fr'];
 const WIDTH = '100';
 const HEIGHT = '24';
 
@@ -13,13 +14,32 @@ const docsDir = path.resolve(scriptDir, '..');
 const repoRoot = path.resolve(docsDir, '..');
 const capturesDir = path.join(docsDir, 'src', 'assets', 'captures');
 
-export function renderViewHtml(view) {
+export function renderViewHtml(view, lang) {
   const raw = execFileSync(
     'go',
-    ['run', './cmd/tui-snapshot', '-view', view, '-width', WIDTH, '-height', HEIGHT],
+    [
+      'run',
+      './cmd/tui-snapshot',
+      '-view',
+      view,
+      '-lang',
+      lang,
+      '-width',
+      WIDTH,
+      '-height',
+      HEIGHT,
+    ],
     { cwd: repoRoot, encoding: 'utf8' }
   );
   return ansiToHtml(raw, { strict: true });
+}
+
+// English is the root locale: its captures sit directly in capturesDir, every
+// other language in capturesDir/<lang>.
+function capturePath(view, lang) {
+  return lang === 'en'
+    ? path.join(capturesDir, `${view}.html`)
+    : path.join(capturesDir, lang, `${view}.html`);
 }
 
 function main() {
@@ -37,16 +57,18 @@ function main() {
 
   if (checkOnly) {
     const drifted = [];
-    for (const view of VIEWS) {
-      const targetPath = path.join(capturesDir, `${view}.html`);
-      const expected = renderViewHtml(view);
-      if (!fs.existsSync(targetPath)) {
-        drifted.push(`${view} (missing ${path.relative(repoRoot, targetPath)})`);
-        continue;
-      }
-      const actual = fs.readFileSync(targetPath, 'utf8');
-      if (actual !== expected) {
-        drifted.push(view);
+    for (const lang of LANGS) {
+      for (const view of VIEWS) {
+        const targetPath = capturePath(view, lang);
+        const expected = renderViewHtml(view, lang);
+        if (!fs.existsSync(targetPath)) {
+          drifted.push(`${lang}/${view} (missing ${path.relative(repoRoot, targetPath)})`);
+          continue;
+        }
+        const actual = fs.readFileSync(targetPath, 'utf8');
+        if (actual !== expected) {
+          drifted.push(`${lang}/${view}`);
+        }
       }
     }
 
@@ -56,16 +78,19 @@ function main() {
       process.exit(1);
     }
 
-    console.log(`snapshots:check: ok (${VIEWS.join(', ')})`);
+    const summary = LANGS.map((lang) => `${lang}: ${VIEWS.join(', ')}`).join('; ');
+    console.log(`snapshots:check: ok (${summary})`);
     return;
   }
 
-  fs.mkdirSync(capturesDir, { recursive: true });
-  for (const view of VIEWS) {
-    const targetPath = path.join(capturesDir, `${view}.html`);
-    const html = renderViewHtml(view);
-    fs.writeFileSync(targetPath, html, 'utf8');
-    console.log(`snapshots: wrote ${path.relative(repoRoot, targetPath)}`);
+  for (const lang of LANGS) {
+    for (const view of VIEWS) {
+      const targetPath = capturePath(view, lang);
+      fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+      const html = renderViewHtml(view, lang);
+      fs.writeFileSync(targetPath, html, 'utf8');
+      console.log(`snapshots: wrote ${path.relative(repoRoot, targetPath)}`);
+    }
   }
 }
 

@@ -2,9 +2,10 @@
 // registry: one TOML file per automation in the config directory
 // (~/.config/automations by default, AUTOMATIONS_CONFIG_DIR otherwise).
 //
-// Error strings produced by this package are in French: they reach the user
-// through the CLI and the TUI. Wrapped errors from schedule or time keep the
-// French sentence first, with the original English detail in parentheses.
+// Error strings produced by this package are in the user's language through
+// internal/i18n, the language being i18n.Default(). Wrapped errors from os,
+// schedule or time keep the translated sentence first, with the original
+// detail in parentheses.
 package registry
 
 import (
@@ -19,6 +20,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/schedule"
 	"golang.org/x/text/unicode/norm"
 )
@@ -57,7 +59,7 @@ func DefaultDir() (string, error) {
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("dossier personnel introuvable (%w)", err)
+		return "", fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.registry.homeDir"), err)
 	}
 	return filepath.Join(home, ".config", "automations"), nil
 }
@@ -90,12 +92,12 @@ func ExpandPath(p string) (string, error) {
 	if p == "~" || strings.HasPrefix(p, "~/") {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return "", fmt.Errorf("dossier personnel introuvable (%w)", err)
+			return "", fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.registry.homeDir"), err)
 		}
 		p = filepath.Join(home, strings.TrimPrefix(p, "~"))
 	}
 	if !filepath.IsAbs(p) {
-		return "", fmt.Errorf("chemin « %s » relatif: un chemin absolu est requis", p)
+		return "", errors.New(i18n.T(i18n.Default(), "error.registry.relativePath", p))
 	}
 	return p, nil
 }
@@ -109,7 +111,7 @@ func (a Automation) ParsedSchedule() (*schedule.Schedule, error) {
 	}
 	s, err := schedule.Parse(a.Schedule, loc)
 	if err != nil {
-		return nil, fmt.Errorf("planification « %s » invalide (%w)", a.Schedule, err)
+		return nil, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.registry.scheduleInvalid", a.Schedule), err)
 	}
 	return s, nil
 }
@@ -121,7 +123,7 @@ func (a Automation) Location() (*time.Location, error) {
 	}
 	loc, err := time.LoadLocation(a.Timezone)
 	if err != nil {
-		return nil, fmt.Errorf("fuseau horaire « %s » inconnu (%w)", a.Timezone, err)
+		return nil, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.registry.timezoneUnknown", a.Timezone), err)
 	}
 	return loc, nil
 }
@@ -130,53 +132,58 @@ func (a Automation) Location() (*time.Location, error) {
 // separated by single dashes, never empty.
 var slugRegexp = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-// Validate reports whether a is a complete, encodable automation. The prompt
-// is checked against the two inputs that would break a TOML multi-line literal
-// string (three consecutive apostrophes and \r), and the schedule must have a
-// next occurrence.
+// Validate reports whether a is a complete, encodable automation: the slug
+// is well-formed and not the reserved "preferences" (that file holds the
+// language preference), the name and the agent's inputs are present, the
+// prompt is checked against the two inputs that would break a TOML
+// multi-line literal string (three consecutive apostrophes and \r), and the
+// schedule must have a next occurrence.
 func Validate(a Automation) error {
 	if !slugRegexp.MatchString(a.Slug) {
-		return fmt.Errorf("identifiant « %s » invalide: lettres minuscules, chiffres et tirets uniquement", a.Slug)
+		return errors.New(i18n.T(i18n.Default(), "error.registry.slugInvalid", a.Slug))
+	}
+	if a.Slug == "preferences" {
+		return errors.New(i18n.T(i18n.Default(), "error.registry.slugReserved", a.Slug))
 	}
 	if a.Name == "" {
-		return fmt.Errorf("le nom est obligatoire")
+		return errors.New(i18n.T(i18n.Default(), "error.registry.nameRequired"))
 	}
 	switch a.Agent {
 	case AgentPi, AgentAnte:
 	case AgentCommand:
 		if a.Command == "" {
-			return fmt.Errorf("la commande est obligatoire pour l'agent « command »")
+			return errors.New(i18n.T(i18n.Default(), "error.registry.commandRequired"))
 		}
 	default:
-		return fmt.Errorf("agent « %s » inconnu: choisir parmi pi, ante, command", a.Agent)
+		return errors.New(i18n.T(i18n.Default(), "error.registry.agentUnknown", a.Agent))
 	}
 	s, err := a.ParsedSchedule()
 	if err != nil {
 		return err
 	}
 	if s.Next(time.Now()).IsZero() {
-		return fmt.Errorf("planification « %s »: aucune occurrence future", a.Schedule)
+		return errors.New(i18n.T(i18n.Default(), "error.registry.noOccurrence", a.Schedule))
 	}
 	if _, err := a.Location(); err != nil {
 		return err
 	}
 	if a.GraceMinutes < 0 {
-		return fmt.Errorf("grace_minutes doit être positif ou nul: %d", a.GraceMinutes)
+		return errors.New(i18n.T(i18n.Default(), "error.registry.graceNegative", a.GraceMinutes))
 	}
 	if a.TimeoutMinutes < 1 {
-		return fmt.Errorf("timeout_minutes doit être au moins 1: %d", a.TimeoutMinutes)
+		return errors.New(i18n.T(i18n.Default(), "error.registry.timeoutMin", a.TimeoutMinutes))
 	}
 	if a.PrecheckTimeoutSeconds < 1 {
-		return fmt.Errorf("precheck_timeout_seconds doit être au moins 1: %d", a.PrecheckTimeoutSeconds)
+		return errors.New(i18n.T(i18n.Default(), "error.registry.precheckTimeoutMin", a.PrecheckTimeoutSeconds))
 	}
 	if a.Prompt == "" {
-		return fmt.Errorf("le prompt est obligatoire")
+		return errors.New(i18n.T(i18n.Default(), "error.registry.promptRequired"))
 	}
 	if strings.Contains(a.Prompt, "'''") {
-		return fmt.Errorf("le prompt ne doit pas contenir trois apostrophes consécutives")
+		return errors.New(i18n.T(i18n.Default(), "error.registry.promptTripleQuote"))
 	}
 	if strings.Contains(a.Prompt, "\r") {
-		return fmt.Errorf("le prompt ne doit pas contenir de retour chariot")
+		return errors.New(i18n.T(i18n.Default(), "error.registry.promptCarriageReturn"))
 	}
 	if _, err := ExpandPath(a.Cwd); err != nil {
 		return err
@@ -194,7 +201,7 @@ type Store struct {
 func (s Store) Load(slug string) (Automation, error) {
 	data, err := os.ReadFile(filepath.Join(s.Dir, slug+".toml"))
 	if err != nil {
-		return Automation{}, fmt.Errorf("fichier « %s.toml »: %w", slug, err)
+		return Automation{}, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.registry.fileRead", slug), err)
 	}
 	a, err := Decode(slug, data)
 	if err != nil {
@@ -203,7 +210,9 @@ func (s Store) Load(slug string) (Automation, error) {
 	return a, nil
 }
 
-// List decodes every *.toml file in the directory, sorted by slug. A missing
+// List decodes every *.toml file in the directory, sorted by slug, except
+// preferences.toml: that file holds the user's language preference, read by
+// the cli and never decoded as an automation, whatever it holds. A missing
 // directory yields an empty list and a nil error; broken files are skipped
 // and named in the joined error.
 func (s Store) List() ([]Automation, error) {
@@ -212,18 +221,21 @@ func (s Store) List() ([]Automation, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("lecture du dossier « %s » impossible (%w)", s.Dir, err)
+		return nil, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.registry.dirRead", s.Dir), err)
 	}
 	var autos []Automation
 	var errs []error
 	for _, e := range entries {
 		name := e.Name()
+		if name == "preferences.toml" {
+			continue
+		}
 		if e.IsDir() || !strings.HasSuffix(name, ".toml") {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(s.Dir, name))
 		if err != nil {
-			errs = append(errs, fmt.Errorf("fichier « %s »: lecture impossible (%w)", name, err))
+			errs = append(errs, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.registry.fileUnreadable", name), err))
 			continue
 		}
 		a, err := Decode(strings.TrimSuffix(name, ".toml"), data)
@@ -231,7 +243,7 @@ func (s Store) List() ([]Automation, error) {
 			err = Validate(a)
 		}
 		if err != nil {
-			errs = append(errs, fmt.Errorf("fichier « %s »: %w", name, err))
+			errs = append(errs, fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.registry.fileError", name), err))
 			continue
 		}
 		autos = append(autos, a)
@@ -251,15 +263,15 @@ func (s Store) Save(a Automation) error {
 		return err
 	}
 	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
-		return fmt.Errorf("création du dossier « %s » impossible (%w)", s.Dir, err)
+		return fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.registry.dirCreate", s.Dir), err)
 	}
 	tmp := filepath.Join(s.Dir, fmt.Sprintf(".%s.toml.tmp-%d", a.Slug, os.Getpid()))
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("écriture du fichier temporaire impossible (%w)", err)
+		return fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.registry.tmpWrite"), err)
 	}
 	if err := os.Rename(tmp, filepath.Join(s.Dir, a.Slug+".toml")); err != nil {
 		os.Remove(tmp)
-		return fmt.Errorf("mise en place du fichier impossible (%w)", err)
+		return fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.registry.rename"), err)
 	}
 	return nil
 }
@@ -268,7 +280,7 @@ func (s Store) Save(a Automation) error {
 // errors.Is(err, fs.ErrNotExist) when the file is missing.
 func (s Store) Delete(slug string) error {
 	if err := os.Remove(filepath.Join(s.Dir, slug+".toml")); err != nil {
-		return fmt.Errorf("suppression de « %s » impossible (%w)", slug, err)
+		return fmt.Errorf("%s (%w)", i18n.T(i18n.Default(), "error.registry.delete", slug), err)
 	}
 	return nil
 }

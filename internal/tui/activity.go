@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
 	"github.com/joyearnaud/automations/internal/state"
 )
@@ -217,30 +218,24 @@ type agendaCounts struct {
 	Running   int
 }
 
-// String renders the week summary in French: the due slots, then each
-// non-zero category, separated by " · ".
-func (c agendaCounts) String() string {
+// summary renders the week's tally in lang: the due slots, then each
+// non-zero category, a plural message of the catalogue each, separated by
+// " · ".
+func (c agendaCounts) summary(lang i18n.Language) string {
 	var parts []string
-	add := func(n int, one, many string) {
-		if n == 0 {
-			return
+	add := func(n int, key string) {
+		if n > 0 {
+			parts = append(parts, i18n.Count(lang, n, "tui.agenda."+key))
 		}
-		if n == 1 {
-			parts = append(parts, "1 "+one)
-			return
-		}
-		parts = append(parts, fmt.Sprintf("%d %s", n, many))
 	}
-	add(c.Due, "slot dû", "slots dus")
-	add(c.Completed, "réussi", "réussis")
-	add(c.Failed, "échec", "échecs")
-	add(c.Missed, "manqué", "manqués")
-	add(c.Skipped, "ignoré", "ignorés")
-	if c.Running > 0 {
-		parts = append(parts, fmt.Sprintf("%d en cours", c.Running))
-	}
+	add(c.Due, "slots")
+	add(c.Completed, "completed")
+	add(c.Failed, "failed")
+	add(c.Missed, "missed")
+	add(c.Skipped, "skipped")
+	add(c.Running, "running")
 	if len(parts) == 0 {
-		return "0 slot dû"
+		return i18n.T(lang, "tui.agenda.noSlot")
 	}
 	return strings.Join(parts, " · ")
 }
@@ -383,8 +378,8 @@ const agendaCellGlyphs = 4
 
 // agendaRowLabel is the label of an automation's row in the agenda: its
 // schedule and its slug.
-func agendaRowLabel(a registry.Automation) string {
-	return scheduleColumn(a) + " " + a.Slug
+func (m *model) agendaRowLabel(a registry.Automation) string {
+	return m.scheduleColumn(a) + " " + a.Slug
 }
 
 // activityLayout is the column layout the two activity views share: labelOf
@@ -420,13 +415,15 @@ func locLabel(loc *time.Location, now time.Time) string {
 // the timezone the columns are cut in.
 func (m *model) agendaHead(day time.Time) string {
 	_, week := m.weekStart.In(m.loc).ISOWeek()
-	return fmt.Sprintf("Agenda — semaine %d · %s %s · %s", week, state.WeekdayAbbr(day.Weekday()), day.Format("02/01"), locLabel(m.loc, m.now()))
+	short, _, _ := i18n.DateFormat(m.lang)
+	return m.T("tui.agenda.title", week, i18n.WeekdayAbbr(m.lang, day.Weekday()), day.In(m.loc).Format(short), locLabel(m.loc, m.now()))
 }
 
 // graphHead is the graph's title: the displayed days and the timezone they
 // are cut in.
 func (m *model) graphHead(from, to time.Time) string {
-	return fmt.Sprintf("Graphe — %s → %s · %s", from.Format("02/01"), to.AddDate(0, 0, -1).Format("02/01"), locLabel(m.loc, m.now()))
+	short, _, _ := i18n.DateFormat(m.lang)
+	return m.T("tui.graph.title", from.Format(short), to.AddDate(0, 0, -1).Format(short), locLabel(m.loc, m.now()))
 }
 
 // agendaCell is one cell of the agenda: the glyphs of the day's entries, at
@@ -470,7 +467,7 @@ func (m *model) agendaDaysHeader(from time.Time, label, dayW int) string {
 	now := m.now().In(m.loc)
 	for d := 0; d < agendaWeekDays; d++ {
 		day := from.AddDate(0, 0, d)
-		text := cell(state.WeekdayAbbr(day.Weekday())+" "+day.Format("02"), dayW)
+		text := cell(i18n.WeekdayAbbr(m.lang, day.Weekday())+" "+day.Format(dayLayout(m.lang)), dayW)
 		if sameDay(day, now) {
 			b.WriteString(selectedStyle.Render(text))
 		} else {
@@ -494,7 +491,7 @@ func (m *model) agendaRow(i int, a registry.Automation, timeline map[time.Time][
 	if i == m.cursor {
 		marker = highlight("▌")
 	}
-	text := truncate(marker+plain(" "+agendaRowLabel(a)), label)
+	text := truncate(marker+plain(" "+m.agendaRowLabel(a)), label)
 	text += strings.Repeat(" ", max(label-lipgloss.Width(text), 0))
 	var b strings.Builder
 	b.WriteString(text)
@@ -522,7 +519,7 @@ func viewAgenda(m *model) string {
 		b.WriteString(alertStyle.Render(truncate(banner, m.width)) + "\n")
 	}
 	from, _ := m.rangeSpan()
-	label, dayW := activityLayout(m.items, m.width, agendaWeekDays, agendaRowLabel)
+	label, dayW := activityLayout(m.items, m.width, agendaWeekDays, m.agendaRowLabel)
 	b.WriteString(titleStyle.Render(rule(m.agendaHead(m.selectedDay()), max(m.width-2, 20))) + "\n")
 	b.WriteString(m.agendaDaysHeader(from, label, dayW) + "\n")
 
@@ -559,7 +556,7 @@ func viewAgenda(m *model) string {
 		panel = min(max(rest/3, 1), rest)
 	}
 	if len(m.items) == 0 && rows > 0 {
-		b.WriteString(subtleStyle.Render(truncate("  aucune automatisation", m.width)) + "\n")
+		b.WriteString(subtleStyle.Render(truncate("  "+m.T("tui.noAutomations"), m.width)) + "\n")
 	}
 	first := 0
 	if rows > 0 && m.cursor >= rows {
@@ -577,7 +574,7 @@ func viewAgenda(m *model) string {
 			b.WriteString(line + "\n")
 		}
 	}
-	b.WriteString(truncate(counts.String(), m.width) + "\n")
+	b.WriteString(truncate(counts.summary(m.lang), m.width) + "\n")
 	b.WriteString(footer)
 	// A terminal too short for the fixed lines clips at its last row rather
 	// than drawing past it: the footer is the first line cut.
@@ -649,25 +646,26 @@ func (m *model) successRates(slug string) (ratios []float64, pct int, days int) 
 }
 
 // cellEntryLine is one line of the graph's detail panel: the entry's time in
-// loc, its glyph in the colour it takes (entryGlyphStyle), then what it
-// stands for — the French status of a run with its duration and the first
-// line of its report when it has a signed verdict, manquée for a computed
-// miss, en attente for a slot still pending or catching up, and the omitted
-// slots of a capped day.
-func cellEntryLine(e activityEntry, verdicts map[string]string, loc *time.Location) string {
-	return cellEntryLineStyled(e, verdicts, loc, unstyled)
+// m.loc, its glyph in the colour it takes (entryGlyphStyle), then what it
+// stands for — the status of a run with its duration and the first line of
+// its report when it has a signed verdict, missed for a computed miss,
+// waiting for a slot still pending or catching up, and the omitted slots of
+// a capped day.
+func (m *model) cellEntryLine(e activityEntry, verdicts map[string]string) string {
+	return m.cellEntryLineStyled(e, verdicts, unstyled)
 }
 
 // cellEntryLineStyled is cellEntryLine with plain styling the text around the
 // glyph and the verdict: the agenda's detail panel highlights the selected
 // entry while its glyph and verdict keep their own colours. plain is unstyled
 // for the graph's detail panel.
-func cellEntryLineStyled(e activityEntry, verdicts map[string]string, loc *time.Location, plain func(string) string) string {
-	head := plain(e.at.In(loc).Format("15:04")+" ") + entryGlyphStyle(e, verdicts).Render(entryGlyph(e)) + plain(" ")
+func (m *model) cellEntryLineStyled(e activityEntry, verdicts map[string]string, plain func(string) string) string {
+	_, _, clock := i18n.DateFormat(m.lang)
+	head := plain(e.at.In(m.loc).Format(clock)+" ") + entryGlyphStyle(e, verdicts).Render(entryGlyph(e)) + plain(" ")
 	switch e.kind {
 	case entryRun:
-		label := plain(statusLabel(e.run.Status))
-		if d := runDelay(e.run); d != "—" {
+		label := plain(m.statusLabel(e.run.Status))
+		if d := m.runDelay(e.run); d != "—" {
 			label += plain(" · " + d)
 		}
 		if v := verdicts[e.run.ID]; v != "" {
@@ -675,11 +673,11 @@ func cellEntryLineStyled(e activityEntry, verdicts map[string]string, loc *time.
 		}
 		return head + label
 	case entryMissed:
-		return head + plain(statusLabel(state.StatusMissed))
+		return head + plain(m.statusLabel(state.StatusMissed))
 	case entryPending, entryCatchUp:
-		return head + plain("en attente")
+		return head + plain(m.T("tui.agenda.waiting"))
 	case entryCap:
-		return head + plain("créneaux omis")
+		return head + plain(m.T("tui.agenda.omitted"))
 	}
 	return head
 }
@@ -699,7 +697,7 @@ func (m *model) agendaDetail(entries []activityEntry, verdicts map[string]string
 		return nil
 	}
 	day := m.selectedDay()
-	title := state.WeekdayAbbr(day.Weekday()) + " " + day.Format("02") + " · " + a.Slug
+	title := i18n.WeekdayAbbr(m.lang, day.Weekday()) + " " + day.Format(dayLayout(m.lang)) + " · " + a.Slug
 	style := subtleStyle
 	if m.agendaPanelFocus {
 		style = selectedStyle
@@ -709,7 +707,7 @@ func (m *model) agendaDetail(entries []activityEntry, verdicts map[string]string
 		return lines
 	}
 	if len(entries) == 0 {
-		return append(lines, subtleStyle.Render(truncate("aucune exécution ce jour", m.width)))
+		return append(lines, subtleStyle.Render(truncate(m.T("tui.agenda.noRun"), m.width)))
 	}
 	// The entries take the lines left after the title, the truncation line
 	// counting as one of them.
@@ -735,21 +733,18 @@ func (m *model) agendaDetail(entries []activityEntry, verdicts map[string]string
 				prefix = "  "
 			}
 		}
-		lines = append(lines, truncate(prefix+cellEntryLineStyled(e, verdicts, m.loc, plain), m.width))
+		lines = append(lines, truncate(prefix+m.cellEntryLineStyled(e, verdicts, plain), m.width))
 	}
 	if rest := len(entries) - shown; rest > 0 {
-		lines = append(lines, subtleStyle.Render(truncate(othersLabel(rest), m.width)))
+		lines = append(lines, subtleStyle.Render(truncate(m.othersLabel(rest), m.width)))
 	}
 	return lines
 }
 
 // othersLabel counts the entries a detail panel leaves out, singular past
-// one: "… 1 autre", "… N autres".
-func othersLabel(n int) string {
-	if n == 1 {
-		return "… 1 autre"
-	}
-	return fmt.Sprintf("… %d autres", n)
+// one.
+func (m *model) othersLabel(n int) string {
+	return i18n.Count(m.lang, n, "tui.agenda.others")
 }
 
 // graphDetail is the detail panel of the selected day: the entries of its
@@ -762,12 +757,12 @@ func (m *model) graphDetail(entries []activityEntry, verdicts map[string]string,
 		return nil
 	}
 	if len(entries) == 0 {
-		return []string{subtleStyle.Render(truncate("aucune exécution ce jour", m.width))}
+		return []string{subtleStyle.Render(truncate(m.T("tui.agenda.noRun"), m.width))}
 	}
 	if budget == 1 {
-		line := cellEntryLine(entries[0], verdicts, m.loc)
+		line := m.cellEntryLine(entries[0], verdicts)
 		if rest := len(entries) - 1; rest > 0 {
-			line += subtleStyle.Render(" · " + othersLabel(rest))
+			line += subtleStyle.Render(" · " + m.othersLabel(rest))
 		}
 		return []string{truncate(line, m.width)}
 	}
@@ -778,10 +773,10 @@ func (m *model) graphDetail(entries []activityEntry, verdicts map[string]string,
 	}
 	lines := make([]string, 0, shown+1)
 	for _, e := range entries[:shown] {
-		lines = append(lines, truncate(cellEntryLine(e, verdicts, m.loc), m.width))
+		lines = append(lines, truncate(m.cellEntryLine(e, verdicts), m.width))
 	}
 	if rest := len(entries) - shown; rest > 0 {
-		lines = append(lines, subtleStyle.Render(truncate(othersLabel(rest), m.width)))
+		lines = append(lines, subtleStyle.Render(truncate(m.othersLabel(rest), m.width)))
 	}
 	return lines
 }

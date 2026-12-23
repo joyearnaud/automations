@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/power"
 )
 
@@ -129,8 +130,8 @@ func TestCaffeinate_rejectsInvalidPIDCancelledCtxAndMissingBinary(t *testing.T) 
 	}
 
 	missing := power.Caffeinate{Path: filepath.Join(t.TempDir(), "nope")}
-	if rel, err := missing.Acquire(context.Background(), os.Getpid()); err == nil || rel != nil || !strings.Contains(err.Error(), "caffeinate impossible") {
-		t.Errorf("missing binary: got (non-nil=%v, %v), want error mentioning caffeinate impossible", rel != nil, err)
+	if rel, err := missing.Acquire(context.Background(), os.Getpid()); err == nil || rel != nil || !strings.Contains(err.Error(), "cannot run caffeinate") {
+		t.Errorf("missing binary: got (non-nil=%v, %v), want error mentioning cannot run caffeinate", rel != nil, err)
 	}
 }
 
@@ -226,5 +227,19 @@ func TestMacOSChecker_desktopAndMalformedOutputFailOpen(t *testing.T) {
 				t.Errorf("timed-out probe took %v, want < 1s", time.Since(start))
 			}
 		})
+	}
+}
+
+// TestFrenchMessages asserts the user-facing strings of the package once,
+// in French; every other test of the package asserts English.
+func TestFrenchMessages(t *testing.T) {
+	i18n.SetDefault(i18n.French)
+	t.Cleanup(func() { i18n.SetDefault(i18n.English) })
+	if _, err := (power.Caffeinate{}).Acquire(context.Background(), 0); err == nil || err.Error() != "caffeinate impossible (pid invalide)" {
+		t.Errorf("Acquire(0) = %v", err)
+	}
+	_, err := (power.MacOSChecker{PMSetPath: "/nonexistent-pmset"}).LidClosedOnBattery(context.Background())
+	if err == nil || !strings.HasPrefix(err.Error(), "pmset a échoué (") {
+		t.Errorf("LidClosedOnBattery = %v", err)
 	}
 }

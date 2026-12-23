@@ -11,41 +11,41 @@ You can create an automation either interactively from the terminal interface or
 
 ## Path A: Create from the terminal interface
 
-Run `automation` with no arguments to open the terminal interface, then press `n` (`nouveau` — new) to open the creation form (`Nouvelle automatisation`):
+Run `automation` with no arguments to open the terminal interface, then press `n` (`new`; `nouveau` in French) to open the creation form (`New automation`; French `Nouvelle automatisation`):
 
 <TuiFrame
   capture="form"
-  title="automation — Nouvelle automatisation (100×24)"
-  caption="The creation form pre-filled with the registry defaults: agent pi, daily at 09:00, Europe/Paris, 720 min catch-up window, 60 min timeout. Fields that do not apply to the current agent or frequency are dimmed and skipped."
+  title="automation — New automation (100×24)"
+  caption="The creation form pre-filled with the registry defaults: agent pi, daily at 09:00, Europe/Paris, 720 min catch-up window, 60 min timeout. Fields that do not apply to the current agent or frequency are dimmed and skipped. The French interface shows the same form with the French labels of the table below."
 />
 
-Fields in the form (with English translations of the French labels):
+Fields in the form, English label first with the French label in parentheses where it differs:
 
-| French label | English meaning | Default on creation |
+| Field | Meaning | Default on creation |
 |---|---|---|
-| `nom` | Display name (also generates the file slug on creation) | *(empty, required)* |
+| `name` (`nom`) | Display name (also generates the file slug on creation) | *(empty, required)* |
 | `agent` | Agent choice: `pi`, `ante`, or `command` | `pi` |
-| `modèle` | Model ID (`pi` and `ante` only; cleared for `command`) | *(empty = agent default)* |
-| `commande` | Shell command (`command` only; dimmed for `pi` and `ante`) | *(empty)* |
-| `fréquence` | Schedule form: `quotidien` (daily), `jours ouvrés` (weekdays), `hebdomadaire` (weekly), `horaire` (hourly), `cron` | `quotidien` |
-| `heure` | Strict two-digit `HH:MM` (for `quotidien`, `jours ouvrés`, `hebdomadaire`) | `09:00` |
-| `jour` | Weekday `lun.`–`dim.` (`hebdomadaire` only; written as `mon`–`sun`) | `lun.` |
+| `model` (`modèle`) | Model ID (`pi` and `ante` only; cleared for `command`) | *(empty = agent default)* |
+| `command` (`commande`) | Shell command (`command` only; dimmed for `pi` and `ante`) | *(empty)* |
+| `frequency` (`fréquence`) | Schedule form: `daily` (`quotidien`), `weekdays` (`jours ouvrés`), `weekly` (`hebdomadaire`), `hourly` (`horaire`), `cron` | `daily` (`quotidien`) |
+| `time` (`heure`) | Strict two-digit `HH:MM` (for daily, weekdays, weekly) | `09:00` |
+| `weekday` (`jour`) | Weekday `Mon`–`Sun` (`lun.`–`dim.` in French; weekly only; written as `mon`–`sun`) | `Mon` (`lun.`) |
 | `cron` | 5-field cron expression (`cron` only) | *(empty)* |
-| `fuseau` | IANA timezone name (empty uses machine local time) | `Europe/Paris` |
-| `dossier` | Working directory (absolute path; `~` is expanded, created if missing) | *(empty, required)* |
-| `rattrapage (min)` | `grace_minutes`: catch-up window in minutes | `720` |
-| `plafond (min)` | `timeout_minutes`: run timeout cap in minutes | `60` |
-| `pré-vérification` | Optional shell precheck for scheduled runs | *(empty)* |
-| `caffeinate` | Prevent sleep during runs (`oui`/`non`, *yes/no*) and defer closed-lid battery ticks | `oui` |
+| `timezone` (`fuseau`) | IANA timezone name (empty uses machine local time) | `Europe/Paris` |
+| `folder` (`dossier`) | Working directory (absolute path; `~` is expanded, created if missing) | *(empty, required)* |
+| `grace (min)` (`rattrapage (min)`) | `grace_minutes`: catch-up window in minutes | `720` |
+| `timeout (min)` (`plafond (min)`) | `timeout_minutes`: run timeout cap in minutes | `60` |
+| `precheck` (`pré-vérification`) | Optional shell precheck for scheduled runs | *(empty)* |
+| `caffeinate` | Prevent sleep during runs (`yes`/`no`; French `oui`/`non`) and defer closed-lid battery ticks | `yes` (`oui`) |
 | `prompt` | Multi-line prompt (`enter` adds a newline here) | *(empty, required)* |
 
 Form shortcuts:
 
 - `tab` / `shift+tab` (or `↑` / `↓` outside multi-line `prompt` lines) move between active fields, automatically skipping dimmed fields that do not apply.
-- `←` / `→`, space, or the first letter of an option change choice fields (`agent`, `fréquence`, `jour`, `caffeinate`).
+- `←` / `→`, space, or the first letter of an option change choice fields (`agent`, `frequency` (`fréquence`), `weekday` (`jour`), `caffeinate`).
 - `enter` inserts a newline inside `prompt` and moves to the next field everywhere else.
 - `ctrl+h` opens inline field help (including a live `pi --list-models` lookup when `agent` is `pi`); press `ctrl+h` or `esc` to return to the form.
-- `ctrl+s` validates and saves `~/.config/automations/<slug>.toml` (showing `<name> créée` — *created*); `esc` cancels without saving.
+- `ctrl+s` validates and saves `~/.config/automations/<slug>.toml` (showing `<name> created`; French `<name> créée`); `esc` cancels without saving.
 
 ## Path B: Copy an example file
 
@@ -95,7 +95,7 @@ Check that the registry accepts the file:
 automation list
 ```
 
-`automation list` prints one row per valid automation under the columns `SLUG  NOM  AGENT  HORAIRE  ACTIVÉE  PROCHAINE  DERNIER` *(slug, name, agent, schedule, enabled `oui`/`non`, next slot or `—`, latest run glyph and start time or `∅`)*. If a file has a typo or invalid value, `automation list` reports it on stderr (`fichier invalide: ...`) and exits `1` while still listing the valid entries.
+`automation list` prints one row per valid automation under the columns `SLUG  NAME  AGENT  SCHEDULE  ENABLED  NEXT  LAST` (French `SLUG  NOM  AGENT  HORAIRE  ACTIVÉE  PROCHAINE  DERNIER`; enabled `yes`/`no`, French `oui`/`non`, next slot or `—`, latest run glyph and start time or `∅`). If a file has a typo or invalid value, `automation list` reports it on stderr (`invalid file: ...`; French `fichier invalide: ...`) and exits `1` while still listing the valid entries.
 
 Trigger a manual run immediately:
 
@@ -103,7 +103,7 @@ Trigger a manual run immediately:
 automation run status
 ```
 
-`automation run <slug>` executes the automation in the foreground with `trigger = "manual"` (it skips any `precheck`, leaves the scheduled `next_at` untouched, and does not post a macOS notification), then prints its `rapport.md` to stdout.
+`automation run <slug>` executes the automation in the foreground with `trigger = "manual"` (it skips any `precheck`, leaves the scheduled `next_at` untouched, and does not post a macOS notification), then prints its `report.md` to stdout.
 
 Read the latest saved report at any time:
 
@@ -111,7 +111,7 @@ Read the latest saved report at any time:
 automation report status
 ```
 
-You can also list all recorded runs with `automation runs status` and pass a specific run ID to `automation report status <id>`. If an automation has never run, `automation report` exits `1` with `aucune exécution de « <slug> » à afficher` *(no run of `<slug>` to display)*.
+You can also list all recorded runs with `automation runs status` and pass a specific run ID to `automation report status <id>`. If an automation has never run, `automation report` exits `1` with `no run of "<slug>" to display` (French `aucune exécution de « <slug> » à afficher`).
 
 ---
 

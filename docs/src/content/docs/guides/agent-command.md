@@ -27,13 +27,13 @@ sh -c <command>
 
 | Stream / condition | Destination or outcome |
 |---|---|
-| Standard output (`stdout`) | Written to `<runDir>/rapport.md` |
+| Standard output (`stdout`) | Written to `<runDir>/report.md` |
 | Standard error (`stderr`) | Appended to `<runDir>/journal.log` |
-| Non-zero exit code (`code != 0`) | `status = "failed"`, `exit_code = <code>`, `error = "code de sortie <code>"` |
-| Exit code `0`, `rapport.md` is 0 bytes | `status = "failed"`, `exit_code = 0`, `error = "rapport vide"` *(CLI `run`/`execute` exits `1`)* |
-| Exit code `0`, `rapport.md` is non-empty | `status = "completed"`, `exit_code = 0` |
+| Non-zero exit code (`code != 0`) | `status = "failed"`, `exit_code = <code>`, `error = "exit code <code>"` (French `code de sortie <code>`) |
+| Exit code `0`, `report.md` is 0 bytes | `status = "failed"`, `exit_code = 0`, `error = "empty report"` *(French `rapport vide`; CLI `run`/`execute` exits `1`)* |
+| Exit code `0`, `report.md` is non-empty | `status = "completed"`, `exit_code = 0` |
 
-**Watch out for quiet commands:** `automation` never treats an empty report as a success. Commands that print nothing on success (such as `rsync -a` without `-v`/`--stats` when zero files changed, or scripts that write only to stderr) will fail with `rapport vide` *(empty report)*. If a command can succeed quietly, print a status line to stdout — for example:
+**Watch out for quiet commands:** `automation` never treats an empty report as a success. Commands that print nothing on success (such as `rsync -a` without `-v`/`--stats` when zero files changed, or scripts that write only to stderr) will fail with `empty report` (French `rapport vide`). If a command can succeed quietly, print a status line to stdout — for example:
 
 ```toml
 command = "rsync -ai --delete ~/Documents/ /Volumes/Backup/Documents/ && echo '🟢 Backup complete'"
@@ -43,9 +43,9 @@ Printing a `🟢` / `🟡` / `🔴` first line on stdout also feeds the TUI verd
 
 ## Fields specific to `command`
 
-- **`command`** — required when `agent = "command"`. Leaving it empty fails validation with `la commande est obligatoire pour l'agent « command »` *(command is required for the `command` agent)*.
-- **`model`** — ignored by `agent.Build` for `command`. In the TUI form, the `modèle` field is dimmed and skipped when `agent = "command"`, and saving clears `model = ""` (`form.value`).
-- **`prompt`** — still required by `registry.Validate` (`le prompt est obligatoire`). You can use it either as a human description of what the command does (as in `examples/status.toml` and `examples/backup.toml`) or as the actual prompt text read by a custom wrapper via `"$AUTOMATION_PROMPT_FILE"`.
+- **`command`** — required when `agent = "command"`. Leaving it empty fails validation with `the command is required for the "command" agent` (French `la commande est obligatoire pour l'agent « command »`).
+- **`model`** — ignored by `agent.Build` for `command`. In the TUI form, the `model` (`modèle`) field is dimmed and skipped when `agent = "command"`, and saving clears `model = ""` (`form.value`).
+- **`prompt`** — still required by `registry.Validate` (`the prompt is required`; French `le prompt est obligatoire`). You can use it either as a human description of what the command does (as in `examples/status.toml` and `examples/backup.toml`) or as the actual prompt text read by a custom wrapper via `"$AUTOMATION_PROMPT_FILE"`.
 
 ### Wrapping another CLI with `AUTOMATION_PROMPT_FILE`
 

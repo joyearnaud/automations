@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Setting `agent = "pi"` runs your prompt non-interactively through [`pi`](https://github.com/earendil-works/pi) and saves its final answer as the run's `rapport.md`.
+Setting `agent = "pi"` runs your prompt non-interactively through [`pi`](https://github.com/earendil-works/pi) and saves its final answer as the run's `report.md`.
 
 ## Command invoked
 
@@ -23,12 +23,12 @@ pi -p --no-session [--model <model>] <prompt>
 What goes where during a run:
 
 - **stdin**: connected to `/dev/null`.
-- **stdout**: captured straight into `<runDir>/rapport.md`.
+- **stdout**: captured straight into `<runDir>/report.md`.
 - **stderr**: appended to `<runDir>/journal.log`.
 - **`prompt.txt`**: `Runner` still writes the exact prompt to `<runDir>/prompt.txt` before execution as a permanent record, even though `pi` receives the prompt inline (neither `AUTOMATION_PROMPT_FILE` nor `AUTOMATION_SLUG` is set for `pi`).
-- **`command`**: ignored by `pi`; the TUI form dims the `commande` field when `agent = "pi"` and clears it on save.
+- **`command`**: ignored by `pi`; the TUI form dims the `command` (`commande`) field when `agent = "pi"` and clears it on save.
 
-If `pi` exits `0` without writing anything to stdout (a 0-byte `rapport.md`), `automation` marks the run `failed` with `rapport vide` *(empty report)* rather than succeeding silently.
+If `pi` exits `0` without writing anything to stdout (a 0-byte `report.md`), `automation` marks the run `failed` with `empty report` (French `rapport vide`) rather than succeeding silently.
 
 ## Choosing a model
 
@@ -37,8 +37,8 @@ The `model` field takes the `provider/model` identifier expected by `pi --model`
 In the terminal interface, press `ctrl+h` inside the create or edit form (`n` / `m`) while `agent` is set to `pi`:
 
 - The form help invokes `pi --list-models` with a **5-second timeout** (`modelsTimeout = 5 * time.Second`, `WaitDelay = 1s`).
-- Lines formatted as `provider model ...` are parsed into `provider/model` IDs (skipping the `provider model` header and blank lines) and listed grouped by provider under `Modèles de pi sur cette machine (pi --list-models) :` *(pi models on this machine)*.
-- A successful listing is **cached for the lifetime of the TUI process** (`cachedOnSuccess`). If `pi --list-models` fails or times out, the help shows `liste indisponible : pi --list-models` *(list unavailable)* and retries the next time you open help.
+- Lines formatted as `provider model ...` are parsed into `provider/model` IDs (skipping the `provider model` header and blank lines) and listed grouped by provider under `pi's models on this machine (pi --list-models):` (French `Modèles de pi sur cette machine (pi --list-models) :`).
+- A successful listing is **cached for the lifetime of the TUI process** (`cachedOnSuccess`). If `pi --list-models` fails or times out, the help shows `list unavailable: pi --list-models` (French `liste indisponible : pi --list-models`) and retries the next time you open help.
 
 You can also inspect available models directly in your shell with `pi --list-models`.
 
@@ -49,14 +49,14 @@ Before launching `pi`, `Runner` builds a launchd-safe environment with `agent.Pr
 If `pi` is missing or not executable in that `PATH`, the run fails immediately with:
 
 ```text
-« pi » introuvable ou non exécutable dans le PATH
+"pi" not found or not executable in the PATH
 ```
 
-*(English: "`pi` not found or not executable in PATH".)* See [Troubleshooting](/automations/guides/troubleshooting/) if your `pi` binary lives in a non-standard directory.
+(French `« pi » introuvable ou non exécutable dans le PATH`.) See [Troubleshooting](/automations/guides/troubleshooting/) if your `pi` binary lives in a non-standard directory.
 
 ## Prompt verdict line convention
 
-`state.Verdict` (`internal/state/state.go`) is the **first non-empty trimmed line** of `rapport.md`: the TUI detail pane (`verdict : ...`), the end-of-run macOS notification, and the color of the run's glyph in the TUI list all take it from there. Asking `pi` to start its reply with one of the three verdict signs gives color-coded status at a glance:
+`state.Verdict` (`internal/state/state.go`) is the **first non-empty trimmed line** of `report.md`: the TUI detail pane (`verdict:`; French `verdict :`), the end-of-run macOS notification, and the color of the run's glyph in the TUI list all take it from there. Asking `pi` to start its reply with one of the three verdict signs gives color-coded status at a glance:
 
 - `🟢` — green (succeeded / all clear)
 - `🟡` (or `⚠` / `⚠️`) — yellow (partly done / needs attention)

@@ -9,8 +9,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/registry"
-	"github.com/joyearnaud/automations/internal/runner"
 	"github.com/joyearnaud/automations/internal/state"
 )
 
@@ -157,7 +157,7 @@ func (t dayTally) durationSegments() []chartSegment {
 type successStats struct {
 	Due       int
 	Completed int
-	Failed    int // failed and interrupted runs, as the agenda's échecs
+	Failed    int // failed and interrupted runs, as the agenda's failures
 	Timeout   int
 	Missed    int
 	Skipped   int
@@ -194,30 +194,28 @@ func (s successStats) Percent() int {
 	return int(math.Round(100 * float64(s.Completed) / float64(s.Due)))
 }
 
-// String renders the success chart's stats line in French: the rate and the
-// days counted, then each non-zero category; "—" when no day had a due entry.
-func (s successStats) String() string {
+// summary renders the success chart's stats line in lang: the rate and the
+// days counted, then each non-zero category; "—" when no day had a due
+// entry.
+func (s successStats) summary(lang i18n.Language) string {
 	if s.Due == 0 {
-		return "réussite — · 0 j"
+		return i18n.T(lang, "tui.graph.successNone")
 	}
-	parts := []string{fmt.Sprintf("réussite %d %% · %d j", s.Percent(), s.Days)}
-	add := func(n int, one, many string) {
-		if n == 0 {
-			return
+	parts := []string{i18n.T(lang, "tui.graph.success", s.Percent(), s.Days)}
+	add := func(n int, text string) {
+		if n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, text))
 		}
-		if n == 1 {
-			parts = append(parts, "1 "+one)
-			return
-		}
-		parts = append(parts, fmt.Sprintf("%d %s", n, many))
 	}
-	add(s.Completed, "✓", "✓")
-	add(s.Failed, "✗", "✗")
-	add(s.Timeout, "⏱", "⏱")
-	add(s.Missed, "manqué", "manqués")
-	add(s.Skipped, "–", "–")
+	add(s.Completed, "✓")
+	add(s.Failed, "✗")
+	add(s.Timeout, "⏱")
+	if s.Missed > 0 {
+		parts = append(parts, i18n.Count(lang, s.Missed, "tui.agenda.missed"))
+	}
+	add(s.Skipped, "–")
 	if s.Running > 0 {
-		parts = append(parts, fmt.Sprintf("%d en cours", s.Running))
+		parts = append(parts, i18n.Count(lang, s.Running, "tui.agenda.running"))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -249,21 +247,18 @@ func durationSummary(tallies []dayTally) durationStats {
 	return s
 }
 
-// String renders the duration chart's stats line in French.
-func (s durationStats) String() string {
+// summary renders the duration chart's stats line in lang.
+func (s durationStats) summary(lang i18n.Language) string {
 	if s.Max == 0 {
-		return "aucune durée"
+		return i18n.T(lang, "tui.graph.noDuration")
 	}
-	runs := fmt.Sprintf("%d exécution", s.Runs)
-	if s.Runs > 1 {
-		runs += "s"
-	}
-	return fmt.Sprintf("durée max %s · moyenne %s · %s", runner.Delay(s.Max), runner.Delay(s.Average), runs)
+	return i18n.T(lang, "tui.graph.duration", i18n.Delay(lang, s.Max), i18n.Delay(lang, s.Average), i18n.Count(lang, s.Runs, "tui.graph.runs"))
 }
 
-// axisDuration formats d compactly for a chart's y-axis in French units:
-// 30s, 12min, 1h, 5h24, 1j or 1j6h. Sub-second durations read "<1s".
-func axisDuration(d time.Duration) string {
+// axisDuration formats d compactly for a chart's y-axis: 30s, 12min, 1h,
+// 5h24, 1d or 1d6h, the day unit being the language's. Sub-second durations
+// read "<1s".
+func axisDuration(lang i18n.Language, d time.Duration) string {
 	switch {
 	case d <= 0:
 		return "0"
@@ -282,10 +277,23 @@ func axisDuration(d time.Duration) string {
 	default:
 		days, h := int(d/(24*time.Hour)), int(d%(24*time.Hour)/time.Hour)
 		if h == 0 {
-			return fmt.Sprintf("%dj", days)
+			return fmt.Sprintf("%d%s", days, dayUnit(lang))
 		}
-		return fmt.Sprintf("%dj%dh", days, h)
+		return fmt.Sprintf("%d%s%dh", days, dayUnit(lang), h)
 	}
+}
+
+// dayLayout is the language's layout of a day of month (i18n.DateFormat).
+func dayLayout(lang i18n.Language) string {
+	_, layout, _ := i18n.DateFormat(lang)
+	return layout
+}
+
+// dayUnit is the day unit of i18n.Delay in lang ("d" in English, "j" in
+// French), read from the delay of one day: the axis labels a day as the
+// delays do.
+func dayUnit(lang i18n.Language) string {
+	return strings.TrimLeft(i18n.Delay(lang, 24*time.Hour), "0123456789 ")
 }
 
 // chartAxis holds a chart's three y-axis labels: the window's largest day
@@ -314,10 +322,10 @@ func countAxis(maxCount int) chartAxis {
 
 // durationAxis labels the duration chart in real durations: the busiest
 // day's total, half of it and 0.
-func durationAxis(max time.Duration) chartAxis {
-	a := chartAxis{top: axisDuration(max), bottom: "0"}
+func durationAxis(lang i18n.Language, max time.Duration) chartAxis {
+	a := chartAxis{top: axisDuration(lang, max), bottom: "0"}
 	if mid := max / 2; mid > 0 {
-		if label := axisDuration(mid); label != a.top && label != a.bottom {
+		if label := axisDuration(lang, mid); label != a.top && label != a.bottom {
 			a.mid = label
 		}
 	}
@@ -620,7 +628,7 @@ func (m *model) graphListRow(i int, a registry.Automation, slugW int) string {
 	if days == 0 {
 		return truncate(text+subtleStyle.Render(fmt.Sprintf("%5s", "—")), m.width)
 	}
-	return truncate(text+plain(fmt.Sprintf("%3d %% · %d j", pct, days)), m.width)
+	return truncate(text+plain(m.T("tui.graph.rate", pct, days)), m.width)
 }
 
 // graphDetailPanel is the selected-day detail panel: a title line naming
@@ -635,7 +643,7 @@ func (m *model) graphDetailPanel(entries []activityEntry, verdicts map[string]st
 		return nil
 	}
 	day := m.selectedDay()
-	title := state.WeekdayAbbr(day.Weekday()) + " " + day.Format("02") + " · " + a.Slug
+	title := i18n.WeekdayAbbr(m.lang, day.Weekday()) + " " + day.Format(dayLayout(m.lang)) + " · " + a.Slug
 	lines := []string{subtleStyle.Render(truncate(title, m.width))}
 	if budget == 1 {
 		return lines
@@ -698,16 +706,16 @@ func viewGraph(m *model) string {
 	durationDays := make([][]chartSegment, graphDays)
 	maxDue := 0
 	for i := 0; i < graphDays; i++ {
-		labels[i] = from.AddDate(0, 0, i).Format("02")
+		labels[i] = from.AddDate(0, 0, i).Format(dayLayout(m.lang))
 		successDays[i] = tallies[i].successSegments()
 		durationDays[i] = tallies[i].durationSegments()
 		maxDue = max(maxDue, tallies[i].Due)
 	}
 	succStats, durStats := successSummary(tallies), durationSummary(tallies)
 	maxDuration := float64(durStats.Max) / float64(time.Second)
-	successAxis, durationChartAxis := countAxis(maxDue), durationAxis(durStats.Max)
-	successTitle := fmt.Sprintf("réussite / échec · %d j", graphDays)
-	durationTitle := fmt.Sprintf("durée · %d j", graphDays)
+	successAxis, durationChartAxis := countAxis(maxDue), durationAxis(m.lang, durStats.Max)
+	successTitle := m.T("tui.graph.successTitle", graphDays)
+	durationTitle := m.T("tui.graph.durationTitle", graphDays)
 	if side {
 		// Both boxes need room for their borders, inner padding, their own
 		// y-axis and the full fourteen-day plot; the gap between them is
@@ -730,18 +738,18 @@ func viewGraph(m *model) string {
 		left := chartBox(successTitle, successDays, labels, m.dayCursor, plot, leftW, float64(maxDue), successAxis)
 		right := chartBox(durationTitle, durationDays, labels, m.dayCursor, plot, rightW, maxDuration, durationChartAxis)
 		b.WriteString(joinBoxes(left, right, gap) + "\n")
-		b.WriteString(truncate(succStats.String(), m.width) + "\n")
-		b.WriteString(truncate(durStats.String(), m.width) + "\n")
+		b.WriteString(truncate(succStats.summary(m.lang), m.width) + "\n")
+		b.WriteString(truncate(durStats.summary(m.lang), m.width) + "\n")
 	} else {
 		b.WriteString(chartBox(successTitle, successDays, labels, m.dayCursor, plot, m.width, float64(maxDue), successAxis) + "\n")
-		b.WriteString(truncate(succStats.String(), m.width) + "\n")
+		b.WriteString(truncate(succStats.summary(m.lang), m.width) + "\n")
 		b.WriteString(chartBox(durationTitle, durationDays, labels, m.dayCursor, plot, m.width, maxDuration, durationChartAxis) + "\n")
-		b.WriteString(truncate(durStats.String(), m.width) + "\n")
+		b.WriteString(truncate(durStats.summary(m.lang), m.width) + "\n")
 	}
 
 	if listRows > 0 {
 		if len(m.items) == 0 {
-			b.WriteString(subtleStyle.Render(truncate("  aucune automatisation", m.width)) + "\n")
+			b.WriteString(subtleStyle.Render(truncate("  "+m.T("tui.noAutomations"), m.width)) + "\n")
 		} else {
 			slugW := 0
 			for _, item := range m.items {

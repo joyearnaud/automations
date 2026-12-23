@@ -1,7 +1,7 @@
 // Command tui-snapshot prints one view of the interface over a demonstration
 // registry, for the documentation's captures.
 //
-// Usage: tui-snapshot [-view list|history|form|agenda|graph] [-width 100] [-height 24]
+// Usage: tui-snapshot [-view list|history|form|agenda|graph] [-lang en|fr] [-width 100] [-height 24]
 //
 // Prints one view of the interface over a demonstration registry, in ANSI
 // 256 colours whatever the terminal. The view goes to stdout, ending with
@@ -15,10 +15,11 @@ import (
 	"io"
 	"os"
 
+	"github.com/joyearnaud/automations/internal/i18n"
 	"github.com/joyearnaud/automations/internal/tui"
 )
 
-const usageText = `Usage: tui-snapshot [-view list|history|form|agenda|graph] [-width 100] [-height 24]
+const usageText = `Usage: tui-snapshot [-view list|history|form|agenda|graph] [-lang en|fr] [-width 100] [-height 24]
 
 Prints one view of the interface over a demonstration registry, in ANSI
 256 colours whatever the terminal. The view goes to stdout, ending with
@@ -36,6 +37,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.Usage = func() {}
 
 	viewName := fs.String("view", string(tui.ViewList), "")
+	langName := fs.String("lang", "en", "")
 	width := fs.Int("width", 100, "")
 	height := fs.Int("height", 24, "")
 
@@ -69,7 +71,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	if _, err := fmt.Fprintln(stdout, tui.Snapshot(view, *width, *height)); err != nil {
+	var lang i18n.Language
+	switch *langName {
+	case "en":
+		lang = i18n.English
+	case "fr":
+		lang = i18n.French
+	default:
+		fmt.Fprintf(stderr, "unknown language %q: en or fr\n%s", *langName, usageText)
+		return 2
+	}
+	// Mirror cli.Run so package-level error builders print in the capture's language.
+	i18n.SetDefault(lang)
+
+	if _, err := fmt.Fprintln(stdout, tui.Snapshot(view, lang, *width, *height)); err != nil {
 		fmt.Fprintf(stderr, "cannot write the view: %v\n", err)
 		return 1
 	}
